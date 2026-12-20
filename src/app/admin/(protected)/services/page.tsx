@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import ServicesList, { type ServiceListItem } from "./services-list";
 import styles from "./services.module.css";
 
 export const instant = false;
@@ -25,6 +25,8 @@ type ServiceRow = {
   trial_price: number | null;
   duration_minutes: number;
   is_active: boolean;
+  is_displayed: boolean;
+  consult_first: boolean;
   sort_order: number;
 };
 
@@ -100,7 +102,7 @@ export default async function AdminServicesPage({
         supabase
           .from("services")
           .select(
-            "id, category_id, name, price_type, price, price_male, price_max, trial_price, duration_minutes, is_active, sort_order",
+            "id, category_id, name, price_type, price, price_male, price_max, trial_price, duration_minutes, is_active, is_displayed, consult_first, sort_order",
           )
           .eq("shop_id", shop.id)
           .order("sort_order", { ascending: true })
@@ -186,11 +188,33 @@ export default async function AdminServicesPage({
         a.sort_order - b.sort_order,
     );
 
+  const listItems: ServiceListItem[] = visibleServices.map((service) => ({
+    id: service.id,
+    name: service.name,
+    path: getPath(service.category_id)
+      .map((category) => category.name)
+      .join(" › "),
+    priceLabel: formatPrice(service),
+    duration: service.duration_minutes,
+    is_active: service.is_active,
+    is_displayed: service.is_displayed,
+    consult_first: service.consult_first,
+  }));
+
+  const roots = (childrenMap.get(null) ?? []).map((category) => ({
+    id: category.id,
+    name: category.name,
+  }));
+
   const filterPath = filterCategory
     ? getPath(filterCategory.id)
         .map((category) => category.name)
         .join(" › ")
     : "";
+
+  const activeRootId = filterCategory
+    ? (getPath(filterCategory.id)[0]?.id ?? null)
+    : null;
 
   return (
     <div className={styles.content}>
@@ -211,59 +235,13 @@ export default async function AdminServicesPage({
             </p>
           )}
 
-          <div className={styles.filterBar}>
-            <div className={styles.filterInfo}>
-              <span className={styles.filterLabel}>
-                {filterCategory ? "目前篩選" : "顯示範圍"}
-              </span>
-              <span className={styles.filterPath}>
-                {filterCategory ? filterPath : "全部分類"}
-              </span>
-            </div>
-            {filterCategory && (
-              <Link href="/admin/services" className={styles.clearLink}>
-                清除篩選
-              </Link>
-            )}
-          </div>
-
-          <p className={styles.summary}>共 {visibleServices.length} 項服務</p>
-
-          <section className={styles.listCard}>
-            {visibleServices.length === 0 ? (
-              <p className={styles.empty}>此範圍內尚無服務項目。</p>
-            ) : (
-              <ul className={styles.list}>
-                {visibleServices.map((service) => (
-                  <li key={service.id} className={styles.listItem}>
-                    <div className={styles.serviceMain}>
-                      <span
-                        className={`${styles.serviceName} ${
-                          service.is_active ? "" : styles.disabledText
-                        }`}
-                      >
-                        {service.name}
-                        {service.is_active ? "" : "（已停用）"}
-                      </span>
-                      <span className={styles.serviceMeta}>
-                        {getPath(service.category_id)
-                          .map((category) => category.name)
-                          .join(" › ")}{" "}
-                        · {service.duration_minutes} 分鐘
-                      </span>
-                    </div>
-                    <span
-                      className={`${styles.servicePrice} ${
-                        service.is_active ? "" : styles.disabledText
-                      }`}
-                    >
-                      {formatPrice(service)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <ServicesList
+            services={listItems}
+            roots={roots}
+            filterPath={filterPath}
+            activeRootId={activeRootId}
+            categoryParam={filterCategory ? filterCategory.id : ""}
+          />
         </>
       )}
     </div>

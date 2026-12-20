@@ -1,0 +1,246 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import type { ServiceFormState } from "./form-state";
+
+const PRICE_TYPES = ["fixed", "dual", "starting", "range", "trial", "quote"];
+
+type ParsedInt =
+  | { ok: true; value: number | null }
+  | { ok: false };
+
+function parseOptionalInt(value: FormDataEntryValue | null): ParsedInt {
+  const text = String(value ?? "").trim();
+  if (!text) return { ok: true, value: null };
+  if (!/^-?\d+$/.test(text)) return { ok: false };
+  const parsed = Number(text);
+  if (!Number.isSafeInteger(parsed)) return { ok: false };
+  return { ok: true, value: parsed };
+}
+
+function checkAmount(
+  value: number | null,
+  label: string,
+  required: boolean,
+): string | null {
+  if (value === null) return required ? `請填寫${label}。` : null;
+  if (value < 0) return `${label}不可小於 0。`;
+  return null;
+}
+
+export async function updateServiceAction(
+  _prevState: ServiceFormState,
+  formData: FormData,
+): Promise<ServiceFormState> {
+  if (!(await isAdminAuthenticated())) {
+    redirect("/admin/login");
+  }
+
+  const serviceId = String(formData.get("serviceId") ?? "").trim();
+  const returnCategory = String(formData.get("returnCategory") ?? "").trim();
+
+  if (!serviceId) {
+    return { error: "缺少服務項目資訊，請返回清單後再試。" };
+  }
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return { error: "尚未設定 Supabase 環境變數，無法儲存。" };
+  }
+
+  const { data: shop, error: shopError } = await supabase
+    .from("shops")
+    .select("id")
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (shopError || !shop) {
+    return { error: "找不到目前店家資料，請確認資料庫已有店家。" };
+  }
+
+  const shopId = shop.id as string;
+
+  const { data: existing, error: existingError } = await supabase
+    .from("services")
+    .select("id")
+    .eq("id", serviceId)
+    .eq("shop_id", shopId)
+    .maybeSingle();
+
+  if (existingError || !existing) {
+    return { error: "找不到要更新的服務項目，請返回清單後再試。" };
+  }
+
+  const name = String(formData.get("name") ?? "").trim();
+  if (!name) {
+    return { error: "請輸入服務名稱。" };
+  }
+
+  const description = String(formData.get("description") ?? "").trim();
+
+  const categoryId = String(formData.get("category_id") ?? "").trim();
+  if (!categoryId) {
+    return { error: "請選擇所屬分類。" };
+  }
+
+  const { data: category, error: categoryError } = await supabase
+    .from("service_categories")
+    .select("id")
+    .eq("id", categoryId)
+    .eq("shop_id", shopId)
+    .maybeSingle();
+
+  if (categoryError || !category) {
+    return { error: "所選的分類不存在，請重新選擇。" };
+  }
+
+  const priceType = String(formData.get("price_type") ?? "");
+  if (!PRICE_TYPES.includes(priceType)) {
+    return { error: "價格類型不正確。" };
+  }
+
+  const rawPrice = parseOptionalInt(formData.get("price"));
+  const rawPriceMale = parseOptionalInt(formData.get("price_male"));
+  const rawPriceMax = parseOptionalInt(formData.get("price_max"));
+  const rawTrialPrice = parseOptionalInt(formData.get("trial_price"));
+
+  if (
+    !rawPrice.ok ||
+    !rawPriceMale.ok ||
+    !rawPriceMax.ok ||
+    !rawTrialPrice.ok
+  ) {
+    return { error: "價格欄位必須是整數（新台幣元），不可含小數或文字。" };
+  }
+
+  let price: number | null = null;
+  let priceMale: number | null = null;
+  let priceMax: number | null = null;
+  let trialPrice: number | null = null;
+
+  if (priceType === "fixed") {
+    const error = checkAmount(rawPrice.value, "金額", true);
+    if (error) return { error };
+    price = rawPrice.value;
+  } else if (priceType === "dual") {
+    const ladyError = checkAmount(rawPrice.value, "Lady 價格", true);
+    if (ladyError) return { error: ladyError };
+    const manError = checkAmount(rawPriceMale.value, "Man 價格", true);
+    if (manError) return { error: manError };
+    price = rawPrice.value;
+    priceMale = rawPriceMale.value;
+  } else if (priceType === "starting") {
+    const error = checkAmount(rawPrice.value, "起價", true);
+    if (error) return { error };
+    price = rawPrice.value;
+  } else if (priceType === "range") {
+    const minError = checkAmount(rawPrice.value, "最低價格", true);
+    if (minError) return { error: minError };
+    const maxError = checkAmount(rawPriceMax.value, "最高價格", true);
+    if (maxError) return { error: maxError };
+    if (
+      rawPrice.value !== null &&
+      rawPriceMax.value !== null &&
+      rawPriceMax.value < rawPrice.value
+    ) {
+      return { error: "最高價格不可小於最低價格。" };
+    }
+    price = rawPrice.value;
+    priceMax = rawPriceMax.value;
+  } else if (priceType === "trial") {
+    const originalError = checkAmount(rawPrice.value, "原價", true);
+    if (originalError) return { error: originalError };
+    const trialError = checkAmount(rawTrialPrice.value, "體驗價", true);
+    if (trialError) return { error: trialError };
+    price = rawPrice.value;
+    trialPrice = rawTrialPrice.value;
+  }
+
+  const rawDuration = parseOptionalInt(formData.get("duration_minutes"));
+  if (!rawDuration.ok || rawDuration.value === null) {
+    return { error: "請填寫時長（分鐘），且必須是整數。" };
+  }
+  const durationMinutes = rawDuration.value;
+  if (durationMinutes < 30) {
+    return { error: "時長不可小於 30 分鐘。" };
+  }
+  if (durationMinutes % 30 !== 0) {
+    return { error: "時長必須是 30 分鐘的倍數。" };
+  }
+
+  const rawDeposit = parseOptionalInt(formData.get("deposit_amount"));
+  if (!rawDeposit.ok) {
+    return { error: "訂金必須是整數（新台幣元），可留空。" };
+  }
+  if (rawDeposit.value !== null && rawDeposit.value < 0) {
+    return { error: "訂金不可小於 0。" };
+  }
+
+  const rawAftercareDays = parseOptionalInt(formData.get("aftercare_days"));
+  if (!rawAftercareDays.ok) {
+    return { error: "售後天數必須是整數，可留空。" };
+  }
+  if (rawAftercareDays.value !== null && rawAftercareDays.value < 0) {
+    return { error: "售後天數不可小於 0。" };
+  }
+
+  const rawSortOrder = parseOptionalInt(formData.get("sort_order"));
+  if (!rawSortOrder.ok) {
+    return { error: "排序值必須是整數。" };
+  }
+
+  const aftercareText = String(formData.get("aftercare_text") ?? "").trim();
+  const isDisplayed = formData.get("is_displayed") === "true";
+  const isBookable = formData.get("is_bookable") === "true";
+  const consultFirst = formData.get("consult_first") === "true";
+  const isActive = formData.get("is_active") === "true";
+
+  const { error: updateError } = await supabase
+    .from("services")
+    .update({
+      name,
+      description: description || null,
+      category_id: categoryId,
+      price_type: priceType,
+      price,
+      price_male: priceMale,
+      price_max: priceMax,
+      trial_price: trialPrice,
+      duration_minutes: durationMinutes,
+      deposit_amount: rawDeposit.value,
+      is_displayed: isDisplayed,
+      is_bookable: isBookable,
+      consult_first: consultFirst,
+      aftercare_text: aftercareText || null,
+      aftercare_days: rawAftercareDays.value,
+      sort_order: rawSortOrder.value ?? 0,
+      is_active: isActive,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", serviceId)
+    .eq("shop_id", shopId);
+
+  if (updateError) {
+    return { error: "儲存失敗，請稍後再試。" };
+  }
+
+  revalidatePath("/admin/services");
+  revalidatePath(`/admin/services/${serviceId}`);
+  revalidatePath("/admin");
+
+  const query = new URLSearchParams({
+    type: "success",
+    notice: `已儲存服務項目「${name}」。`,
+    t: String(Date.now()),
+  });
+  if (returnCategory) {
+    query.set("category", returnCategory);
+  }
+
+  redirect(`/admin/services?${query.toString()}`);
+}
