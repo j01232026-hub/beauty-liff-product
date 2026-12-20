@@ -229,8 +229,10 @@ export async function updateServiceAction(
     return { error: "儲存失敗，請稍後再試。" };
   }
 
+  // 清掉清單頁與編輯頁（動態路由需以路由檔路徑＋type 指定）的伺服器快取
   revalidatePath("/admin/services");
-  revalidatePath(`/admin/services/${serviceId}`);
+  revalidatePath("/admin/services/[id]", "page");
+  revalidatePath("/admin/(protected)/services/[id]", "page");
   revalidatePath("/admin");
 
   const query = new URLSearchParams({

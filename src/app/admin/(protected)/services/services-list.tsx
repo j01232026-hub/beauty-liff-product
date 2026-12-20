@@ -103,7 +103,8 @@ export default function ServicesList({
           <ul className={styles.list}>
             {visibleServices.map((service) => (
               <li key={service.id} className={styles.listItem}>
-                <Link
+                {/* 使用原生連結：確保每次進入編輯頁都向伺服器取最新資料，不套用 Next 的用戶端路由快取 */}
+                <a
                   href={`/admin/services/${service.id}${querySuffix}`}
                   className={`${styles.rowLink} ${
                     service.is_active ? "" : styles.rowLinkDisabled
@@ -149,7 +150,7 @@ export default function ServicesList({
                   >
                     ›
                   </span>
-                </Link>
+                </a>
               </li>
             ))}
           </ul>

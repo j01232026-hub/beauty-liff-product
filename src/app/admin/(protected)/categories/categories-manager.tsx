@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   createCategoryAction,
@@ -399,7 +398,7 @@ export default function CategoriesManager({
               return (
                 <li key={node.id} className={styles.listItem}>
                   <div className={styles.rowContainer}>
-                    <Link
+                    <a
                       href={`/admin/services?category=${encodeURIComponent(node.id)}`}
                       className={styles.rowLink}
                       style={{ paddingLeft: `${16 + depth * 20}px` }}
@@ -441,7 +440,7 @@ export default function CategoriesManager({
                       >
                         ›
                       </span>
-                    </Link>
+                    </a>
                     <button
                       type="button"
                       className={styles.editIconButton}

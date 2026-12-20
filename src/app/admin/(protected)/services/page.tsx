@@ -5,6 +5,7 @@ import ServicesList, { type ServiceListItem } from "./services-list";
 import styles from "./services.module.css";
 
 export const instant = false;
+export const prefetch = "force-disabled";
 
 type CategoryRow = {
   id: string;

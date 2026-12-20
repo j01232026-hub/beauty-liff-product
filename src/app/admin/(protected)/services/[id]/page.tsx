@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -9,6 +8,8 @@ import ServiceEditForm, {
 import styles from "./service-edit.module.css";
 
 export const instant = false;
+// 編輯頁一律重新讀取最新資料，不參與預取快取
+export const prefetch = "force-disabled";
 
 type ServiceEditPageProps = {
   params: Promise<{ id: string }>;
@@ -155,9 +156,9 @@ export default async function ServiceEditPage({
 
   return (
     <div className={styles.content}>
-      <Link href={backHref} className={styles.backLink}>
+      <a href={backHref} className={styles.backLink}>
         ‹ 返回清單
-      </Link>
+      </a>
 
       {loadError || !service ? (
         <section className={styles.noticeError} role="alert">
