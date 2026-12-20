@@ -32,7 +32,12 @@ type ServiceRow = {
 };
 
 type ServicesPageProps = {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{
+    category?: string;
+    type?: string;
+    notice?: string;
+    t?: string;
+  }>;
 };
 
 const priceFormatter = new Intl.NumberFormat("zh-TW");
@@ -69,6 +74,9 @@ export default async function AdminServicesPage({
   const params = await searchParams;
   const categoryParam =
     typeof params.category === "string" ? params.category.trim() : "";
+  const notice =
+    typeof params.notice === "string" && params.notice ? params.notice : null;
+  const noticeType = params.type === "success" ? "success" : "error";
 
   const supabase = getSupabaseAdmin();
   let loadError: string | null = null;
@@ -230,6 +238,19 @@ export default async function AdminServicesPage({
         </section>
       ) : (
         <>
+          {notice && (
+            <p
+              className={
+                noticeType === "success"
+                  ? styles.noticeSuccess
+                  : styles.noticeError
+              }
+              role={noticeType === "error" ? "alert" : "status"}
+            >
+              {notice}
+            </p>
+          )}
+
           {invalidCategory && (
             <p className={styles.noticeError} role="alert">
               找不到指定的分類，以下顯示全部服務。

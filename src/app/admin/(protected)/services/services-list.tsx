@@ -49,14 +49,22 @@ export default function ServicesList({
 
   return (
     <>
-      <input
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder="搜尋服務名稱"
-        aria-label="搜尋服務名稱"
-        className={styles.searchInput}
-      />
+      <div className={styles.toolbar}>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜尋服務名稱"
+          aria-label="搜尋服務名稱"
+          className={styles.searchInput}
+        />
+        <a
+          href={`/admin/services/new${querySuffix}`}
+          className={styles.addButton}
+        >
+          ＋ 新增服務
+        </a>
+      </div>
 
       <nav className={styles.pills} aria-label="大分類篩選">
         <Link

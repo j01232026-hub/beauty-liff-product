@@ -1,11 +1,15 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import ServiceEditForm, {
+import {
+  deleteServiceAction,
+  updateServiceAction,
+} from "../actions";
+import ServiceForm, {
   type CategoryOption,
   type EditableService,
-} from "./service-edit-form";
-import styles from "./service-edit.module.css";
+} from "../service-form";
+import styles from "../service-form.module.css";
 
 export const instant = false;
 // 編輯頁一律重新讀取最新資料，不參與預取快取
@@ -124,7 +128,9 @@ export default async function ServiceEditPage({
         };
 
         const categories = (categoriesResult.data ?? []) as CategoryRow[];
-        const byId = new Map(categories.map((category) => [category.id, category]));
+        const byId = new Map(
+          categories.map((category) => [category.id, category]),
+        );
         const childrenMap = new Map<string | null, CategoryRow[]>();
 
         for (const category of categories) {
@@ -171,10 +177,13 @@ export default async function ServiceEditPage({
             <p className={styles.pageSubtitle}>{service.name}</p>
           </div>
 
-          <ServiceEditForm
+          <ServiceForm
+            mode="edit"
             service={service}
             categoryOptions={categoryOptions}
             returnCategory={returnCategory}
+            saveAction={updateServiceAction}
+            deleteAction={deleteServiceAction}
           />
         </>
       )}
