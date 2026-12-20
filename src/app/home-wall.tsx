@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import styles from "./page.module.css";
 
 export type WallCategory = {
@@ -88,6 +88,58 @@ export default function HomeWall({
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [headerHidden, setHeaderHidden] = useState(false);
+
+  // 智慧收放：往下滑超過門檻收起表頭與分類膠囊，往上滑超過門檻立刻彈回；頂部永遠顯示
+  useEffect(() => {
+    const HIDE_THRESHOLD = 16; // 小距離門檻，避免手指微動造成抖動
+    const TOP_OFFSET = 8; // 距離頂部這段以內一律顯示
+    let lastY = Math.max(0, window.scrollY);
+    let accumulated = 0;
+    let ticking = false;
+
+    const update = () => {
+      ticking = false;
+      const y = Math.max(0, window.scrollY);
+      const delta = y - lastY;
+      lastY = y;
+
+      if (y <= TOP_OFFSET) {
+        accumulated = 0;
+        setHeaderHidden(false);
+        return;
+      }
+
+      if (Math.abs(delta) < 1) return;
+
+      // 同方向累加、反向重新累計，避免交替微幅移動觸發切換
+      if (
+        (delta > 0 && accumulated >= 0) ||
+        (delta < 0 && accumulated <= 0)
+      ) {
+        accumulated += delta;
+      } else {
+        accumulated = delta;
+      }
+
+      if (accumulated > HIDE_THRESHOLD) {
+        accumulated = 0;
+        setHeaderHidden(true);
+      } else if (accumulated < -HIDE_THRESHOLD) {
+        accumulated = 0;
+        setHeaderHidden(false);
+      }
+    };
+
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(update);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const toggleLike = (key: string) => {
     setLiked((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -134,40 +186,44 @@ export default function HomeWall({
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <div className={styles.brand}>
-            {shop.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={shop.logoUrl}
-                alt={shop.name}
-                className={styles.logoImage}
-              />
-            ) : (
-              <span className={styles.logoBadge} aria-hidden="true">
-                {firstChar}
-              </span>
-            )}
-            <div className={styles.brandText}>
-              <p className={`${styles.brandName} ${styles.serif}`}>
-                {shop.name}
-              </p>
-              {shop.nameEn && (
-                <p className={styles.brandEn}>{shop.nameEn}</p>
+      <div
+        className={`${styles.topBar} ${
+          headerHidden ? styles.topBarHidden : ""
+        }`}
+      >
+        <header className={styles.header}>
+          <div className={styles.headerInner}>
+            <div className={styles.brand}>
+              {shop.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={shop.logoUrl}
+                  alt={shop.name}
+                  className={styles.logoImage}
+                />
+              ) : (
+                <span className={styles.logoBadge} aria-hidden="true">
+                  {firstChar}
+                </span>
               )}
+              <div className={styles.brandText}>
+                <p className={`${styles.brandName} ${styles.serif}`}>
+                  {shop.name}
+                </p>
+                {shop.nameEn && (
+                  <p className={styles.brandEn}>{shop.nameEn}</p>
+                )}
+              </div>
             </div>
+
+            {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/services" className={styles.bookButton}>
+              預約
+            </a>
           </div>
+        </header>
 
-          {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/services" className={styles.bookButton}>
-            預約
-          </a>
-        </div>
-      </header>
-
-      <main className={styles.main}>
         <div className={styles.pills} role="group" aria-label="分類篩選">
           <button
             type="button"
@@ -195,7 +251,9 @@ export default function HomeWall({
             </button>
           ))}
         </div>
+      </div>
 
+      <main className={styles.main}>
         {items.length === 0 ? (
           <p className={styles.emptyWall}>此分類目前沒有可顯示的服務。</p>
         ) : (
