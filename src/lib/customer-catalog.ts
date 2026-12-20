@@ -1,0 +1,166 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// 與後台大分類色條一致的循環色
+export const ROOT_COLORS = [
+  "#e3c4bd",
+  "#c9a26b",
+  "#a8b99a",
+  "#b3a0c0",
+  "#cbb49a",
+];
+
+export type PublicShop = {
+  id: string;
+  name: string;
+  address: string | null;
+  open_time: string | null;
+  close_time: string | null;
+};
+
+export type PublicCategory = {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  sort_order: number;
+};
+
+// 只包含客人端可看的服務欄位
+export type PublicService = {
+  id: string;
+  category_id: string;
+  name: string;
+  description: string | null;
+  price_type: string;
+  price: number | null;
+  price_male: number | null;
+  price_max: number | null;
+  trial_price: number | null;
+  duration_minutes: number;
+  consult_first: boolean;
+  aftercare_text: string | null;
+  sort_order: number;
+};
+
+export type PublicCatalog = {
+  shop: PublicShop;
+  categories: PublicCategory[];
+  services: PublicService[];
+};
+
+export async function loadPublicCatalog(
+  supabase: SupabaseClient,
+): Promise<{ ok: true; catalog: PublicCatalog } | { ok: false }> {
+  const { data: shop, error: shopError } = await supabase
+    .from("shops")
+    .select("id, name, address, open_time, close_time")
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (shopError || !shop) return { ok: false };
+
+  const [categoriesResult, servicesResult] = await Promise.all([
+    supabase
+      .from("service_categories")
+      .select("id, parent_id, name, sort_order")
+      .eq("shop_id", shop.id)
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("services")
+      .select(
+        "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, consult_first, aftercare_text, sort_order",
+      )
+      .eq("shop_id", shop.id)
+      .eq("is_active", true)
+      .eq("is_displayed", true)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+  ]);
+
+  if (categoriesResult.error || servicesResult.error) return { ok: false };
+
+  return {
+    ok: true,
+    catalog: {
+      shop: shop as PublicShop,
+      categories: (categoriesResult.data ?? []) as PublicCategory[],
+      services: (servicesResult.data ?? []) as PublicService[],
+    },
+  };
+}
+
+export type PublicTree = {
+  roots: PublicCategory[];
+  byId: Map<string, PublicCategory>;
+  childrenMap: Map<string | null, PublicCategory[]>;
+};
+
+// 只保留自身與所有祖先都啟用的分類
+export function buildPublicTree(categories: PublicCategory[]): PublicTree {
+  const rawById = new Map(categories.map((category) => [category.id, category]));
+
+  const isFullyActive = (category: PublicCategory): boolean => {
+    const seen = new Set<string>();
+    let current: PublicCategory | undefined = category;
+
+    while (current) {
+      if (seen.has(current.id)) return false;
+      seen.add(current.id);
+      if (!current.parent_id) return true;
+      current = rawById.get(current.parent_id);
+    }
+
+    return false;
+  };
+
+  const valid = categories.filter(isFullyActive);
+  const byId = new Map(valid.map((category) => [category.id, category]));
+  const childrenMap = new Map<string | null, PublicCategory[]>();
+
+  for (const category of valid) {
+    const parentKey =
+      category.parent_id && byId.has(category.parent_id)
+        ? category.parent_id
+        : null;
+    const siblings = childrenMap.get(parentKey) ?? [];
+    siblings.push(category);
+    childrenMap.set(parentKey, siblings);
+  }
+
+  return {
+    roots: childrenMap.get(null) ?? [],
+    byId,
+    childrenMap,
+  };
+}
+
+export function getCategoryPath(
+  byId: Map<string, PublicCategory>,
+  categoryId: string,
+): PublicCategory[] {
+  const path: PublicCategory[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(categoryId);
+
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    path.unshift(current);
+    current = current.parent_id ? byId.get(current.parent_id) : undefined;
+  }
+
+  return path;
+}
+
+export function formatBusinessHours(
+  openTime: string | null,
+  closeTime: string | null,
+): string {
+  const format = (value: string | null) => (value ? value.slice(0, 5) : "");
+  const open = format(openTime);
+  const close = format(closeTime);
+  if (!open || !close) return "";
+  return `${open}–${close}`;
+}

@@ -1,0 +1,206 @@
+import { connection } from "next/server";
+import {
+  ROOT_COLORS,
+  buildPublicTree,
+  getCategoryPath,
+  loadPublicCatalog,
+  type PublicCategory,
+  type PublicService,
+} from "@/lib/customer-catalog";
+import { formatServicePrice } from "@/lib/price-format";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import styles from "../customer.module.css";
+
+export const instant = false;
+export const prefetch = "force-disabled";
+
+type CategoryPageProps = {
+  params: Promise<{ categoryId: string }>;
+};
+
+function ServiceList({ services }: { services: PublicService[] }) {
+  return (
+    <ul className={styles.serviceList}>
+      {services.map((service) => (
+        <li key={service.id} className={styles.serviceItem}>
+          <a
+            href={`/services/item/${service.id}`}
+            className={styles.serviceRow}
+          >
+            <span className={styles.serviceMain}>
+              <span className={styles.serviceNameLine}>
+                <span className={styles.serviceName}>{service.name}</span>
+                {service.consult_first && (
+                  <span className={styles.tagConsult}>先諮詢</span>
+                )}
+              </span>
+              <span className={styles.serviceMeta}>
+                {service.duration_minutes} 分鐘
+              </span>
+            </span>
+            <span className={styles.servicePrice}>
+              {formatServicePrice(service)}
+            </span>
+            <span className={styles.chevron} aria-hidden="true">
+              ›
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default async function CustomerCategoryPage({
+  params,
+}: CategoryPageProps) {
+  await connection();
+
+  const { categoryId } = await params;
+  const supabase = getSupabaseAdmin();
+  const result = supabase ? await loadPublicCatalog(supabase) : null;
+
+  if (!result || !result.ok) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.container}>
+          {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" className={styles.backLink}>
+            ‹ 返回首頁
+          </a>
+          <section className={styles.noticeCard} role="alert">
+            目前無法載入服務資料，請稍後再試。
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  const { categories, services } = result.catalog;
+  const tree = buildPublicTree(categories);
+  const category = tree.byId.get(categoryId);
+
+  if (!category) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.container}>
+          {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" className={styles.backLink}>
+            ‹ 返回首頁
+          </a>
+          <section className={styles.noticeCard} role="alert">
+            此分類目前未開放或不存在。
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  const path = getCategoryPath(tree.byId, category.id);
+  const root = path[0];
+  const rootIndex = Math.max(
+    0,
+    tree.roots.findIndex((item) => item.id === root.id),
+  );
+  const accent = ROOT_COLORS[rootIndex % ROOT_COLORS.length];
+
+  const parent = category.parent_id
+    ? tree.byId.get(category.parent_id)
+    : undefined;
+  const backHref = parent ? `/services/${parent.id}` : "/";
+  const backLabel = parent ? "‹ 返回上一層" : "‹ 返回首頁";
+
+  const servicesByCategory = new Map<string, PublicService[]>();
+  for (const service of services) {
+    if (!tree.byId.has(service.category_id)) continue;
+    const list = servicesByCategory.get(service.category_id) ?? [];
+    list.push(service);
+    servicesByCategory.set(service.category_id, list);
+  }
+
+  const directServices = servicesByCategory.get(category.id) ?? [];
+
+  const groups: { category: PublicCategory; services: PublicService[] }[] =
+    [];
+  const collectGroups = (categoryIdKey: string) => {
+    for (const child of tree.childrenMap.get(categoryIdKey) ?? []) {
+      const childServices = servicesByCategory.get(child.id) ?? [];
+      if (childServices.length > 0) {
+        groups.push({ category: child, services: childServices });
+      }
+      collectGroups(child.id);
+    }
+  };
+  collectGroups(category.id);
+
+  const totalCount =
+    directServices.length +
+    groups.reduce((sum, group) => sum + group.services.length, 0);
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.container}>
+        <a href={backHref} className={styles.backLink}>
+          {backLabel}
+        </a>
+
+        {path.length > 1 && (
+          <p className={styles.breadcrumb}>
+            {path.map((item) => item.name).join(" › ")}
+          </p>
+        )}
+
+        <header className={styles.pageHeader}>
+          <span
+            className={styles.titleAccent}
+            style={{ background: accent }}
+            aria-hidden="true"
+          />
+          <h1 className={`${styles.pageTitle} ${styles.serif}`}>
+            {category.name}
+          </h1>
+          <p className={styles.pageSubtitle}>共 {totalCount} 項服務</p>
+        </header>
+
+        {totalCount === 0 ? (
+          <p className={styles.empty}>此分類目前沒有可顯示的服務。</p>
+        ) : (
+          <>
+            {directServices.length > 0 && (
+              <section className={styles.group}>
+                <ServiceList services={directServices} />
+              </section>
+            )}
+
+            {groups.map((group) => (
+              <section key={group.category.id} className={styles.group}>
+                <a
+                  href={`/services/${group.category.id}`}
+                  className={styles.groupHeader}
+                >
+                  <span
+                    className={styles.groupDot}
+                    style={{ background: accent }}
+                    aria-hidden="true"
+                  />
+                  <h2 className={`${styles.groupTitle} ${styles.serif}`}>
+                    {group.category.name}
+                  </h2>
+                  <span className={styles.groupCount}>
+                    {group.services.length} 項
+                  </span>
+                  <span className={styles.chevron} aria-hidden="true">
+                    ›
+                  </span>
+                </a>
+                <ServiceList services={group.services} />
+              </section>
+            ))}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

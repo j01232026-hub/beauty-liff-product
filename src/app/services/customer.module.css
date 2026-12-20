@@ -1,0 +1,385 @@
+.page {
+  flex: 1;
+  min-height: 100dvh;
+}
+
+.container {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 20px 48px;
+}
+
+.detailContainer {
+  padding-bottom: 150px;
+}
+
+.serif {
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  text-decoration: none;
+}
+
+.backLink:hover {
+  color: var(--color-cocoa);
+}
+
+.breadcrumb {
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+  word-break: break-word;
+}
+
+.crumbLink {
+  color: var(--color-cocoa-soft);
+  text-decoration: none;
+}
+
+.crumbLink:hover {
+  color: var(--color-cocoa);
+  text-decoration: underline;
+}
+
+.crumbSep {
+  color: #bcaea4;
+}
+
+.pageHeader {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.titleAccent {
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.pageTitle {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+}
+
+.pageSubtitle {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+}
+
+.group {
+  margin-top: 22px;
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  text-decoration: none;
+}
+
+.groupDot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.groupTitle {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+}
+
+.groupCount {
+  margin-left: auto;
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  white-space: nowrap;
+}
+
+.serviceList {
+  list-style: none;
+  margin-top: 8px;
+  background: #ffffff;
+  border: 1px solid var(--color-latte);
+  border-radius: 18px;
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+  overflow: hidden;
+}
+
+.serviceItem {
+  border-top: 1px solid #f1e8e0;
+}
+
+.serviceItem:first-child {
+  border-top: none;
+}
+
+.serviceRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 13px 16px;
+  text-decoration: none;
+}
+
+.serviceRow:hover {
+  background: #fcf8f5;
+}
+
+.serviceMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.serviceNameLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.serviceName {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.tagConsult {
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  line-height: 1.4;
+  padding: 1px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: #7a5c46;
+  background: var(--color-latte);
+  border: 1px solid var(--color-blush);
+}
+
+.serviceMeta {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.5;
+}
+
+.servicePrice {
+  flex: 0 1 auto;
+  max-width: 46%;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+  text-align: right;
+  word-break: break-word;
+}
+
+.chevron {
+  flex: 0 0 auto;
+  font-size: 20px;
+  line-height: 1;
+  color: #bcaea4;
+}
+
+.empty,
+.noticeCard {
+  margin-top: 20px;
+  background: #ffffff;
+  border: 1px solid var(--color-latte);
+  border-radius: 18px;
+  padding: 28px 18px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--color-cocoa-soft);
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+}
+
+.noticeCard {
+  color: #8f4038;
+  border-color: #efd3cf;
+  background: #fbf0ee;
+}
+
+/* 服務詳情 */
+.detailHeader {
+  margin-top: 10px;
+  background: #ffffff;
+  border: 1px solid var(--color-latte);
+  border-radius: 20px;
+  padding: 22px 20px;
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.detailTitle {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.detailPriceRow {
+  margin-top: 4px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.detailPrice {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+}
+
+.detailDuration {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.5;
+}
+
+.detailCard {
+  margin-top: 16px;
+  background: #ffffff;
+  border: 1px solid var(--color-latte);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+}
+
+.detailSectionTitle {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+
+.detailText {
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--color-cocoa);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+/* 底部固定按鈕 */
+.actionBar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  background: #ffffff;
+  border-top: 1px solid var(--color-latte);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -2px 12px rgba(74, 55, 47, 0.08);
+}
+
+.actionBarInner {
+  max-width: 608px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast {
+  align-self: center;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-cocoa);
+  background: var(--color-cream);
+  border: 1px solid var(--color-latte);
+  border-radius: 999px;
+  padding: 6px 16px;
+  text-align: center;
+}
+
+.actionButtons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.primaryButton,
+.secondaryButton {
+  min-height: 52px;
+  padding: 0 12px;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  font-family: inherit;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.primaryButton {
+  color: #ffffff;
+  background: var(--color-cocoa);
+  border: 1px solid var(--color-cocoa);
+}
+
+.primaryButton:hover {
+  background: #3a2b25;
+}
+
+.secondaryButton {
+  color: var(--color-cocoa);
+  background: #ffffff;
+  border: 1.5px solid var(--color-cocoa);
+}
+
+.secondaryButton:hover {
+  background: var(--color-cream);
+}
+
+@media (max-width: 380px) {
+  .container {
+    padding: 16px 16px 44px;
+  }
+
+  .detailContainer {
+    padding-bottom: 150px;
+  }
+
+  .pageTitle,
+  .detailTitle {
+    font-size: 25px;
+  }
+}

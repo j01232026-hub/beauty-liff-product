@@ -1,0 +1,144 @@
+import { connection } from "next/server";
+import {
+  ROOT_COLORS,
+  buildPublicTree,
+  getCategoryPath,
+  loadPublicCatalog,
+} from "@/lib/customer-catalog";
+import { formatServicePrice } from "@/lib/price-format";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import BookingActions from "./booking-actions";
+import styles from "../../customer.module.css";
+
+export const instant = false;
+export const prefetch = "force-disabled";
+
+type ServiceItemPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export default async function CustomerServiceItemPage({
+  params,
+}: ServiceItemPageProps) {
+  await connection();
+
+  const { id } = await params;
+  const supabase = getSupabaseAdmin();
+  const result = supabase ? await loadPublicCatalog(supabase) : null;
+
+  if (!result || !result.ok) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.container}>
+          {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" className={styles.backLink}>
+            ‹ 返回首頁
+          </a>
+          <section className={styles.noticeCard} role="alert">
+            目前無法載入服務資料，請稍後再試。
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  const { categories, services } = result.catalog;
+  const tree = buildPublicTree(categories);
+  const service = services.find((item) => item.id === id);
+
+  if (!service || !tree.byId.has(service.category_id)) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.container}>
+          {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" className={styles.backLink}>
+            ‹ 返回首頁
+          </a>
+          <section className={styles.noticeCard} role="alert">
+            此服務目前未開放或不存在。
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  const path = getCategoryPath(tree.byId, service.category_id);
+  const root = path[0];
+  const rootIndex = Math.max(
+    0,
+    tree.roots.findIndex((item) => item.id === root.id),
+  );
+  const accent = ROOT_COLORS[rootIndex % ROOT_COLORS.length];
+
+  return (
+    <main className={styles.page}>
+      <div className={`${styles.container} ${styles.detailContainer}`}>
+        <a href={`/services/${service.category_id}`} className={styles.backLink}>
+          ‹ 返回分類
+        </a>
+
+        <nav className={styles.breadcrumb} aria-label="分類路徑">
+          {path.map((category, index) => (
+            <span key={category.id}>
+              {index > 0 && (
+                <span className={styles.crumbSep} aria-hidden="true">
+                  {" › "}
+                </span>
+              )}
+              <a
+                href={`/services/${category.id}`}
+                className={styles.crumbLink}
+              >
+                {category.name}
+              </a>
+            </span>
+          ))}
+        </nav>
+
+        <header className={styles.detailHeader}>
+          <span
+            className={styles.titleAccent}
+            style={{ background: accent }}
+            aria-hidden="true"
+          />
+          <h1 className={`${styles.detailTitle} ${styles.serif}`}>
+            {service.name}
+          </h1>
+          {service.consult_first && (
+            <span className={styles.tagConsult}>先諮詢</span>
+          )}
+          <div className={styles.detailPriceRow}>
+            <span className={styles.detailPrice}>
+              {formatServicePrice(service)}
+            </span>
+            <span className={styles.detailDuration}>
+              時長 {service.duration_minutes} 分鐘
+            </span>
+          </div>
+        </header>
+
+        {service.description && (
+          <section className={styles.detailCard}>
+            <h2 className={`${styles.detailSectionTitle} ${styles.serif}`}>
+              服務說明
+            </h2>
+            <p className={styles.detailText}>{service.description}</p>
+          </section>
+        )}
+
+        {service.aftercare_text && (
+          <section className={styles.detailCard}>
+            <h2 className={`${styles.detailSectionTitle} ${styles.serif}`}>
+              售後說明
+            </h2>
+            <p className={styles.detailText}>{service.aftercare_text}</p>
+          </section>
+        )}
+      </div>
+
+      <BookingActions />
+    </main>
+  );
+}
