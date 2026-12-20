@@ -61,7 +61,7 @@
 }
 
 .searchInput::placeholder {
-  color: #a99a8f;
+  color: var(--muted);
 }
 
 .searchInput:focus {
@@ -86,7 +86,7 @@
 }
 
 .addButton:hover {
-  background: #3a2b25;
+  background: var(--brand-hover);
 }
 
 .listCard {
@@ -102,7 +102,7 @@
 }
 
 .listItem {
-  border-top: 1px solid #f1e8e0;
+  border-top: 1px solid var(--line-soft);
 }
 
 .listItem:first-child {
@@ -128,7 +128,7 @@
 }
 
 .rowLink:hover {
-  background: #fcf8f5;
+  background: var(--surface-hover);
 }
 
 .editIconButton {
@@ -140,7 +140,7 @@
   justify-content: center;
   background: transparent;
   border: none;
-  border-left: 1px solid #f4ece5;
+  border-left: 1px solid var(--line-soft);
   color: var(--color-cocoa-soft);
   cursor: pointer;
 }
@@ -162,7 +162,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background: #eadbd1;
+  background: var(--line);
 }
 
 .rowName {
@@ -180,7 +180,7 @@
 }
 
 .rowDisabledText {
-  color: #b1a69d;
+  color: var(--muted);
 }
 
 .rowCount {
@@ -194,7 +194,7 @@
   flex: 0 0 auto;
   font-size: 20px;
   line-height: 1;
-  color: #bcaea4;
+  color: var(--muted);
 }
 
 .empty {
@@ -303,7 +303,7 @@
 }
 
 .primaryButton:hover {
-  background: #3a2b25;
+  background: var(--brand-hover);
 }
 
 .moveRow {
@@ -367,7 +367,7 @@
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: #e3d8cf;
+  background: var(--line);
   transition: background 0.15s ease;
 }
 

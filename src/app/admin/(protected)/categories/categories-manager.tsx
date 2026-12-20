@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { getCategoryColorVar } from "@/lib/theme";
 import {
   createCategoryAction,
   deleteCategoryAction,
@@ -27,8 +28,6 @@ type CategoriesManagerProps = {
 
 type SheetMode = { type: "add" } | { type: "edit"; id: string };
 type SheetState = { version: string; mode: SheetMode } | null;
-
-const ROOT_COLORS = ["#e3c4bd", "#c9a26b", "#a8b99a", "#b3a0c0", "#cbb49a"];
 
 type FlatRow = {
   node: CategoryItem;
@@ -393,7 +392,7 @@ export default function CategoriesManager({
           <ul className={styles.list}>
             {rows.map(({ node, depth, rootIndex }) => {
               const color = node.is_active
-                ? ROOT_COLORS[rootIndex % ROOT_COLORS.length]
+                ? getCategoryColorVar(rootIndex)
                 : "#d8d0c9";
               return (
                 <li key={node.id} className={styles.listItem}>

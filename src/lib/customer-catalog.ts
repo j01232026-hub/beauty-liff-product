@@ -1,17 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// 與後台大分類色條一致的循環色
-export const ROOT_COLORS = [
-  "#e3c4bd",
-  "#c9a26b",
-  "#a8b99a",
-  "#b3a0c0",
-  "#cbb49a",
-];
-
 export type PublicShop = {
   id: string;
   name: string;
+  name_en: string | null;
   address: string | null;
   open_time: string | null;
   close_time: string | null;
@@ -50,15 +42,31 @@ export type PublicCatalog = {
 export async function loadPublicCatalog(
   supabase: SupabaseClient,
 ): Promise<{ ok: true; catalog: PublicCatalog } | { ok: false }> {
-  const { data: shop, error: shopError } = await supabase
+  const extendedShop = await supabase
     .from("shops")
-    .select("id, name, address, open_time, close_time")
+    .select("id, name, name_en, address, open_time, close_time")
     .eq("is_active", true)
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
 
-  if (shopError || !shop) return { ok: false };
+  let shop = extendedShop.data as PublicShop | null;
+
+  if (extendedShop.error) {
+    // 尚未執行 migration 時退回舊欄位
+    const legacyShop = await supabase
+      .from("shops")
+      .select("id, name, address, open_time, close_time")
+      .eq("is_active", true)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (legacyShop.error || !legacyShop.data) return { ok: false };
+    shop = { ...(legacyShop.data as Omit<PublicShop, "name_en">), name_en: null };
+  }
+
+  if (!shop) return { ok: false };
 
   const [categoriesResult, servicesResult] = await Promise.all([
     supabase
@@ -85,7 +93,7 @@ export async function loadPublicCatalog(
   return {
     ok: true,
     catalog: {
-      shop: shop as PublicShop,
+      shop,
       categories: (categoriesResult.data ?? []) as PublicCategory[],
       services: (servicesResult.data ?? []) as PublicService[],
     },

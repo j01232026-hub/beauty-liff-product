@@ -1,6 +1,5 @@
 import { connection } from "next/server";
 import {
-  ROOT_COLORS,
   buildPublicTree,
   getCategoryPath,
   loadPublicCatalog,
@@ -9,6 +8,7 @@ import {
 } from "@/lib/customer-catalog";
 import { formatServicePrice } from "@/lib/price-format";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCategoryColorVar } from "@/lib/theme";
 import styles from "../customer.module.css";
 
 export const instant = false;
@@ -104,7 +104,7 @@ export default async function CustomerCategoryPage({
     0,
     tree.roots.findIndex((item) => item.id === root.id),
   );
-  const accent = ROOT_COLORS[rootIndex % ROOT_COLORS.length];
+  const accent = getCategoryColorVar(rootIndex);
 
   const parent = category.parent_id
     ? tree.byId.get(category.parent_id)

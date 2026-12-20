@@ -1,11 +1,11 @@
 import { connection } from "next/server";
 import {
-  ROOT_COLORS,
   buildPublicTree,
   formatBusinessHours,
   loadPublicCatalog,
 } from "@/lib/customer-catalog";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCategoryColorVar } from "@/lib/theme";
 import styles from "./page.module.css";
 
 export const instant = false;
@@ -58,13 +58,15 @@ export default async function Home() {
     id: category.id,
     name: category.name,
     serviceCount: countServices(category.id),
-    color: ROOT_COLORS[index % ROOT_COLORS.length],
+    color: getCategoryColorVar(index),
   }));
 
-  const nameParts = shop.name.split(" ").filter(Boolean);
-  const brandMain = nameParts[0] ?? shop.name;
-  const brandSub = nameParts.slice(1).join(" ");
+  // 店名與英文副標優先讀 shops 設定；舊資料（尚未拆分）才退回以空白拆分
+  const legacyParts = shop.name.split(" ").filter(Boolean);
+  const brandMain = shop.name_en ? shop.name : (legacyParts[0] ?? shop.name);
+  const brandSub = shop.name_en || legacyParts.slice(1).join(" ");
   const hours = formatBusinessHours(shop.open_time, shop.close_time);
+  const footerName = [shop.name, shop.name_en].filter(Boolean).join(" ");
 
   return (
     <main className={styles.page}>
@@ -132,7 +134,7 @@ export default async function Home() {
           )}
         </section>
 
-        <footer className={styles.footer}>{shop.name}</footer>
+        <footer className={styles.footer}>{footerName}</footer>
       </div>
     </main>
   );

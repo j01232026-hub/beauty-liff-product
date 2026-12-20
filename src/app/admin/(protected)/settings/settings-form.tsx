@@ -1,0 +1,411 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import type { ShopSettings } from "@/lib/shop-settings";
+import {
+  DEFAULT_THEME,
+  THEME_PRESETS,
+  type ThemeColors,
+} from "@/lib/theme";
+import { updateShopSettingsAction } from "./actions";
+import styles from "./settings.module.css";
+
+const WEEKDAYS = [
+  { value: 0, label: "週日" },
+  { value: 1, label: "週一" },
+  { value: 2, label: "週二" },
+  { value: 3, label: "週三" },
+  { value: 4, label: "週四" },
+  { value: 5, label: "週五" },
+  { value: 6, label: "週六" },
+];
+
+function sameColors(a: ThemeColors, b: ThemeColors): boolean {
+  return (
+    a.primary.toLowerCase() === b.primary.toLowerCase() &&
+    a.secondary.toLowerCase() === b.secondary.toLowerCase() &&
+    a.background.toLowerCase() === b.background.toLowerCase() &&
+    a.categoryColors.every(
+      (color, index) =>
+        color.toLowerCase() === (b.categoryColors[index] ?? "").toLowerCase(),
+    )
+  );
+}
+
+export default function SettingsForm({ initial }: { initial: ShopSettings }) {
+  const [state, formAction, pending] = useActionState(
+    updateShopSettingsAction,
+    {},
+  );
+
+  const [name, setName] = useState(initial.name);
+  const [nameEn, setNameEn] = useState(initial.nameEn);
+  const [primary, setPrimary] = useState(initial.themeColor);
+  const [secondary, setSecondary] = useState(initial.accentColor);
+  const [background, setBackground] = useState(initial.backgroundColor);
+  const [categoryColors, setCategoryColors] = useState<string[]>(
+    initial.categoryColors.length === 5
+      ? initial.categoryColors
+      : DEFAULT_THEME.categoryColors,
+  );
+  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
+    initial.closedWeekdays,
+  );
+
+  const currentColors: ThemeColors = {
+    primary,
+    secondary,
+    background,
+    categoryColors,
+  };
+
+  const applyPreset = (presetColors: ThemeColors) => {
+    setPrimary(presetColors.primary);
+    setSecondary(presetColors.secondary);
+    setBackground(presetColors.background);
+    setCategoryColors([...presetColors.categoryColors]);
+  };
+
+  const toggleWeekday = (day: number) => {
+    setClosedWeekdays((prev) =>
+      prev.includes(day)
+        ? prev.filter((value) => value !== day)
+        : [...prev, day].sort((a, b) => a - b),
+    );
+  };
+
+  const setCategoryColorAt = (index: number, value: string) => {
+    setCategoryColors((prev) =>
+      prev.map((color, i) => (i === index ? value : color)),
+    );
+  };
+
+  const previewSoft = `${secondary}2e`;
+  const previewLine = `${secondary}88`;
+  const previewInkSoft = `${primary}b0`;
+
+  return (
+    <form action={formAction} className={styles.form}>
+      <input type="hidden" name="theme_color" value={primary} />
+      <input type="hidden" name="accent_color" value={secondary} />
+      <input type="hidden" name="background_color" value={background} />
+      <input
+        type="hidden"
+        name="category_colors"
+        value={JSON.stringify(categoryColors)}
+      />
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>基本資料</h2>
+        <div className={styles.fieldGroup}>
+          <label className={styles.field}>
+            <span>店名</span>
+            <input
+              name="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className={styles.input}
+              required
+              maxLength={80}
+              placeholder="例如：帑娜美學"
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>英文副標</span>
+            <input
+              name="name_en"
+              value={nameEn}
+              onChange={(event) => setNameEn(event.target.value)}
+              className={styles.input}
+              maxLength={80}
+              placeholder="例如：NUNA STUDIO（可留空）"
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>電話</span>
+            <input
+              name="phone"
+              type="tel"
+              defaultValue={initial.phone}
+              className={styles.input}
+              maxLength={40}
+              placeholder="可留空"
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>地址</span>
+            <input
+              name="address"
+              defaultValue={initial.address}
+              className={styles.input}
+              maxLength={200}
+              placeholder="可留空"
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>營業資訊</h2>
+        <div className={styles.fieldGroup}>
+          <div className={styles.timeGrid}>
+            <label className={styles.field}>
+              <span>開始營業</span>
+              <input
+                name="open_time"
+                type="time"
+                defaultValue={initial.openTime}
+                className={styles.input}
+              />
+            </label>
+            <label className={styles.field}>
+              <span>結束營業</span>
+              <input
+                name="close_time"
+                type="time"
+                defaultValue={initial.closeTime}
+                className={styles.input}
+              />
+            </label>
+          </div>
+
+          <div className={styles.field}>
+            <span>公休日（可複選）</span>
+            <div className={styles.weekdayChips}>
+              {WEEKDAYS.map((day) => {
+                const checked = closedWeekdays.includes(day.value);
+                return (
+                  <label
+                    key={day.value}
+                    className={
+                      checked ? styles.chipActive : styles.chip
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      name="closed_weekdays"
+                      value={day.value}
+                      checked={checked}
+                      onChange={() => toggleWeekday(day.value)}
+                      className={styles.hiddenCheckbox}
+                    />
+                    {day.label}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>圖像與連結</h2>
+        <div className={styles.fieldGroup}>
+          <label className={styles.field}>
+            <span>Logo 網址</span>
+            <input
+              name="logo_url"
+              type="url"
+              defaultValue={initial.logoUrl}
+              className={styles.input}
+              placeholder="https://..."
+            />
+          </label>
+          <label className={styles.field}>
+            <span>首頁主視覺網址</span>
+            <input
+              name="hero_image_url"
+              type="url"
+              defaultValue={initial.heroImageUrl}
+              className={styles.input}
+              placeholder="https://...（可留空）"
+            />
+          </label>
+          <label className={styles.field}>
+            <span>LINE 官方帳號連結</span>
+            <input
+              name="line_oa_url"
+              type="url"
+              defaultValue={initial.lineOaUrl}
+              className={styles.input}
+              placeholder="https://lin.ee/...（可留空）"
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Messenger 連結</span>
+            <input
+              name="messenger_url"
+              type="url"
+              defaultValue={initial.messengerUrl}
+              className={styles.input}
+              placeholder="https://m.me/...（可留空）"
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>主題配色</h2>
+
+        <div className={styles.fieldGroup}>
+          <div className={styles.field}>
+            <span>預設配色</span>
+            <div className={styles.presetGrid}>
+              {THEME_PRESETS.map((preset) => {
+                const active = sameColors(currentColors, preset.colors);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => applyPreset(preset.colors)}
+                    className={
+                      active ? styles.presetActive : styles.preset
+                    }
+                  >
+                    <span className={styles.presetSwatches}>
+                      <span
+                        style={{ background: preset.colors.primary }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        style={{ background: preset.colors.secondary }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        style={{
+                          background: preset.colors.background,
+                          border: "1px solid var(--color-blush)",
+                        }}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className={styles.presetLabel}>{preset.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={styles.colorGrid}>
+            <label className={styles.colorField}>
+              <span>主色</span>
+              <span className={styles.colorControl}>
+                <input
+                  type="color"
+                  value={primary}
+                  onChange={(event) => setPrimary(event.target.value)}
+                  aria-label="主題主色"
+                />
+                <span className={styles.colorValue}>{primary}</span>
+              </span>
+            </label>
+            <label className={styles.colorField}>
+              <span>輔色</span>
+              <span className={styles.colorControl}>
+                <input
+                  type="color"
+                  value={secondary}
+                  onChange={(event) => setSecondary(event.target.value)}
+                  aria-label="主題輔色"
+                />
+                <span className={styles.colorValue}>{secondary}</span>
+              </span>
+            </label>
+            <label className={styles.colorField}>
+              <span>底色</span>
+              <span className={styles.colorControl}>
+                <input
+                  type="color"
+                  value={background}
+                  onChange={(event) => setBackground(event.target.value)}
+                  aria-label="主題底色"
+                />
+                <span className={styles.colorValue}>{background}</span>
+              </span>
+            </label>
+          </div>
+
+          <div className={styles.field}>
+            <span>分類色條（依序循環）</span>
+            <div className={styles.categoryColorRow}>
+              {categoryColors.map((color, index) => (
+                <input
+                  key={index}
+                  type="color"
+                  value={color}
+                  onChange={(event) =>
+                    setCategoryColorAt(index, event.target.value)
+                  }
+                  aria-label={`分類色條 ${index + 1}`}
+                  className={styles.categoryColorInput}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>即時預覽</h2>
+        <div
+          className={styles.previewBoard}
+          style={{ background }}
+        >
+          <div
+            className={styles.previewCard}
+            style={{ borderColor: previewLine }}
+          >
+            {nameEn && (
+              <p className={styles.previewEn} style={{ color: secondary }}>
+                {nameEn}
+              </p>
+            )}
+            <p
+              className={`${styles.previewName} ${styles.serif}`}
+              style={{ color: primary }}
+            >
+              {name || "店名"}
+            </p>
+            <div className={styles.previewBars} aria-hidden="true">
+              {categoryColors.map((color, index) => (
+                <span key={index} style={{ background: color }} />
+              ))}
+            </div>
+            <div className={styles.previewRow}>
+              <span
+                className={styles.previewTag}
+                style={{
+                  color: previewInkSoft,
+                  background: previewSoft,
+                  borderColor: previewLine,
+                }}
+              >
+                先諮詢
+              </span>
+              <span
+                className={styles.previewButton}
+                style={{ background: primary }}
+              >
+                直接預約
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {state.error && (
+        <p className={styles.formError} role="alert">
+          {state.error}
+        </p>
+      )}
+
+      <button type="submit" className={styles.saveButton} disabled={pending}>
+        {pending ? "儲存中…" : "儲存設定"}
+      </button>
+    </form>
+  );
+}

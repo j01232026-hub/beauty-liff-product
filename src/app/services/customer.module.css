@@ -52,7 +52,7 @@
 }
 
 .crumbSep {
-  color: #bcaea4;
+  color: var(--muted);
 }
 
 .pageHeader {
@@ -128,7 +128,7 @@
 }
 
 .serviceItem {
-  border-top: 1px solid #f1e8e0;
+  border-top: 1px solid var(--line-soft);
 }
 
 .serviceItem:first-child {
@@ -145,7 +145,7 @@
 }
 
 .serviceRow:hover {
-  background: #fcf8f5;
+  background: var(--surface-hover);
 }
 
 .serviceMain {
@@ -179,7 +179,7 @@
   padding: 1px 10px;
   border-radius: 999px;
   white-space: nowrap;
-  color: #7a5c46;
+  color: var(--ink-soft);
   background: var(--color-latte);
   border: 1px solid var(--color-blush);
 }
@@ -205,7 +205,7 @@
   flex: 0 0 auto;
   font-size: 20px;
   line-height: 1;
-  color: #bcaea4;
+  color: var(--muted);
 }
 
 .empty,
@@ -356,7 +356,7 @@
 }
 
 .primaryButton:hover {
-  background: #3a2b25;
+  background: var(--brand-hover);
 }
 
 .secondaryButton {

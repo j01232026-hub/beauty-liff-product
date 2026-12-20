@@ -1,0 +1,98 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  DEFAULT_THEME,
+  normalizeCategoryColors,
+  normalizeHex,
+} from "./theme";
+
+export type ShopSettings = {
+  id: string;
+  name: string;
+  nameEn: string;
+  phone: string;
+  address: string;
+  openTime: string;
+  closeTime: string;
+  closedWeekdays: number[];
+  themeColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  categoryColors: string[];
+  logoUrl: string;
+  heroImageUrl: string;
+  lineOaUrl: string;
+  messengerUrl: string;
+};
+
+type Row = Record<string, unknown>;
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function mapRow(row: Row): ShopSettings {
+  return {
+    id: String(row.id ?? ""),
+    name: text(row.name),
+    nameEn: text(row.name_en),
+    phone: text(row.phone),
+    address: text(row.address),
+    openTime: text(row.open_time).slice(0, 5),
+    closeTime: text(row.close_time).slice(0, 5),
+    closedWeekdays: Array.isArray(row.closed_weekdays)
+      ? row.closed_weekdays
+          .map((day) => Number(day))
+          .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+      : [],
+    themeColor: normalizeHex(text(row.theme_color), DEFAULT_THEME.primary),
+    accentColor: normalizeHex(
+      text(row.accent_color),
+      DEFAULT_THEME.secondary,
+    ),
+    backgroundColor: normalizeHex(
+      text(row.background_color),
+      DEFAULT_THEME.background,
+    ),
+    categoryColors: normalizeCategoryColors(
+      Array.isArray(row.category_colors)
+        ? row.category_colors.map((color) => String(color))
+        : null,
+    ),
+    logoUrl: text(row.logo_url),
+    heroImageUrl: text(row.hero_image_url),
+    lineOaUrl: text(row.line_oa_url),
+    messengerUrl: text(row.messenger_url),
+  };
+}
+
+export async function loadShopSettings(
+  supabase: SupabaseClient,
+): Promise<ShopSettings | null> {
+  const extended = await supabase
+    .from("shops")
+    .select(
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url",
+    )
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!extended.error) {
+    return extended.data ? mapRow(extended.data as Row) : null;
+  }
+
+  // 尚未執行 migration 時退回舊欄位，其餘使用預設主題，確保前台仍可運作
+  const legacy = await supabase
+    .from("shops")
+    .select(
+      "id, name, phone, address, open_time, close_time, closed_weekdays, theme_color",
+    )
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (legacy.error || !legacy.data) return null;
+  return mapRow(legacy.data as Row);
+}

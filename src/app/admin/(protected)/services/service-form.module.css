@@ -244,7 +244,7 @@
   font-size: 16px;
   color: var(--color-cocoa);
   cursor: pointer;
-  border-top: 1px solid #f1e8e0;
+  border-top: 1px solid var(--line-soft);
 }
 
 .switchRow:first-child {
@@ -274,7 +274,7 @@
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: #e3d8cf;
+  background: var(--line);
   transition: background 0.15s ease;
 }
 
@@ -347,7 +347,7 @@
 }
 
 .saveButton:hover:not(:disabled) {
-  background: #3a2b25;
+  background: var(--brand-hover);
 }
 
 .saveButton:disabled {

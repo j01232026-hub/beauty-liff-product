@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./admin.module.css";
 
@@ -8,6 +7,7 @@ const links = [
   { href: "/admin", label: "首頁" },
   { href: "/admin/categories", label: "服務分類" },
   { href: "/admin/services", label: "服務項目" },
+  { href: "/admin/settings", label: "店家設定" },
 ];
 
 export default function AdminNav() {
@@ -20,14 +20,15 @@ export default function AdminNav() {
           link.href === "/admin"
             ? pathname === "/admin"
             : pathname.startsWith(link.href);
+        // 原生連結：確保切換頁面時重新向伺服器取得最新設定與資料
         return (
-          <Link
+          <a
             key={link.href}
             href={link.href}
             className={active ? styles.navLinkActive : styles.navLink}
           >
             {link.label}
-          </Link>
+          </a>
         );
       })}
     </nav>
