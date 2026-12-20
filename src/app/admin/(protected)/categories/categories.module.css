@@ -109,23 +109,45 @@
   border-top: none;
 }
 
-.rowButton {
+.rowContainer {
+  display: flex;
+  align-items: stretch;
+}
+
+.rowLink {
   position: relative;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 58px;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 12px 16px;
   background: transparent;
+  text-decoration: none;
+}
+
+.rowLink:hover {
+  background: #fcf8f5;
+}
+
+.editIconButton {
+  flex: 0 0 auto;
+  width: 48px;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
   border: none;
-  font-family: inherit;
-  text-align: left;
+  border-left: 1px solid #f4ece5;
+  color: var(--color-cocoa-soft);
   cursor: pointer;
 }
 
-.rowButton:hover {
-  background: #fcf8f5;
+.editIconButton:hover {
+  background: var(--color-latte);
+  color: var(--color-cocoa);
 }
 
 .colorBar {

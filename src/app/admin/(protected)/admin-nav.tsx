@@ -7,6 +7,7 @@ import styles from "./admin.module.css";
 const links = [
   { href: "/admin", label: "首頁" },
   { href: "/admin/categories", label: "服務分類" },
+  { href: "/admin/services", label: "服務項目" },
 ];
 
 export default function AdminNav() {

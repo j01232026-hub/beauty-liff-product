@@ -1,0 +1,156 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.noticeError,
+.loadError {
+  border-radius: 14px;
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #8f4038;
+  background: #fbf0ee;
+  border: 1px solid #efd3cf;
+}
+
+.pageTitle {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+}
+
+.shopName {
+  margin-top: 2px;
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+}
+
+.filterBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid var(--color-latte);
+  border-radius: 16px;
+  padding: 12px 16px;
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+}
+
+.filterInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.filterLabel {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+}
+
+.filterPath {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.clearLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+  color: var(--color-cocoa);
+  background: #ffffff;
+  border: 1px solid var(--color-blush);
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.clearLink:hover {
+  background: var(--color-latte);
+}
+
+.summary {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  margin-top: -4px;
+}
+
+.listCard {
+  background: #ffffff;
+  border: 1px solid var(--color-latte);
+  border-radius: 18px;
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+  overflow: hidden;
+}
+
+.list {
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid #f1e8e0;
+}
+
+.listItem:first-child {
+  border-top: none;
+}
+
+.serviceMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.serviceName {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.serviceMeta {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.servicePrice {
+  flex: 0 0 auto;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.disabledText {
+  color: #b1a69d;
+}
+
+.empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+}

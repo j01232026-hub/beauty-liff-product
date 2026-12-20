@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   createCategoryAction,
@@ -397,51 +398,73 @@ export default function CategoriesManager({
                 : "#d8d0c9";
               return (
                 <li key={node.id} className={styles.listItem}>
-                  <button
-                    type="button"
-                    className={styles.rowButton}
-                    style={{ paddingLeft: `${16 + depth * 20}px` }}
-                    onClick={() => openSheet({ type: "edit", id: node.id })}
-                    aria-label={`編輯 ${node.name}`}
-                  >
-                    {depth > 0 && (
+                  <div className={styles.rowContainer}>
+                    <Link
+                      href={`/admin/services?category=${encodeURIComponent(node.id)}`}
+                      className={styles.rowLink}
+                      style={{ paddingLeft: `${16 + depth * 20}px` }}
+                    >
+                      {depth > 0 && (
+                        <span
+                          className={styles.branchLine}
+                          style={{ left: `${16 + (depth - 1) * 20 + 5}px` }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {depth === 0 && (
+                        <span
+                          className={styles.colorBar}
+                          style={{ background: color }}
+                          aria-hidden="true"
+                        />
+                      )}
                       <span
-                        className={styles.branchLine}
-                        style={{ left: `${16 + (depth - 1) * 20 + 5}px` }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    {depth === 0 && (
+                        className={`${styles.rowName} ${
+                          depth === 0 ? styles.rowNameRoot : ""
+                        } ${node.is_active ? "" : styles.rowDisabledText}`}
+                      >
+                        {node.name}
+                        {node.is_active ? "" : "（已停用）"}
+                      </span>
                       <span
-                        className={styles.colorBar}
-                        style={{ background: color }}
+                        className={`${styles.rowCount} ${
+                          node.is_active ? "" : styles.rowDisabledText
+                        }`}
+                      >
+                        {node.service_total} 項
+                      </span>
+                      <span
+                        className={`${styles.rowChevron} ${
+                          node.is_active ? "" : styles.rowDisabledText
+                        }`}
                         aria-hidden="true"
-                      />
-                    )}
-                    <span
-                      className={`${styles.rowName} ${
-                        depth === 0 ? styles.rowNameRoot : ""
-                      } ${node.is_active ? "" : styles.rowDisabledText}`}
+                      >
+                        ›
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      className={styles.editIconButton}
+                      onClick={() => openSheet({ type: "edit", id: node.id })}
+                      aria-label={`編輯 ${node.name}`}
+                      title="編輯分類"
                     >
-                      {node.name}
-                      {node.is_active ? "" : "（已停用）"}
-                    </span>
-                    <span
-                      className={`${styles.rowCount} ${
-                        node.is_active ? "" : styles.rowDisabledText
-                      }`}
-                    >
-                      {node.service_total} 項
-                    </span>
-                    <span
-                      className={`${styles.rowChevron} ${
-                        node.is_active ? "" : styles.rowDisabledText
-                      }`}
-                      aria-hidden="true"
-                    >
-                      ›
-                    </span>
-                  </button>
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                  </div>
                 </li>
               );
             })}
