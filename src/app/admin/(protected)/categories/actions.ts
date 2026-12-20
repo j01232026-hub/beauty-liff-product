@@ -8,9 +8,17 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 type NoticeType = "success" | "error";
 
+type CategoryRow = {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  sort_order: number;
+  created_at?: string;
+};
+
 function back(type: NoticeType, message: string): never {
   redirect(
-    `/admin/categories?type=${type}&notice=${encodeURIComponent(message)}`,
+    `/admin/categories?type=${type}&notice=${encodeURIComponent(message)}&t=${Date.now()}`,
   );
 }
 
@@ -33,9 +41,92 @@ async function getShopId(supabase: SupabaseClient): Promise<string | null> {
   return data.id as string;
 }
 
-function parseSortOrder(value: FormDataEntryValue | null): number {
-  const parsed = Number.parseInt(String(value ?? "0"), 10);
-  return Number.isFinite(parsed) ? parsed : 0;
+async function loadCategories(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<CategoryRow[] | null> {
+  const { data, error } = await supabase
+    .from("service_categories")
+    .select("id, parent_id, name, sort_order, created_at")
+    .eq("shop_id", shopId)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (error) return null;
+  return (data ?? []) as CategoryRow[];
+}
+
+async function nextSortOrder(
+  supabase: SupabaseClient,
+  shopId: string,
+  parentId: string | null,
+): Promise<number> {
+  let query = supabase
+    .from("service_categories")
+    .select("sort_order")
+    .eq("shop_id", shopId);
+
+  query = parentId
+    ? query.eq("parent_id", parentId)
+    : query.is("parent_id", null);
+
+  const { data, error } = await query;
+  if (error || !data || data.length === 0) return 1;
+
+  return Math.max(...data.map((row) => Number(row.sort_order) || 0)) + 1;
+}
+
+function getLevel(
+  byId: Map<string, CategoryRow>,
+  id: string,
+): number {
+  let level = 1;
+  let current = byId.get(id);
+  const seen = new Set<string>();
+
+  while (
+    current &&
+    current.parent_id &&
+    byId.has(current.parent_id) &&
+    !seen.has(current.id)
+  ) {
+    seen.add(current.id);
+    level += 1;
+    current = byId.get(current.parent_id);
+  }
+
+  return level;
+}
+
+function getSubtreeHeight(rows: CategoryRow[], id: string): number {
+  const children = rows.filter((row) => row.parent_id === id);
+  if (children.length === 0) return 0;
+  return 1 + Math.max(...children.map((child) => getSubtreeHeight(rows, child.id)));
+}
+
+function isDescendant(
+  byId: Map<string, CategoryRow>,
+  candidateId: string,
+  ancestorId: string,
+): boolean {
+  let current = byId.get(candidateId);
+  const seen = new Set<string>();
+
+  while (current && current.parent_id) {
+    if (current.parent_id === ancestorId) return true;
+    if (seen.has(current.id)) return false;
+    seen.add(current.id);
+    current = byId.get(current.parent_id);
+  }
+
+  return false;
+}
+
+function getParentKey(
+  byId: Map<string, CategoryRow>,
+  row: CategoryRow,
+): string | null {
+  return row.parent_id && byId.has(row.parent_id) ? row.parent_id : null;
 }
 
 export async function createCategoryAction(formData: FormData): Promise<void> {
@@ -56,37 +147,27 @@ export async function createCategoryAction(formData: FormData): Promise<void> {
     back("error", "請輸入分類名稱。");
   }
 
-  const sortOrder = parseSortOrder(formData.get("sortOrder"));
+  const rows = await loadCategories(supabase, shopId);
+  if (!rows) {
+    back("error", "讀取分類資料時發生錯誤，請稍後再試。");
+  }
+
+  const byId = new Map(rows.map((row) => [row.id, row]));
   const parentIdRaw = String(formData.get("parentId") ?? "").trim();
   let parentId: string | null = null;
 
   if (parentIdRaw) {
-    const { data: parent, error: parentError } = await supabase
-      .from("service_categories")
-      .select("id, parent_id")
-      .eq("id", parentIdRaw)
-      .eq("shop_id", shopId)
-      .maybeSingle();
-
-    if (parentError || !parent) {
+    const parent = byId.get(parentIdRaw);
+    if (!parent) {
       back("error", "找不到所選的父層分類，請重新整理後再試。");
     }
-
-    if (parent.parent_id) {
-      const { data: grandparent, error: grandparentError } = await supabase
-        .from("service_categories")
-        .select("id, parent_id")
-        .eq("id", parent.parent_id)
-        .eq("shop_id", shopId)
-        .maybeSingle();
-
-      if (grandparentError || !grandparent || grandparent.parent_id) {
-        back("error", "分類最多三層，第三層分類下不可再新增子分類。");
-      }
+    if (getLevel(byId, parent.id) >= 3) {
+      back("error", "分類最多三層，第三層分類下不可再新增子分類。");
     }
-
-    parentId = parent.id as string;
+    parentId = parent.id;
   }
+
+  const sortOrder = await nextSortOrder(supabase, shopId, parentId);
 
   const { error } = await supabase.from("service_categories").insert({
     shop_id: shopId,
@@ -119,6 +200,9 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
 
   const categoryId = String(formData.get("categoryId") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
+  const parentIdRaw = String(formData.get("parentId") ?? "").trim();
+  const isActive = formData.get("isActive") === "true";
+
   if (!categoryId) {
     back("error", "缺少分類資訊，請重新整理後再試。");
   }
@@ -126,23 +210,51 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
     back("error", "分類名稱不可空白。");
   }
 
-  const sortOrder = parseSortOrder(formData.get("sortOrder"));
+  const rows = await loadCategories(supabase, shopId);
+  if (!rows) {
+    back("error", "讀取分類資料時發生錯誤，請稍後再試。");
+  }
 
-  const { data: existing, error: existingError } = await supabase
-    .from("service_categories")
-    .select("id")
-    .eq("id", categoryId)
-    .eq("shop_id", shopId)
-    .maybeSingle();
-
-  if (existingError || !existing) {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const current = byId.get(categoryId);
+  if (!current) {
     back("error", "找不到要更新的分類，請重新整理後再試。");
   }
+
+  let newParentId: string | null = null;
+
+  if (parentIdRaw) {
+    const parent = byId.get(parentIdRaw);
+    if (!parent) {
+      back("error", "找不到所選的父層分類，請重新整理後再試。");
+    }
+    if (parent.id === current.id) {
+      back("error", "不可將分類設為自己的父層。");
+    }
+    if (isDescendant(byId, parent.id, current.id)) {
+      back("error", "不可將分類移到自己的子分類底下。");
+    }
+    if (getLevel(byId, parent.id) >= 3) {
+      back("error", "分類最多三層，第三層分類下不可再放置子分類。");
+    }
+    const newLevel = getLevel(byId, parent.id) + 1;
+    if (newLevel + getSubtreeHeight(rows, current.id) > 3) {
+      back("error", "分類最多三層，此分類底下還有子分類，無法移到該父層。");
+    }
+    newParentId = parent.id;
+  }
+
+  const parentChanged = (current.parent_id ?? null) !== newParentId;
+  const sortOrder = parentChanged
+    ? await nextSortOrder(supabase, shopId, newParentId)
+    : current.sort_order;
 
   const { error } = await supabase
     .from("service_categories")
     .update({
       name,
+      parent_id: newParentId,
+      is_active: isActive,
       sort_order: sortOrder,
       updated_at: new Date().toISOString(),
     })
@@ -158,7 +270,7 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
   back("success", `已更新分類「${name}」。`);
 }
 
-export async function toggleCategoryAction(formData: FormData): Promise<void> {
+export async function moveCategoryAction(formData: FormData): Promise<void> {
   await ensureAdmin();
 
   const supabase = getSupabaseAdmin();
@@ -172,41 +284,74 @@ export async function toggleCategoryAction(formData: FormData): Promise<void> {
   }
 
   const categoryId = String(formData.get("categoryId") ?? "").trim();
-  const nextActive = String(formData.get("nextActive") ?? "") === "true";
+  const direction = String(formData.get("direction") ?? "");
 
   if (!categoryId) {
     back("error", "缺少分類資訊，請重新整理後再試。");
   }
-
-  const { data: existing, error: existingError } = await supabase
-    .from("service_categories")
-    .select("name")
-    .eq("id", categoryId)
-    .eq("shop_id", shopId)
-    .maybeSingle();
-
-  if (existingError || !existing) {
-    back("error", "找不到要更新的分類，請重新整理後再試。");
+  if (direction !== "up" && direction !== "down") {
+    back("error", "無法辨識的排序操作。");
   }
 
-  const { error } = await supabase
-    .from("service_categories")
-    .update({
-      is_active: nextActive,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", categoryId)
-    .eq("shop_id", shopId);
+  const rows = await loadCategories(supabase, shopId);
+  if (!rows) {
+    back("error", "讀取分類資料時發生錯誤，請稍後再試。");
+  }
 
-  if (error) {
-    back("error", "更新啟用狀態失敗，請稍後再試。");
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const current = byId.get(categoryId);
+  if (!current) {
+    back("error", "找不到要調整的分類，請重新整理後再試。");
+  }
+
+  const parentKey = getParentKey(byId, current);
+  const siblings = rows
+    .filter((row) => getParentKey(byId, row) === parentKey)
+    .sort(
+      (a, b) =>
+        a.sort_order - b.sort_order ||
+        String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")),
+    );
+  const index = siblings.findIndex((row) => row.id === categoryId);
+
+  if (index < 0) {
+    back("error", "找不到要調整的分類，請重新整理後再試。");
+  }
+  if (direction === "up" && index === 0) {
+    back("error", `「${current.name}」已在同層最上方，無法再上移。`);
+  }
+  if (direction === "down" && index === siblings.length - 1) {
+    back("error", `「${current.name}」已在同層最下方，無法再下移。`);
+  }
+
+  const swapIndex = direction === "up" ? index - 1 : index + 1;
+  const reordered = [...siblings];
+  [reordered[index], reordered[swapIndex]] = [
+    reordered[swapIndex],
+    reordered[index],
+  ];
+
+  const now = new Date().toISOString();
+  for (let i = 0; i < reordered.length; i += 1) {
+    const row = reordered[i];
+    if (row.sort_order !== i + 1) {
+      const { error } = await supabase
+        .from("service_categories")
+        .update({ sort_order: i + 1, updated_at: now })
+        .eq("id", row.id)
+        .eq("shop_id", shopId);
+
+      if (error) {
+        back("error", "調整排序失敗，請稍後再試。");
+      }
+    }
   }
 
   revalidatePath("/admin/categories");
   revalidatePath("/admin");
   back(
     "success",
-    `已${nextActive ? "啟用" : "停用"}分類「${String(existing.name)}」。`,
+    `已${direction === "up" ? "上移" : "下移"}分類「${current.name}」。`,
   );
 }
 
@@ -228,30 +373,20 @@ export async function deleteCategoryAction(formData: FormData): Promise<void> {
     back("error", "缺少分類資訊，請重新整理後再試。");
   }
 
-  const { data: existing, error: existingError } = await supabase
-    .from("service_categories")
-    .select("id, name")
-    .eq("id", categoryId)
-    .eq("shop_id", shopId)
-    .maybeSingle();
+  const rows = await loadCategories(supabase, shopId);
+  if (!rows) {
+    back("error", "讀取分類資料時發生錯誤，請稍後再試。");
+  }
 
-  if (existingError || !existing) {
+  const current = rows.find((row) => row.id === categoryId);
+  if (!current) {
     back("error", "找不到要刪除的分類，請重新整理後再試。");
   }
 
-  const categoryName = String(existing.name);
+  const categoryName = current.name;
 
-  const { count: childCount, error: childError } = await supabase
-    .from("service_categories")
-    .select("id", { count: "exact", head: true })
-    .eq("shop_id", shopId)
-    .eq("parent_id", categoryId);
-
-  if (childError) {
-    back("error", "檢查子分類時發生錯誤，請稍後再試。");
-  }
-
-  if ((childCount ?? 0) > 0) {
+  const childCount = rows.filter((row) => row.parent_id === categoryId).length;
+  if (childCount > 0) {
     back(
       "error",
       `無法刪除「${categoryName}」：底下還有 ${childCount} 個子分類，請先刪除子分類後再試。`,
