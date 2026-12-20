@@ -1,0 +1,417 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import styles from "./page.module.css";
+
+export type WallCategory = {
+  id: string;
+  name: string;
+};
+
+export type WallService = {
+  id: string;
+  name: string;
+  categoryPath: string;
+  rootId: string | null;
+  rootIndex: number;
+  priceLabel: string;
+};
+
+export type WallShop = {
+  name: string;
+  nameEn: string;
+  logoUrl: string;
+  hours: string;
+  address: string;
+  phone: string;
+};
+
+type HomeWallProps = {
+  categories: WallCategory[];
+  services: WallService[];
+  shop: WallShop;
+};
+
+type WallItem =
+  | { key: string; type: "service"; service: WallService; height: number }
+  | { key: string; type: "promo" }
+  | { key: string; type: "info" };
+
+// 以固定循環高度模擬作品照片不同比例，之後接真實作品圖時可移除
+const BLOCK_HEIGHTS = [128, 168, 104, 150, 184, 116];
+
+function HeartIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 20.5 4.7 13.6a4.6 4.6 0 0 1 6.5-6.5L12 7.9l.8-.8a4.6 4.6 0 0 1 6.5 6.5Z" />
+    </svg>
+  );
+}
+
+function HeartButton({
+  liked,
+  onToggle,
+  label,
+}: {
+  liked: boolean;
+  onToggle: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.heartButton}
+      aria-pressed={liked}
+      aria-label={liked ? `取消收藏 ${label}` : `收藏 ${label}`}
+      onClick={onToggle}
+    >
+      <HeartIcon filled={liked} />
+    </button>
+  );
+}
+
+export default function HomeWall({
+  categories,
+  services,
+  shop,
+}: HomeWallProps) {
+  const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [liked, setLiked] = useState<Record<string, boolean>>({});
+  const [toast, setToast] = useState<string | null>(null);
+
+  const toggleLike = (key: string) => {
+    setLiked((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const showComingSoon = (label: string) => {
+    setToast(`${label}即將開放，敬請期待。`);
+  };
+
+  const visibleServices = useMemo(
+    () =>
+      activeCategory === "all"
+        ? services
+        : services.filter((service) => service.rootId === activeCategory),
+    [services, activeCategory],
+  );
+
+  const items = useMemo<WallItem[]>(() => {
+    const list: WallItem[] = [];
+    let insertCount = 0;
+
+    visibleServices.forEach((service, index) => {
+      list.push({
+        key: `service-${service.id}`,
+        type: "service",
+        service,
+        height: BLOCK_HEIGHTS[index % BLOCK_HEIGHTS.length],
+      });
+
+      // 每 6 張服務卡穿插 1 張插入卡（優惠活動、店家資訊交替）
+      if ((index + 1) % 6 === 0) {
+        list.push({
+          key: `insert-${insertCount}`,
+          type: insertCount % 2 === 0 ? "promo" : "info",
+        });
+        insertCount += 1;
+      }
+    });
+
+    return list;
+  }, [visibleServices]);
+
+  const firstChar = Array.from(shop.name.trim())[0] ?? "店";
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <div className={styles.headerInner}>
+          <div className={styles.brand}>
+            {shop.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={shop.logoUrl}
+                alt={shop.name}
+                className={styles.logoImage}
+              />
+            ) : (
+              <span className={styles.logoBadge} aria-hidden="true">
+                {firstChar}
+              </span>
+            )}
+            <div className={styles.brandText}>
+              <p className={`${styles.brandName} ${styles.serif}`}>
+                {shop.name}
+              </p>
+              {shop.nameEn && (
+                <p className={styles.brandEn}>{shop.nameEn}</p>
+              )}
+            </div>
+          </div>
+
+          {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/services" className={styles.bookButton}>
+            預約
+          </a>
+        </div>
+      </header>
+
+      <main className={styles.main}>
+        <div className={styles.pills} role="group" aria-label="分類篩選">
+          <button
+            type="button"
+            aria-pressed={activeCategory === "all"}
+            className={
+              activeCategory === "all" ? styles.pillActive : styles.pill
+            }
+            onClick={() => setActiveCategory("all")}
+          >
+            全部
+          </button>
+          {categories.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              aria-pressed={activeCategory === category.id}
+              className={
+                activeCategory === category.id
+                  ? styles.pillActive
+                  : styles.pill
+              }
+              onClick={() => setActiveCategory(category.id)}
+            >
+              {category.name}
+            </button>
+          ))}
+        </div>
+
+        {items.length === 0 ? (
+          <p className={styles.emptyWall}>此分類目前沒有可顯示的服務。</p>
+        ) : (
+          <section className={styles.masonry} aria-label="服務作品牆">
+            {items.map((item) => {
+              if (item.type === "service") {
+                const { service } = item;
+                const colorVar = `var(--cat-${(service.rootIndex % 5) + 1})`;
+                return (
+                  <article key={item.key} className={styles.card}>
+                    <a
+                      href={`/services/item/${service.id}`}
+                      className={styles.cardLink}
+                    >
+                      <div
+                        className={styles.serviceBlock}
+                        style={{ background: colorVar, height: item.height }}
+                        aria-hidden="true"
+                      />
+                      <div className={styles.cardBody}>
+                        <h2 className={styles.cardName}>{service.name}</h2>
+                        <p className={styles.cardPath}>
+                          {service.categoryPath}
+                        </p>
+                        <p className={styles.cardPrice}>
+                          {service.priceLabel}
+                        </p>
+                      </div>
+                    </a>
+                    <HeartButton
+                      liked={Boolean(liked[item.key])}
+                      onToggle={() => toggleLike(item.key)}
+                      label={service.name}
+                    />
+                  </article>
+                );
+              }
+
+              if (item.type === "promo") {
+                return (
+                  <article
+                    key={item.key}
+                    className={`${styles.card} ${styles.promoCard}`}
+                  >
+                    <div className={styles.promoBody}>
+                      <p className={styles.promoEyebrow}>優惠活動</p>
+                      <h2 className={`${styles.promoTitle} ${styles.serif}`}>
+                        儲值回饋活動
+                      </h2>
+                      <p className={styles.promoText}>
+                        儲值 NT$ 5,000 贈 NT$ 500；儲值 NT$ 10,000 贈 NT$
+                        1,200。
+                      </p>
+                      <p className={styles.promoNote}>
+                        活動內容之後由後台設定，此為示意。
+                      </p>
+                    </div>
+                    <HeartButton
+                      liked={Boolean(liked[item.key])}
+                      onToggle={() => toggleLike(item.key)}
+                      label="儲值回饋活動"
+                    />
+                  </article>
+                );
+              }
+
+              return (
+                <article
+                  key={item.key}
+                  className={`${styles.card} ${styles.infoCard}`}
+                >
+                  <div className={styles.infoBody}>
+                    <p className={styles.infoEyebrow}>店家資訊</p>
+                    {shop.hours && (
+                      <div className={styles.infoRow}>
+                        <span className={styles.infoLabel}>營業時間</span>
+                        <span className={styles.infoValue}>{shop.hours}</span>
+                      </div>
+                    )}
+                    {shop.address && (
+                      <div className={styles.infoRow}>
+                        <span className={styles.infoLabel}>地址</span>
+                        <span className={styles.infoValue}>
+                          {shop.address}
+                        </span>
+                      </div>
+                    )}
+                    {shop.phone && (
+                      <div className={styles.infoRow}>
+                        <span className={styles.infoLabel}>電話</span>
+                        <span className={styles.infoValue}>{shop.phone}</span>
+                      </div>
+                    )}
+                  </div>
+                  <HeartButton
+                    liked={Boolean(liked[item.key])}
+                    onToggle={() => toggleLike(item.key)}
+                    label="店家資訊"
+                  />
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </main>
+
+      <nav className={styles.bottomNav} aria-label="主要導覽">
+        {toast && (
+          <p className={styles.toast} role="status">
+            {toast}
+          </p>
+        )}
+        <div className={styles.bottomNavInner}>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" className={styles.navItemActive} aria-current="page">
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 10.5 12 3l9 7.5" />
+              <path d="M5 9.5V21h14V9.5" />
+            </svg>
+            <span>首頁</span>
+          </a>
+
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/services" className={styles.navItem}>
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 6h16M4 12h16M4 18h10" />
+            </svg>
+            <span>服務價目</span>
+          </a>
+
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/services" className={styles.navCenter} aria-label="預約">
+            <span className={styles.centerCircle}>
+              <svg
+                viewBox="0 0 24 24"
+                width="24"
+                height="24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M3 10h18M8 3v4M16 3v4" />
+              </svg>
+            </span>
+            <span>預約</span>
+          </a>
+
+          <button
+            type="button"
+            className={styles.navItem}
+            onClick={() => showComingSoon("我的預約")}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            <span>我的預約</span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.navItem}
+            onClick={() => showComingSoon("會員錢包")}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="6" width="18" height="14" rx="2" />
+              <path d="M3 10h18M16 15h2" />
+            </svg>
+            <span>會員錢包</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+  );
+}

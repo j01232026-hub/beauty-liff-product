@@ -4,9 +4,11 @@ export type PublicShop = {
   id: string;
   name: string;
   name_en: string | null;
+  phone: string | null;
   address: string | null;
   open_time: string | null;
   close_time: string | null;
+  logo_url: string | null;
 };
 
 export type PublicCategory = {
@@ -44,7 +46,9 @@ export async function loadPublicCatalog(
 ): Promise<{ ok: true; catalog: PublicCatalog } | { ok: false }> {
   const extendedShop = await supabase
     .from("shops")
-    .select("id, name, name_en, address, open_time, close_time")
+    .select(
+      "id, name, name_en, phone, address, open_time, close_time, logo_url",
+    )
     .eq("is_active", true)
     .order("created_at", { ascending: true })
     .limit(1)
@@ -56,14 +60,18 @@ export async function loadPublicCatalog(
     // 尚未執行 migration 時退回舊欄位
     const legacyShop = await supabase
       .from("shops")
-      .select("id, name, address, open_time, close_time")
+      .select("id, name, phone, address, open_time, close_time")
       .eq("is_active", true)
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
     if (legacyShop.error || !legacyShop.data) return { ok: false };
-    shop = { ...(legacyShop.data as Omit<PublicShop, "name_en">), name_en: null };
+    shop = {
+      ...(legacyShop.data as Omit<PublicShop, "name_en" | "logo_url">),
+      name_en: null,
+      logo_url: null,
+    };
   }
 
   if (!shop) return { ok: false };

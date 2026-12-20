@@ -1,0 +1,132 @@
+.page {
+  flex: 1;
+  min-height: 100dvh;
+}
+
+.container {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 20px 48px;
+}
+
+.serif {
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  text-decoration: none;
+}
+
+.backLink:hover {
+  color: var(--color-cocoa);
+}
+
+.header {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+}
+
+.subtitle {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.5;
+}
+
+.categoryList {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.categoryCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 78px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--color-latte);
+  border-radius: 18px;
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+  text-decoration: none;
+}
+
+.categoryCard:hover {
+  background: var(--surface-hover);
+}
+
+.colorBar {
+  flex: 0 0 auto;
+  width: 5px;
+  align-self: stretch;
+  min-height: 44px;
+  border-radius: 3px;
+}
+
+.categoryMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.categoryName {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-cocoa);
+  line-height: 1.5;
+}
+
+.categoryCount {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.5;
+}
+
+.chevron {
+  flex: 0 0 auto;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.empty,
+.noticeCard {
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--color-latte);
+  border-radius: 18px;
+  padding: 28px 18px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--color-cocoa-soft);
+  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+}
+
+.noticeCard {
+  color: #8f4038;
+  border-color: #efd3cf;
+  background: #fbf0ee;
+}
