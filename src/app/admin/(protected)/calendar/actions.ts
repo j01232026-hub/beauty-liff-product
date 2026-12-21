@@ -11,6 +11,7 @@ import {
 } from "@/lib/calendar";
 import { computeCancelDepositUpdate } from "@/lib/deposit-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { offerNextWaitlistForReleasedSlot } from "@/lib/waitlist-server";
 import { handleAppointmentCancelled } from "@/lib/notifications";
 
 export type CalendarActionResult =
@@ -189,7 +190,7 @@ export async function cancelAppointmentAction(input: {
   const { data: appointment } = await supabase
     .from("appointments")
     .select(
-      "id, status, customer_id, starts_at, deposit_amount, deposit_status",
+      "id, status, customer_id, staff_id, starts_at, ends_at, deposit_amount, deposit_status",
     )
     .eq("id", input.appointmentId)
     .eq("shop_id", shopId)
@@ -233,8 +234,23 @@ export async function cancelAppointmentAction(input: {
     // 通知錯誤不影響取消結果
   }
 
+  const cancelledRow = appointment as {
+    starts_at?: string;
+    ends_at?: string;
+    staff_id?: string | null;
+  };
+  if (cancelledRow.starts_at && cancelledRow.ends_at && cancelledRow.staff_id) {
+    await offerNextWaitlistForReleasedSlot(supabase, {
+      shopId,
+      startsAtIso: cancelledRow.starts_at,
+      endsAtIso: cancelledRow.ends_at,
+      staffId: cancelledRow.staff_id,
+    });
+  }
+
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/deposits");
+  revalidatePath("/admin/waitlist");
   return { ok: true };
 }
 
@@ -350,7 +366,7 @@ export async function deleteBlockAction(input: {
 
   const { data: block } = await supabase
     .from("schedule_blocks")
-    .select("id")
+    .select("id, staff_id, starts_at, ends_at")
     .eq("id", input.blockId)
     .eq("shop_id", shopId)
     .maybeSingle();
@@ -367,6 +383,19 @@ export async function deleteBlockAction(input: {
     return { ok: false, error: "刪除卡時段失敗，請稍後再試。" };
   }
 
+  const deletedBlock = block as {
+    staff_id: string | null;
+    starts_at: string;
+    ends_at: string;
+  };
+  await offerNextWaitlistForReleasedSlot(supabase, {
+    shopId,
+    startsAtIso: deletedBlock.starts_at,
+    endsAtIso: deletedBlock.ends_at,
+    staffId: deletedBlock.staff_id,
+  });
+
   revalidatePath("/admin/calendar");
+  revalidatePath("/admin/waitlist");
   return { ok: true };
 }

@@ -45,6 +45,7 @@ export type AppointmentItem = {
   note: string | null;
   depositStatus?: string;
   depositAmount?: number;
+  waitlistOffer?: boolean;
 };
 
 export type BlockItem = {

@@ -196,6 +196,43 @@ export async function createBookingAction(input: {
   let chosen: (typeof candidates)[number] | null = null;
   let chosenEndsAt: string | null = null;
 
+  // 候補認領中（offered）的時段視為占用
+  let offeredEntries: {
+    offered_start: string | null;
+    offered_ends_at: string | null;
+    offered_staff_id: string | null;
+    service_id: string;
+  }[] = [];
+  const offeredDurationById = new Map<string, number>();
+  try {
+    const [offeredResult, durationResult] = await Promise.all([
+      supabase
+        .from("waitlist_entries")
+        .select(
+          "offered_start, offered_ends_at, offered_staff_id, service_id",
+        )
+        .eq("shop_id", shop.id)
+        .eq("date", input.date)
+        .eq("status", "offered")
+        .not("offered_start", "is", null),
+      supabase
+        .from("services")
+        .select("id, duration_minutes")
+        .eq("shop_id", shop.id),
+    ]);
+    if (!offeredResult.error) {
+      offeredEntries = (offeredResult.data ?? []) as typeof offeredEntries;
+    }
+    for (const row of (durationResult.data ?? []) as {
+      id: string;
+      duration_minutes: number | null;
+    }[]) {
+      offeredDurationById.set(row.id, Number(row.duration_minutes ?? 60));
+    }
+  } catch {
+    // 舊資料庫沒有 waitlist_entries 時忽略
+  }
+
   for (const candidate of candidates) {
     const hourRow = hoursByStaff.get(candidate.id);
     if (!hourRow || !hourRow.is_working) continue;
@@ -244,6 +281,23 @@ export async function createBookingAction(input: {
     if ((conflicts ?? []).length > 0 || (blockConflicts ?? []).length > 0) {
       continue;
     }
+
+    const offeredConflict = offeredEntries.some((entry) => {
+      if (!entry.offered_start) return false;
+      if (
+        entry.offered_staff_id &&
+        entry.offered_staff_id !== candidate.id
+      ) {
+        return false;
+      }
+      const oStart = new Date(entry.offered_start).getTime();
+      const oEnd = entry.offered_ends_at
+        ? new Date(entry.offered_ends_at).getTime()
+        : oStart +
+          (offeredDurationById.get(entry.service_id) ?? 60) * 60_000;
+      return startMs < oEnd && endsAtMs > oStart;
+    });
+    if (offeredConflict) continue;
 
     chosen = candidate;
     chosenEndsAt = candidateEndsIso;

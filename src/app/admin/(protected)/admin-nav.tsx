@@ -9,6 +9,7 @@ const links: { href: string; label: string; match?: string[] }[] = [
   { href: "/admin/customers", label: "客人" },
   { href: "/admin/return-list", label: "回客清單" },
   { href: "/admin/deposits", label: "訂金核對" },
+  { href: "/admin/waitlist", label: "候補名單" },
   { href: "/admin/categories", label: "服務分類" },
   { href: "/admin/services", label: "服務項目" },
   { href: "/admin/portfolio", label: "作品牆" },
@@ -21,7 +22,11 @@ const links: { href: string; label: string; match?: string[] }[] = [
   { href: "/admin/settings", label: "店家設定" },
 ];
 
-export default function AdminNav() {
+export default function AdminNav({
+  waitlistOfferedCount = 0,
+}: {
+  waitlistOfferedCount?: number;
+}) {
   const pathname = usePathname();
 
   return (
@@ -41,6 +46,9 @@ export default function AdminNav() {
             className={active ? styles.navLinkActive : styles.navLink}
           >
             {link.label}
+            {link.href === "/admin/waitlist" && waitlistOfferedCount > 0 && (
+              <span className={styles.navBadge}>{waitlistOfferedCount}</span>
+            )}
           </a>
         );
       })}

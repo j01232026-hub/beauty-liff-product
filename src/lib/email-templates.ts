@@ -645,6 +645,38 @@ export function renderDepositExpiredEmail(
   });
 }
 
+export function renderWaitlistOfferEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    serviceName: string;
+    offeredStart: string;
+    staffName: string;
+    claimDeadline: string;
+    claimUrl: string;
+  },
+): EmailContent {
+  const when = formatTaipeiDateTime(input.offeredStart);
+  const deadline = formatTaipeiDateTime(input.claimDeadline);
+  return buildContent(
+    shop,
+    `${shop.name} 候補有空位了：${when.dateTime} ${input.serviceName}`,
+    {
+      heading: "有空位了！",
+      intro: `${input.customerName} 您好，您候補的時段釋出名額了`,
+      rows: [
+        { label: "服務", value: input.serviceName },
+        { label: "時間", value: when.dateTime },
+        { label: "美容師", value: input.staffName || "未指定" },
+        { label: "認領期限", value: deadline.dateTime },
+      ],
+      paragraphs: ["請於期限內點擊下方按鈕確認，逾時將自動釋出給下一位候補。"],
+      primaryButton: { label: "我要預約這個時段", url: input.claimUrl },
+      footerNote: "旺季期間認領後需依訂金流程完成訂金。",
+    },
+  );
+}
+
 export function renderWalletEmail(
   shop: EmailShop,
   input: {

@@ -183,6 +183,15 @@ export async function updateShopSettingsAction(
   ) {
     return { error: "匯款期限小時數需為 1–72 的整數。" };
   }
+  const rawWaitlistHours = text(formData, "waitlist_claim_hours") || "2";
+  const waitlistClaimHours = Number(rawWaitlistHours);
+  if (
+    !Number.isInteger(waitlistClaimHours) ||
+    waitlistClaimHours < 1 ||
+    waitlistClaimHours > 72
+  ) {
+    return { error: "候補認領期限小時數需為 1–72 的整數。" };
+  }
 
   const logoUrl = text(formData, "logo_url");
   const heroImageUrl = text(formData, "hero_image_url");
@@ -232,6 +241,7 @@ export async function updateShopSettingsAction(
       bank_account_name: text(formData, "bank_account_name") || null,
       peak_deposit_waive_members:
         formData.get("peak_deposit_waive_members") === "on",
+      waitlist_claim_hours: waitlistClaimHours,
       logo_url: logoUrl || null,
       hero_image_url: heroImageUrl || null,
       line_oa_url: lineOaUrl || null,

@@ -18,6 +18,7 @@ import {
   renderReminderEmail,
   renderRescheduleEmail,
   renderReturnReminderEmail,
+  renderWaitlistOfferEmail,
   renderWalletEmail,
   type AppointmentEmailData,
   type EmailContent,
@@ -29,6 +30,10 @@ import {
   daysBetween,
 } from "./return-list";
 import { loadShopSettings } from "./shop-settings";
+import {
+  expireOverdueWaitlistEntries,
+  offerNextWaitlistForReleasedSlot,
+} from "./waitlist-server";
 import {
   WALLET_ACCOUNTS,
   type EntitlementKind,
@@ -48,7 +53,8 @@ export type NotificationKind =
   | "entitlement_expiry"
   | "deposit_confirmed"
   | "deposit_rejected"
-  | "deposit_expired";
+  | "deposit_expired"
+  | "waitlist_offer";
 
 const REMINDER_KINDS: NotificationKind[] = [
   "reminder_day_before",
@@ -558,6 +564,23 @@ async function dispatchNotificationRow(
         depositAmount,
       });
     }
+  } else if (kind === "waitlist_offer") {
+    const serviceName = String(payload.serviceName ?? "預約服務");
+    const offeredStart = String(payload.offeredStart ?? "");
+    const claimDeadline = String(payload.claimDeadline ?? "");
+    const claimUrl = String(payload.claimUrl ?? "");
+    if (!offeredStart || !claimDeadline || !claimUrl) {
+      await markCancelled(supabase, row.id, "缺少候補認領資料");
+      return "cancelled";
+    }
+    content = renderWaitlistOfferEmail(shop, {
+      customerName: customer.name,
+      serviceName,
+      offeredStart,
+      staffName: String(payload.staffName ?? "") || "未指定",
+      claimDeadline,
+      claimUrl,
+    });
   }
 
   if (!content) {
@@ -1194,7 +1217,7 @@ export async function processExpiredDeposits(
     const { data: rows, error } = await supabase
       .from("appointments")
       .select(
-        "id, shop_id, customer_id, service_name, starts_at, deposit_amount",
+        "id, shop_id, customer_id, staff_id, service_name, starts_at, ends_at, deposit_amount",
       )
       .eq("status", "confirmed")
       .eq("deposit_status", "pending")
@@ -1207,8 +1230,10 @@ export async function processExpiredDeposits(
       id: string;
       shop_id: string;
       customer_id: string | null;
+      staff_id: string | null;
       service_name: string;
       starts_at: string;
+      ends_at: string;
       deposit_amount: number | null;
     }[]) {
       const { data: updated, error: updateError } = await supabase
@@ -1249,6 +1274,14 @@ export async function processExpiredDeposits(
           depositAmount: Number(raw.deposit_amount ?? 0),
         },
       });
+
+      // 訂金逾時自動取消後，也釋出給符合的候補
+      await offerNextWaitlistForReleasedSlot(supabase, {
+        shopId: raw.shop_id,
+        startsAtIso: raw.starts_at,
+        endsAtIso: raw.ends_at,
+        staffId: raw.staff_id,
+      });
     }
   } catch {
     // 掃描失敗不影響其他通知
@@ -1263,6 +1296,8 @@ export type ProcessNotificationsResult =
       message?: string;
       entitlementScheduled: number;
       depositsExpired: number;
+      waitlistExpired: number;
+      waitlistOfferedNext: number;
       checked: number;
       sent: number;
       failed: number;
@@ -1279,6 +1314,12 @@ export async function processDueNotifications(
   // 先處理逾時未匯款的旺季訂金（自動取消並釋放時段）
   const depositsExpired = await processExpiredDeposits(supabase);
 
+  // 掃描逾時未認領的候補（expired 並釋出下一位）與日期已過的 waiting
+  const waitlistScan = await expireOverdueWaitlistEntries(supabase);
+  const waitlistExpired =
+    waitlistScan.expiredOffers + waitlistScan.expiredWaiting;
+  const waitlistOfferedNext = waitlistScan.offeredNext;
+
   // 先掃描即將到期的權益，排入 entitlement_expiry 提醒（同一權益只排一次）
   const entitlementScheduled =
     await scheduleEntitlementExpiryNotifications(supabase);
@@ -1290,6 +1331,8 @@ export async function processDueNotifications(
       message: "未設定寄信",
       entitlementScheduled,
       depositsExpired,
+      waitlistExpired,
+      waitlistOfferedNext,
       checked: 0,
       sent: 0,
       failed: 0,
@@ -1362,6 +1405,8 @@ export async function processDueNotifications(
     emailConfigured: true,
     entitlementScheduled,
     depositsExpired,
+    waitlistExpired,
+    waitlistOfferedNext,
     ...summary,
   };
 }

@@ -22,6 +22,11 @@ import {
   handleAppointmentCancelled,
   handleAppointmentRescheduled,
 } from "@/lib/notifications";
+import {
+  offerNextAfterEntry,
+  offerNextWaitlistForReleasedSlot,
+  type WaitlistEntryRow,
+} from "@/lib/waitlist-server";
 
 export type MyBookingItem = {
   id: string;
@@ -38,8 +43,27 @@ export type MyBookingItem = {
   transferLast5: string | null;
 };
 
+export type MyWaitlistItem = {
+  id: string;
+  serviceName: string;
+  staffName: string;
+  date: string;
+  earliestStart: string;
+  latestStart: string;
+  status: "waiting" | "offered";
+  rank: number | null;
+  claimDeadline: string | null;
+  claimToken: string | null;
+  offeredStart: string | null;
+};
+
 export type LookupBookingsResult =
-  | { ok: true; phone: string; bookings: MyBookingItem[] }
+  | {
+      ok: true;
+      phone: string;
+      bookings: MyBookingItem[];
+      waitlist: MyWaitlistItem[];
+    }
   | { ok: false; error: string };
 
 export type SimpleActionResult = { ok: true } | { ok: false; error: string };
@@ -203,7 +227,177 @@ export async function lookupMyBookingsAction(
     transferLast5: row.transfer_last5 ?? null,
   }));
 
-  return { ok: true, phone, bookings };
+  // 我的候補：以手機對應客人檔案，列出 waiting / offered 候補
+  const waitlist: MyWaitlistItem[] = [];
+  try {
+    const { data: customerRows } = await supabase
+      .from("customers")
+      .select("id, phone")
+      .eq("shop_id", shop.id)
+      .ilike("phone", phonePattern)
+      .limit(20);
+    const customerIds = ((customerRows ?? []) as {
+      id: string;
+      phone: string | null;
+    }[])
+      .filter((row) => normalizePhone(String(row.phone ?? "")) === phone)
+      .map((row) => row.id);
+
+    if (customerIds.length > 0) {
+      const { data: entryRows, error: waitlistError } = await supabase
+        .from("waitlist_entries")
+        .select(
+          "id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at",
+        )
+        .eq("shop_id", shop.id)
+        .in("customer_id", customerIds)
+        .in("status", ["waiting", "offered"])
+        .order("created_at", { ascending: true })
+        .limit(50);
+      if (!waitlistError && entryRows) {
+        const rows = entryRows as (WaitlistEntryRow & {
+          offered_staff_id: string | null;
+        })[];
+        const serviceIds = Array.from(new Set(rows.map((row) => row.service_id)));
+        const staffIds = Array.from(
+          new Set(
+            rows
+              .map((row) => row.offered_staff_id ?? row.staff_id)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
+        const [serviceRes, staffRes] = await Promise.all([
+          serviceIds.length > 0
+            ? supabase
+                .from("services")
+                .select("id, name")
+                .in("id", serviceIds)
+            : Promise.resolve({ data: [], error: null }),
+          staffIds.length > 0
+            ? supabase
+                .from("staff_members")
+                .select("id, display_name")
+                .in("id", staffIds)
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+        const serviceMap = new Map(
+          ((serviceRes.data ?? []) as { id: string; name: string }[]).map(
+            (row) => [row.id, row.name],
+          ),
+        );
+        const staffMap = new Map(
+          ((staffRes.data ?? []) as {
+            id: string;
+            display_name: string;
+          }[]).map((row) => [row.id, row.display_name]),
+        );
+        const rankCache = new Map<string, number>();
+        for (const row of rows) {
+          const serviceName = serviceMap.get(row.service_id) ?? "服務";
+          const staffId = row.offered_staff_id ?? row.staff_id;
+          let rank: number | null = null;
+          if (row.status === "waiting") {
+            const rankKey = `${row.date}:${row.service_id}`;
+            if (!rankCache.has(rankKey)) {
+              const { count } = await supabase
+                .from("waitlist_entries")
+                .select("id", { count: "exact", head: true })
+                .eq("shop_id", shop.id)
+                .eq("date", row.date)
+                .eq("service_id", row.service_id)
+                .eq("status", "waiting")
+                .lte("created_at", row.created_at);
+              rankCache.set(rankKey, count ?? 0);
+            }
+            rank = rankCache.get(rankKey) ?? 1;
+          }
+          waitlist.push({
+            id: row.id,
+            serviceName,
+            staffName: staffId ? staffMap.get(staffId) ?? "未指定" : "未指定",
+            date: row.date,
+            earliestStart: String(row.earliest_start).slice(0, 5),
+            latestStart: String(row.latest_start).slice(0, 5),
+            status: row.status === "offered" ? "offered" : "waiting",
+            rank,
+            claimDeadline: row.claim_deadline,
+            claimToken: row.claim_token,
+            offeredStart: row.offered_start,
+          });
+        }
+      }
+    }
+  } catch {
+    // 舊資料庫尚無 waitlist_entries 時視為沒有候補
+  }
+
+  return { ok: true, phone, bookings, waitlist };
+}
+
+export async function cancelMyWaitlistEntryAction(input: {
+  phone: string;
+  entryId: string;
+}): Promise<SimpleActionResult> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
+  const phone = normalizePhone(String(input.phone ?? ""));
+  if (!/^09\d{8}$/.test(phone)) {
+    return { ok: false, error: "手機格式不正確。" };
+  }
+  const shop = await getShop(supabase);
+  if (!shop) return { ok: false, error: "找不到店家資料。" };
+
+  const phonePattern = `${phone.split("").join("%")}%`;
+  const { data: customerRows } = await supabase
+    .from("customers")
+    .select("id, phone")
+    .eq("shop_id", shop.id)
+    .ilike("phone", phonePattern)
+    .limit(20);
+  const customerIds = ((customerRows ?? []) as {
+    id: string;
+    phone: string | null;
+  }[])
+    .filter((row) => normalizePhone(String(row.phone ?? "")) === phone)
+    .map((row) => row.id);
+  if (customerIds.length === 0) {
+    return { ok: false, error: "找不到這筆候補資料。" };
+  }
+
+  const { data: entryData } = await supabase
+    .from("waitlist_entries")
+    .select(
+      "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at",
+    )
+    .eq("id", input.entryId)
+    .eq("shop_id", shop.id)
+    .in("customer_id", customerIds)
+    .maybeSingle();
+  if (!entryData) return { ok: false, error: "找不到這筆候補資料。" };
+  const entry = entryData as WaitlistEntryRow;
+  if (!["waiting", "offered"].includes(entry.status)) {
+    return { ok: false, error: "這筆候補目前無法取消。" };
+  }
+
+  const { data: updated, error } = await supabase
+    .from("waitlist_entries")
+    .update({ status: "cancelled", updated_at: new Date().toISOString() })
+    .eq("id", entry.id)
+    .eq("shop_id", shop.id)
+    .in("status", ["waiting", "offered"])
+    .select("id");
+  if (error || !updated || updated.length === 0) {
+    return { ok: false, error: "取消候補失敗，請稍後再試。" };
+  }
+
+  if (entry.status === "offered") {
+    await offerNextAfterEntry(supabase, entry);
+  }
+
+  revalidatePath("/admin/waitlist");
+  revalidatePath("/admin/calendar");
+  revalidatePath("/my-bookings");
+  return { ok: true };
 }
 
 export async function cancelMyBookingAction(input: {
@@ -265,8 +459,18 @@ export async function cancelMyBookingAction(input: {
     // 通知錯誤不影響取消結果
   }
 
+  if (appointment.staff_id && appointment.ends_at) {
+    await offerNextWaitlistForReleasedSlot(supabase, {
+      shopId: shop.id,
+      startsAtIso: appointment.starts_at,
+      endsAtIso: appointment.ends_at,
+      staffId: appointment.staff_id,
+    });
+  }
+
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/deposits");
+  revalidatePath("/admin/waitlist");
   revalidatePath("/my-bookings");
   return { ok: true };
 }

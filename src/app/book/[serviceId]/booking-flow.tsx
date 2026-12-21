@@ -174,6 +174,7 @@ export default function BookingFlow(props: BookingFlowProps) {
       slotAvailableForList(dateStr, minutes, list),
     );
 
+  const [renderNowMs] = useState<number>(() => Date.now());
   const [staffKey, setStaffKey] = useState("any");
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     for (const date of dates) {
@@ -205,6 +206,9 @@ export default function BookingFlow(props: BookingFlowProps) {
   const displayDuration = selectedStaff
     ? selectedStaff.durationMinutes
     : props.service.durationMinutes;
+  const slotIsPast = (dateStr: string, minutes: number): boolean =>
+    new Date(taipeiLocalToIso(dateStr, formatMinutes(minutes))).getTime() <=
+    renderNowMs;
   const peakApplies = isPeakDate(
     {
       peakMode: props.shop.peakMode,
@@ -386,6 +390,25 @@ export default function BookingFlow(props: BookingFlowProps) {
                   currentStaffList,
                 );
                 const selected = selectedTime === minutes;
+                const dateClosed = dateClosedForList(
+                  selectedDate,
+                  currentStaffList,
+                );
+                const slotPast = slotIsPast(selectedDate, minutes);
+                if (!available && !dateClosed && !slotPast) {
+                  const waitlistHref = `/book/${props.service.id}/waitlist?date=${encodeURIComponent(selectedDate)}&start=${encodeURIComponent(formatMinutes(minutes))}${staffKey !== "any" ? `&staff=${encodeURIComponent(staffKey)}` : ""}`;
+                  return (
+                    <a
+                      key={minutes}
+                      href={waitlistHref}
+                      className={styles.waitlistSlot}
+                      aria-label={`${formatMinutes(minutes)} 額滿，登記候補`}
+                    >
+                      <span>{formatMinutes(minutes)}</span>
+                      <span className={styles.waitlistBadge}>候補</span>
+                    </a>
+                  );
+                }
                 const classes = [
                   styles.timeSlot,
                   selected

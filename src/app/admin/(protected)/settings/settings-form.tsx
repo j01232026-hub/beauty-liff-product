@@ -361,6 +361,25 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
       </section>
 
       <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>候補名單</h2>
+        <p className={styles.sectionHint}>
+          客人候補到空位後，需在此期限內完成認領，逾時自動釋出給下一位。
+        </p>
+        <label className={styles.field}>
+          <span>候補認領期限（小時）</span>
+          <input
+            name="waitlist_claim_hours"
+            type="number"
+            min={1}
+            max={72}
+            step={1}
+            defaultValue={initial.waitlistClaimHours}
+            className={styles.input}
+          />
+        </label>
+      </section>
+
+      <section className={styles.card}>
         <h2 className={styles.sectionTitle}>旺季模式</h2>
         <p className={styles.sectionHint}>
           開啟後，預約日期落在旺季起訖期間（含起訖日）需先付訂金保留時段；旺季開啟前已建立的預約不追收。

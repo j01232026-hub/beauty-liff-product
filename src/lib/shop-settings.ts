@@ -40,6 +40,7 @@ export type ShopSettings = {
   bankAccount: string;
   bankAccountName: string;
   peakDepositWaiveMembers: boolean;
+  waitlistClaimHours: number;
 };
 
 type Row = Record<string, unknown>;
@@ -107,6 +108,10 @@ function mapRow(row: Row): ShopSettings {
     bankAccount: text(row.bank_account),
     bankAccountName: text(row.bank_account_name),
     peakDepositWaiveMembers: row.peak_deposit_waive_members !== false,
+    waitlistClaimHours: (() => {
+      const value = Number(row.waitlist_claim_hours);
+      return Number.isInteger(value) && value > 0 ? value : 2;
+    })(),
   };
 }
 
@@ -116,7 +121,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, waitlist_claim_hours",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })

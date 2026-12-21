@@ -1,0 +1,184 @@
+.page {
+  min-height: 100vh;
+  padding: 16px 16px 40px;
+  box-sizing: border-box;
+  background: var(--bg);
+}
+
+.container {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.card {
+  margin-top: 12px;
+  padding: 20px 16px;
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--brand);
+  text-align: center;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--ink);
+}
+
+.serif {
+  font-family: var(--font-serif, "Noto Serif TC", "Songti TC", serif);
+}
+
+.subtitle {
+  margin: 0 0 20px;
+  font-size: 15px;
+  line-height: 1.7;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.infoCard {
+  margin: 0 0 14px;
+  padding: 16px;
+  background: var(--bg);
+  border-radius: 16px;
+}
+
+.infoRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.infoRow:last-child {
+  border-bottom: none;
+}
+
+.infoRow dt {
+  flex: 0 0 auto;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.infoRow dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: right;
+  color: var(--ink);
+}
+
+.deadline {
+  color: #b4473c;
+}
+
+.note {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.actionsWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.primaryButton,
+.secondaryButton {
+  width: 100%;
+  font-family: inherit;
+  font-weight: 600;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.primaryButton {
+  min-height: 52px;
+  font-size: 16px;
+  color: #ffffff;
+  background: var(--brand);
+}
+
+.secondaryButton {
+  min-height: 48px;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--line);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.errorBox {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #b4473c;
+  background: #fbe9e6;
+  border-radius: 12px;
+}
+
+.peakNote {
+  margin: 16px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.message {
+  margin: 8px 0 20px;
+  font-size: 15px;
+  line-height: 1.8;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.friendlyActions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.secondaryLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand);
+  background: var(--soft);
+  border-radius: 12px;
+  text-decoration: none;
+}

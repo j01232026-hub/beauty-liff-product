@@ -22,10 +22,12 @@ import {
 } from "@/lib/deposit";
 import {
   cancelMyBookingAction,
+  cancelMyWaitlistEntryAction,
   getRescheduleOptionsAction,
   lookupMyBookingsAction,
   rescheduleMyBookingAction,
   type MyBookingItem,
+  type MyWaitlistItem,
   type RescheduleOptions,
 } from "./actions";
 import styles from "./my-bookings.module.css";
@@ -84,6 +86,7 @@ export default function MyBookingsClient() {
   const [phone, setPhone] = useState("");
   const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
   const [bookings, setBookings] = useState<MyBookingItem[] | null>(null);
+  const [waitlist, setWaitlist] = useState<MyWaitlistItem[]>([]);
   const [lookupPending, setLookupPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -120,6 +123,7 @@ export default function MyBookingsClient() {
     setSearchedPhone(result.phone);
     setPhone(result.phone);
     setBookings(result.bookings);
+    setWaitlist(result.waitlist ?? []);
     setNowMs(Date.now());
     return true;
   };
@@ -417,6 +421,83 @@ export default function MyBookingsClient() {
 
       {bookings !== null && (
         <>
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>我的候補</h2>
+            {waitlist.length === 0 ? (
+              <p className={styles.emptySmall}>
+                目前沒有候補紀錄。額滿時段可在預約頁點「候補」登記。
+              </p>
+            ) : (
+              <div className={styles.bookingList}>
+                {waitlist.map((item) => (
+                  <article key={item.id} className={styles.waitlistCard}>
+                    <div className={styles.waitlistHead}>
+                      <h3 className={styles.waitlistService}>
+                        {item.serviceName}
+                      </h3>
+                      <span
+                        className={
+                          item.status === "offered"
+                            ? styles.waitlistOfferedTag
+                            : styles.waitlistWaitingTag
+                        }
+                      >
+                        {item.status === "offered" ? "可認領" : "候補中"}
+                      </span>
+                    </div>
+                    <p className={styles.waitlistLine}>
+                      {item.date}・可接受 {item.earliestStart}–{item.latestStart}
+                    </p>
+                    <p className={styles.waitlistLine}>
+                      美容師：{item.staffName}
+                    </p>
+                    {item.status === "offered" ? (
+                      <p className={styles.waitlistHighlight}>
+                        認領期限：
+                        {item.claimDeadline
+                          ? formatTaipeiDateTime(item.claimDeadline)
+                          : "—"}
+                      </p>
+                    ) : (
+                      <p className={styles.waitlistRank}>
+                        目前順位：第 {item.rank ?? 1} 位
+                      </p>
+                    )}
+                    <div className={styles.waitlistActions}>
+                      {item.status === "offered" && item.claimToken && (
+                        <a
+                          href={`/waitlist/claim/${item.claimToken}`}
+                          className={styles.waitlistPrimary}
+                        >
+                          前往認領
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        className={styles.waitlistSecondary}
+                        onClick={async () => {
+                          const activePhone = searchedPhone ?? phone;
+                          const result = await cancelMyWaitlistEntryAction({
+                            phone: activePhone,
+                            entryId: item.id,
+                          });
+                          if (!result.ok) {
+                            setError(result.error);
+                            return;
+                          }
+                          setNotice("已取消候補。");
+                          await lookup(activePhone);
+                        }}
+                      >
+                        取消候補
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
           {bookings.length === 0 ? (
             <section className={styles.emptyCard}>
               <p className={styles.emptyTitle}>查無預約紀錄</p>

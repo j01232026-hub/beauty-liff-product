@@ -242,6 +242,85 @@ export default async function AdminCalendarPage({
     }),
   );
 
+  // 候補認領中（offered）也顯示在行事曆，標示「候補認領中」
+  try {
+    const { data: offeredRows } = await supabase
+      .from("waitlist_entries")
+      .select(
+        "id, customer_id, service_id, offered_staff_id, offered_start, offered_ends_at, claim_deadline, date",
+      )
+      .eq("shop_id", shop.id)
+      .eq("status", "offered")
+      .not("offered_start", "is", null);
+    if (offeredRows && offeredRows.length > 0) {
+      const rows = offeredRows as {
+        id: string;
+        customer_id: string;
+        service_id: string;
+        offered_staff_id: string | null;
+        offered_start: string;
+        offered_ends_at: string | null;
+        claim_deadline: string | null;
+        date: string;
+      }[];
+      const customerIds = Array.from(
+        new Set(rows.map((row) => row.customer_id)),
+      );
+      const serviceIds = Array.from(new Set(rows.map((row) => row.service_id)));
+      const [customerResult, serviceResult] = await Promise.all([
+        supabase
+          .from("customers")
+          .select("id, name")
+          .in("id", customerIds),
+        supabase
+          .from("services")
+          .select("id, name, duration_minutes")
+          .in("id", serviceIds),
+      ]);
+      const customerNameMap = new Map(
+        ((customerResult.data ?? []) as { id: string; name: string }[]).map(
+          (row) => [row.id, row.name],
+        ),
+      );
+      const serviceMapForWaitlist = new Map(
+        ((serviceResult.data ?? []) as {
+          id: string;
+          name: string;
+          duration_minutes: number | null;
+        }[]).map((row) => [row.id, row]),
+      );
+      for (const row of rows) {
+        if (!row.offered_staff_id) continue;
+        const service = serviceMapForWaitlist.get(row.service_id);
+        const duration = Number(service?.duration_minutes ?? 60);
+        const endsAt =
+          row.offered_ends_at ??
+          new Date(new Date(row.offered_start).getTime() + duration * 60_000).toISOString();
+        appointments.push({
+          id: `waitlist:${row.id}`,
+          staffId: row.offered_staff_id,
+          customerName:
+            customerNameMap.get(row.customer_id) ?? "候補客人",
+          customerPhone: null,
+          hasEmail: true,
+          serviceName: service?.name ?? "候補服務",
+          priceSnapshot: null,
+          durationMinutes: duration,
+          startsAt: row.offered_start,
+          endsAt,
+          status: "confirmed",
+          source: "customer",
+          note: "候補認領中",
+          depositStatus: "none",
+          depositAmount: 0,
+          waitlistOffer: true,
+        });
+      }
+    }
+  } catch {
+    // 舊資料庫尚未有 waitlist_entries 時忽略
+  }
+
   const blocks: BlockItem[] = (blocksResult.data ?? []).map((row) => ({
     id: row.id,
     staffId: row.staff_id,

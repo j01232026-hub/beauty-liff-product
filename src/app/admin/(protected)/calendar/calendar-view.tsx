@@ -778,10 +778,15 @@ function AgendaSection({
                         ? styles.agendaApptCustomer
                         : styles.agendaApptManual
                     }
-                    onClick={() => onOpenAppointment(item)}
+                    onClick={() => {
+                      if (!item.waitlistOffer) onOpenAppointment(item);
+                    }}
                   >
                     <span className={styles.agendaCardTitle}>
                       {item.customerName}・{item.serviceName}
+                      {item.waitlistOffer && (
+                        <span className={styles.waitlistTag}>候補認領中</span>
+                      )}
                       {!item.hasEmail && (
                         <span className={styles.noEmailTag}>無 Email</span>
                       )}

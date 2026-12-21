@@ -226,6 +226,57 @@ export default async function BookPage({ params }: BookPageProps) {
     })),
   ];
 
+  // 候補認領中（offered）的時段視為占用，其他客人不能約走
+  try {
+    const [waitlistResult, durationsResult] = await Promise.all([
+      supabase
+        .from("waitlist_entries")
+        .select(
+          "offered_start, offered_ends_at, offered_staff_id, service_id",
+        )
+        .eq("shop_id", shop.id)
+        .eq("status", "offered")
+        .not("offered_start", "is", null)
+        .in("offered_staff_id", staffIds)
+        .lt("offered_start", rangeEndIso)
+        .limit(100),
+      supabase
+        .from("services")
+        .select("id, duration_minutes")
+        .eq("shop_id", shop.id),
+    ]);
+    const durationById = new Map<string, number>();
+    for (const row of (durationsResult.data ?? []) as {
+      id: string;
+      duration_minutes: number | null;
+    }[]) {
+      durationById.set(row.id, Number(row.duration_minutes ?? 60));
+    }
+    if (!waitlistResult.error) {
+      for (const row of (waitlistResult.data ?? []) as {
+        offered_start: string | null;
+        offered_ends_at: string | null;
+        offered_staff_id: string | null;
+        service_id: string;
+      }[]) {
+        if (!row.offered_start || !row.offered_staff_id) continue;
+        const startMs = new Date(row.offered_start).getTime();
+        const endsAt =
+          row.offered_ends_at ??
+          new Date(
+            startMs + (durationById.get(row.service_id) ?? 60) * 60_000,
+          ).toISOString();
+        busy.push({
+          staffId: row.offered_staff_id,
+          startsAt: row.offered_start,
+          endsAt,
+        });
+      }
+    }
+  } catch {
+    // 舊資料庫尚無 waitlist_entries 時不影響既有預約
+  }
+
   return (
     <main className={styles.page}>
       <div className={styles.container}>
