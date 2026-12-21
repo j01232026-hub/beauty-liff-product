@@ -52,6 +52,29 @@ type WallItem =
 // 以固定循環高度模擬作品照片不同比例，之後接真實作品圖時可移除
 const BLOCK_HEIGHTS = [128, 168, 104, 150, 184, 116];
 
+// 兩欄等寬，以固定基準寬度估算卡片高度（不隨視窗寬度改變，避免 resize 時跳版）
+const ESTIMATE_COLUMN_WIDTH = 160;
+
+function estimateWallItemHeight(item: WallItem): number {
+  if (item.type === "portfolio") {
+    const ratio =
+      item.portfolio.width > 0
+        ? item.portfolio.height / item.portfolio.width
+        : 1;
+    const imageHeight = ESTIMATE_COLUMN_WIDTH * ratio;
+    const hasBody =
+      Boolean(item.portfolio.title) || item.portfolio.tags.length > 0;
+    return imageHeight + (hasBody ? 62 : 0);
+  }
+  if (item.type === "service") {
+    return item.height + 104;
+  }
+  if (item.type === "promo") {
+    return 248;
+  }
+  return 236;
+}
+
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
     <svg
@@ -219,6 +242,27 @@ export default function HomeWall({
     return list;
   }, [visiblePortfolio, visibleServices]);
 
+  // 左右交錯分配：每張卡片（作品、服務、插入卡）依序放入目前估算較矮的那一欄
+  const columns = useMemo(() => {
+    const left: WallItem[] = [];
+    const right: WallItem[] = [];
+    let leftHeight = 0;
+    let rightHeight = 0;
+
+    for (const item of items) {
+      const estimated = estimateWallItemHeight(item);
+      if (leftHeight <= rightHeight) {
+        left.push(item);
+        leftHeight += estimated;
+      } else {
+        right.push(item);
+        rightHeight += estimated;
+      }
+    }
+
+    return { left, right };
+  }, [items]);
+
   const firstChar = Array.from(shop.name.trim())[0] ?? "店";
 
   return (
@@ -298,7 +342,12 @@ export default function HomeWall({
           <p className={styles.emptyWall}>此分類目前沒有可顯示的作品或服務。</p>
         ) : (
           <section className={styles.masonry} aria-label="服務作品牆">
-            {items.map((item) => {
+            {[columns.left, columns.right].map((column, columnIndex) => (
+              <div
+                key={columnIndex === 0 ? "left" : "right"}
+                className={styles.masonryColumn}
+              >
+                {column.map((item) => {
               if (item.type === "portfolio") {
                 const { portfolio: work } = item;
                 return (
@@ -441,7 +490,9 @@ export default function HomeWall({
                   />
                 </article>
               );
-            })}
+                })}
+              </div>
+            ))}
           </section>
         )}
       </main>
