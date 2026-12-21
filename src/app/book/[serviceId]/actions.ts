@@ -8,11 +8,18 @@ import {
   timeToMinutes,
   todayInTaipei,
 } from "@/lib/calendar";
+import { isPeakDate, normalizeDepositStatus } from "@/lib/deposit";
+import { reserveWalletDeposit } from "@/lib/deposit-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { scheduleBookingCreatedNotifications } from "@/lib/notifications";
 
 export type CreateBookingResult =
-  | { ok: true; appointmentId: string }
+  | {
+      ok: true;
+      appointmentId: string;
+      depositRequired?: boolean;
+      depositStatus?: string;
+    }
   | { ok: false; error: string };
 
 const CONFLICT_MESSAGE = "剛剛被預約了，請選其他時間";
@@ -38,7 +45,7 @@ export async function createBookingAction(input: {
   if (!/^09\d{8}$/.test(phone)) {
     return { ok: false, error: "手機格式不正確，請輸入例如 0912345678。" };
   }
-  const email = input.email.trim();
+  const email = String(input.email ?? "").trim();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false, error: "Email 格式不正確。" };
   }
@@ -302,7 +309,67 @@ export async function createBookingAction(input: {
     }
   }
 
-  const trimmedNote = input.note.trim();
+  const trimmedNote = String(input.note ?? "").trim();
+
+  // 旺季設定（獨立查詢，舊資料庫缺少欄位時不影響既有預約流程）
+  let peakConfig = {
+    peakMode: false,
+    peakStartDate: "",
+    peakEndDate: "",
+    depositAmount: 300,
+    dueHours: 2,
+    waiveMembers: true,
+  };
+  try {
+    const { data: peakRow, error: peakError } = await supabase
+      .from("shops")
+      .select(
+        "peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, peak_deposit_waive_members",
+      )
+      .eq("id", shop.id)
+      .maybeSingle();
+    if (!peakError && peakRow) {
+      const row = peakRow as {
+        peak_mode?: boolean | null;
+        peak_start_date?: string | null;
+        peak_end_date?: string | null;
+        peak_deposit_amount?: number | null;
+        peak_deposit_due_hours?: number | null;
+        peak_deposit_waive_members?: boolean | null;
+      };
+      peakConfig = {
+        peakMode: row.peak_mode === true,
+        peakStartDate: String(row.peak_start_date ?? "").slice(0, 10),
+        peakEndDate: String(row.peak_end_date ?? "").slice(0, 10),
+        depositAmount:
+          Number.isInteger(Number(row.peak_deposit_amount)) &&
+          Number(row.peak_deposit_amount) > 0
+            ? Number(row.peak_deposit_amount)
+            : 300,
+        dueHours:
+          Number.isInteger(Number(row.peak_deposit_due_hours)) &&
+          Number(row.peak_deposit_due_hours) > 0
+            ? Number(row.peak_deposit_due_hours)
+            : 2,
+        waiveMembers: row.peak_deposit_waive_members !== false,
+      };
+    }
+  } catch {
+    // 舊資料庫：維持非旺季
+  }
+
+  const peakApplies = isPeakDate(
+    {
+      peakMode: peakConfig.peakMode,
+      peakStartDate: peakConfig.peakStartDate,
+      peakEndDate: peakConfig.peakEndDate,
+    },
+    input.date,
+  );
+  const depositAmount = peakApplies ? peakConfig.depositAmount : 0;
+  const depositDueAt = peakApplies
+    ? new Date(Date.now() + peakConfig.dueHours * 3_600_000).toISOString()
+    : null;
 
   const { data: inserted, error: insertError } = await supabase
     .from("appointments")
@@ -321,12 +388,44 @@ export async function createBookingAction(input: {
       status: "confirmed",
       source: "customer",
       note: trimmedNote || null,
+      deposit_amount: depositAmount,
+      deposit_status: peakApplies ? "pending" : "none",
+      deposit_due_at: depositDueAt,
     })
     .select("id")
     .maybeSingle();
 
   if (insertError || !inserted) {
     return { ok: false, error: "預約建立失敗，請稍後再試。" };
+  }
+
+  let depositStatus: string = peakApplies ? "pending" : "none";
+
+  // 儲值會員自動圈存訂金：餘額足夠且店家開啟免匯款時直接確認
+  if (
+    peakApplies &&
+    peakConfig.waiveMembers &&
+    customerId &&
+    depositAmount > 0
+  ) {
+    const reserved = await reserveWalletDeposit(supabase, {
+      shopId: shop.id,
+      customerId,
+      appointmentId: inserted.id as string,
+      amount: depositAmount,
+    });
+    if (reserved) {
+      const { error: updateError } = await supabase
+        .from("appointments")
+        .update({
+          deposit_status: "confirmed",
+          deposit_due_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", inserted.id)
+        .eq("shop_id", shop.id);
+      if (!updateError) depositStatus = normalizeDepositStatus("confirmed");
+    }
   }
 
   // 通知排程與寄信失敗不影響預約結果
@@ -342,7 +441,12 @@ export async function createBookingAction(input: {
   }
 
   revalidatePath("/admin/calendar");
-  return { ok: true, appointmentId: inserted.id as string };
+  return {
+    ok: true,
+    appointmentId: inserted.id as string,
+    depositRequired: peakApplies,
+    depositStatus,
+  };
 }
 
 function formatTime(totalMinutes: number): string {

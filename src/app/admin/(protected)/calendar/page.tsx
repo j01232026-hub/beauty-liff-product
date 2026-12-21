@@ -108,7 +108,7 @@ export default async function AdminCalendarPage({
     supabase
       .from("appointments")
       .select(
-        "id, staff_id, customer_id, customer_name, customer_phone, service_name, price_snapshot, duration_minutes, starts_at, ends_at, status, source, note",
+        "id, staff_id, customer_id, customer_name, customer_phone, service_name, price_snapshot, duration_minutes, starts_at, ends_at, status, source, note, deposit_status, deposit_amount",
       )
       .eq("shop_id", shop.id)
       .neq("status", "cancelled")
@@ -237,6 +237,8 @@ export default async function AdminCalendarPage({
       status: row.status,
       source: row.source,
       note: row.note,
+      depositStatus: row.deposit_status ?? "none",
+      depositAmount: Number(row.deposit_amount ?? 0),
     }),
   );
 

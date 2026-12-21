@@ -76,7 +76,7 @@ export default async function AppointmentCheckoutPage({
     supabase
       .from("appointments")
       .select(
-        "id, staff_id, customer_id, customer_name, service_id, service_name, price_snapshot, starts_at, ends_at, status",
+        "id, staff_id, customer_id, customer_name, service_id, service_name, price_snapshot, starts_at, ends_at, status, deposit_amount, deposit_status",
       )
       .eq("id", appointmentId)
       .eq("shop_id", shop.id)
@@ -109,6 +109,8 @@ export default async function AppointmentCheckoutPage({
     starts_at: string;
     ends_at: string;
     status: string;
+    deposit_amount?: number | null;
+    deposit_status?: string | null;
   } | null;
 
   if (!appointment) {
@@ -220,6 +222,11 @@ export default async function AppointmentCheckoutPage({
       initialItems={initialItems}
       wallet={wallet}
       aftercareDays={aftercareDays}
+      depositDeduction={
+        appointment.deposit_status === "confirmed"
+          ? Math.max(0, Number(appointment.deposit_amount ?? 0))
+          : 0
+      }
     />
   );
 }

@@ -785,6 +785,14 @@ function AgendaSection({
                       {!item.hasEmail && (
                         <span className={styles.noEmailTag}>無 Email</span>
                       )}
+                      {(item.depositStatus === "pending" ||
+                        item.depositStatus === "submitted") && (
+                        <span className={styles.depositTag}>
+                          {item.depositStatus === "pending"
+                            ? "待付訂金"
+                            : "待核對訂金"}
+                        </span>
+                      )}
                     </span>
                     <span className={styles.agendaCardMeta}>
                       {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
@@ -1380,6 +1388,21 @@ function AppointmentDetailModal({
             {STATUS_LABELS[appointment.status]}
           </dd>
         </div>
+        {(appointment.depositStatus === "pending" ||
+          appointment.depositStatus === "submitted" ||
+          appointment.depositStatus === "confirmed") && (
+          <div className={styles.detailRow}>
+            <dt className={styles.detailLabel}>訂金</dt>
+            <dd className={styles.detailValue}>
+              NT$ {(appointment.depositAmount ?? 0).toLocaleString("zh-TW")}・
+              {appointment.depositStatus === "pending"
+                ? "待付"
+                : appointment.depositStatus === "submitted"
+                  ? "待核對"
+                  : "已確認"}
+            </dd>
+          </div>
+        )}
         <div className={styles.detailRow}>
           <dt className={styles.detailLabel}>美容師</dt>
           <dd className={styles.detailValue}>{staffName}</dd>

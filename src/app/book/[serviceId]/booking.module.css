@@ -449,3 +449,178 @@
 .secondaryAction:hover {
   background: var(--color-cream);
 }
+
+.depositNotice {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--color-blush);
+  border-radius: 16px;
+}
+
+.depositDeadline {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+  color: #b4473c;
+  background: #fbe9e6;
+  border-radius: 12px;
+}
+
+.depositDeadlineMuted {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--color-cocoa-soft);
+}
+
+.depositConfirmed {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+  color: #2f6b4f;
+  background: #e8f4ec;
+  border-radius: 12px;
+}
+
+.depositBankCard {
+  margin-top: 20px;
+  padding: 16px;
+  background: var(--bg);
+  border-radius: 16px;
+}
+
+.depositBankTitle {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.depositBankList {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.depositBankRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-blush);
+}
+
+.depositBankRow:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.depositBankRow dt {
+  flex: 0 0 auto;
+  font-size: 14px;
+  color: var(--color-cocoa-soft);
+}
+
+.depositBankRow dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: right;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.depositAccountValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.copyButton {
+  min-height: 36px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand);
+  background: var(--color-blush);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.depositPanel {
+  margin-top: 20px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid var(--color-blush);
+  border-radius: 16px;
+}
+
+.depositPanelTitle {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.depositForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.depositSubmitButton {
+  width: 100%;
+  min-height: 48px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--brand);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.depositSubmitButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.depositSubmittedTitle {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.depositSubmittedText {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--color-cocoa-soft);
+}
+
+.depositFooterNote {
+  margin: 20px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+  color: var(--color-cocoa-soft);
+}

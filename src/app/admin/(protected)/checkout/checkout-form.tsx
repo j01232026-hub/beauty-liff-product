@@ -51,6 +51,7 @@ type CheckoutFormProps = {
   initialNote?: string;
   wallet?: { balances: WalletBalances; error: string | null } | null;
   aftercareDays?: number | null;
+  depositDeduction?: number;
 };
 
 function digitsOnly(value: string): string {
@@ -76,6 +77,7 @@ export default function CheckoutForm({
   initialNote = "",
   wallet = null,
   aftercareDays = null,
+  depositDeduction = 0,
 }: CheckoutFormProps) {
   const [staffId, setStaffId] = useState(initialStaffId);
   const [items, setItems] = useState<EditableItem[]>(() =>
@@ -154,7 +156,12 @@ export default function CheckoutForm({
     balances.course_sessions >= 1
       ? Math.min(serviceItemAmount, Math.max(0, remainingAfterVoucher))
       : 0;
-  const total = Math.max(0, remainingAfterVoucher - courseCoverage);
+  const remainingBeforeDeposit = remainingAfterVoucher - courseCoverage;
+  const depositApplied = Math.min(
+    Math.max(0, depositDeduction),
+    Math.max(0, remainingBeforeDeposit),
+  );
+  const total = Math.max(0, remainingBeforeDeposit - depositApplied);
 
   // 未手動改過金額的付款列自動跟隨：第一筆帶入應付總額，新增付款列帶入尚差金額
   const manualPaid = payments.reduce(
@@ -590,6 +597,14 @@ export default function CheckoutForm({
               </label>
             )}
           </>
+        )}
+        {depositDeduction > 0 && (
+          <div className={styles.summaryRow}>
+            <span>已付訂金</span>
+            <span className={styles.summaryValue}>
+              -{formatMoney(depositApplied)}
+            </span>
+          </div>
         )}
         <div className={styles.totalRow}>
           <span>應付合計</span>

@@ -9,6 +9,7 @@ import {
   taipeiLocalToIso,
   timeToMinutes,
 } from "@/lib/calendar";
+import { computeCancelDepositUpdate } from "@/lib/deposit-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { handleAppointmentCancelled } from "@/lib/notifications";
 
@@ -162,6 +163,8 @@ export async function createAppointmentAction(input: {
     status: "confirmed",
     source: "manual",
     note: input.note.trim() || null,
+    deposit_amount: 0,
+    deposit_status: "waived",
   });
 
   if (error) {
@@ -185,7 +188,9 @@ export async function cancelAppointmentAction(input: {
 
   const { data: appointment } = await supabase
     .from("appointments")
-    .select("id, status, customer_id")
+    .select(
+      "id, status, customer_id, starts_at, deposit_amount, deposit_status",
+    )
     .eq("id", input.appointmentId)
     .eq("shop_id", shopId)
     .maybeSingle();
@@ -195,9 +200,22 @@ export async function cancelAppointmentAction(input: {
     return { ok: false, error: "只有已確認的預約可以取消。" };
   }
 
+  const depositUpdate = await computeCancelDepositUpdate(supabase, {
+    id: appointment.id,
+    shop_id: shopId,
+    customer_id: appointment.customer_id,
+    starts_at: (appointment as { starts_at?: string }).starts_at ?? new Date().toISOString(),
+    deposit_amount: (appointment as { deposit_amount?: number | null }).deposit_amount ?? 0,
+    deposit_status: (appointment as { deposit_status?: string | null }).deposit_status ?? "none",
+  });
+
   const { error } = await supabase
     .from("appointments")
-    .update({ status: "cancelled", updated_at: new Date().toISOString() })
+    .update({
+      status: "cancelled",
+      ...depositUpdate,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", appointment.id)
     .eq("shop_id", shopId);
 
@@ -216,6 +234,7 @@ export async function cancelAppointmentAction(input: {
   }
 
   revalidatePath("/admin/calendar");
+  revalidatePath("/admin/deposits");
   return { ok: true };
 }
 

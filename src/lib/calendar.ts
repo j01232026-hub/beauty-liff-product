@@ -43,6 +43,8 @@ export type AppointmentItem = {
   status: "confirmed" | "cancelled" | "completed" | "no_show";
   source: "customer" | "manual";
   note: string | null;
+  depositStatus?: string;
+  depositAmount?: number;
 };
 
 export type BlockItem = {

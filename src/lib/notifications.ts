@@ -11,6 +11,9 @@ import {
   renderBookingConfirmationEmail,
   renderCancellationEmail,
   renderCheckoutEmail,
+  renderDepositConfirmedEmail,
+  renderDepositExpiredEmail,
+  renderDepositRejectedEmail,
   renderEntitlementExpiryEmail,
   renderReminderEmail,
   renderRescheduleEmail,
@@ -42,7 +45,10 @@ export type NotificationKind =
   | "checkout_summary"
   | "wallet_change"
   | "return_reminder"
-  | "entitlement_expiry";
+  | "entitlement_expiry"
+  | "deposit_confirmed"
+  | "deposit_rejected"
+  | "deposit_expired";
 
 const REMINDER_KINDS: NotificationKind[] = [
   "reminder_day_before",
@@ -513,6 +519,45 @@ async function dispatchNotificationRow(
       entitlementKindLabel: ENTITLEMENT_SHORT_LABELS[kindKey] ?? "售後權益",
       expiresAt,
     });
+  } else if (
+    kind === "deposit_confirmed" ||
+    kind === "deposit_rejected" ||
+    kind === "deposit_expired"
+  ) {
+    const serviceName = String(payload.serviceName ?? "預約服務");
+    const startsAt = String(payload.startsAt ?? "");
+    const depositAmount = Number(payload.depositAmount ?? 0);
+    if (!startsAt) {
+      await markCancelled(supabase, row.id, "缺少預約資料");
+      return "cancelled";
+    }
+    if (kind === "deposit_confirmed") {
+      content = renderDepositConfirmedEmail(shop, {
+        customerName: customer.name,
+        serviceName,
+        startsAt,
+        depositAmount,
+      });
+    } else if (kind === "deposit_rejected") {
+      const newDueAt = String(payload.newDueAt ?? new Date().toISOString());
+      const appointmentId = String(
+        row.appointment_id ?? payload.appointmentId ?? "",
+      );
+      content = renderDepositRejectedEmail(shop, {
+        customerName: customer.name,
+        serviceName,
+        startsAt,
+        newDueAt,
+        appointmentId,
+      });
+    } else {
+      content = renderDepositExpiredEmail(shop, {
+        customerName: customer.name,
+        serviceName,
+        startsAt,
+        depositAmount,
+      });
+    }
   }
 
   if (!content) {
@@ -1099,12 +1144,125 @@ export async function scheduleEntitlementExpiryNotifications(
   return created;
 }
 
+// 訂金狀態通知（已確認／查無此款／逾時取消）
+export async function scheduleDepositNotification(
+  supabase: SupabaseClient,
+  input: {
+    shopId: string;
+    customerId: string | null;
+    appointmentId: string;
+    kind: "deposit_confirmed" | "deposit_rejected" | "deposit_expired";
+    payload: {
+      serviceName: string;
+      startsAt: string;
+      depositAmount: number;
+      newDueAt?: string;
+      appointmentId?: string;
+    };
+  },
+): Promise<void> {
+  if (!input.customerId) return;
+  try {
+    const contact = await loadCustomerContact(supabase, input.customerId);
+    if (!contact) return;
+    const inserted = await insertNotificationRows(supabase, [
+      {
+        shop_id: input.shopId,
+        customer_id: input.customerId,
+        appointment_id: input.appointmentId,
+        kind: input.kind,
+        scheduled_at: new Date().toISOString(),
+        status: "pending",
+        payload: input.payload,
+      },
+    ]);
+    for (const row of inserted) {
+      await dispatchNotificationById(supabase, row.id);
+    }
+  } catch {
+    // 通知失敗不影響主流程
+  }
+}
+
+// 逾時未匯款的自動取消：只處理 pending（submitted 待核對不自動取消）
+export async function processExpiredDeposits(
+  supabase: SupabaseClient,
+): Promise<number> {
+  let expired = 0;
+  try {
+    const nowIso = new Date().toISOString();
+    const { data: rows, error } = await supabase
+      .from("appointments")
+      .select(
+        "id, shop_id, customer_id, service_name, starts_at, deposit_amount",
+      )
+      .eq("status", "confirmed")
+      .eq("deposit_status", "pending")
+      .not("deposit_due_at", "is", null)
+      .lt("deposit_due_at", nowIso)
+      .limit(100);
+    if (error || !rows?.length) return 0;
+
+    for (const raw of rows as {
+      id: string;
+      shop_id: string;
+      customer_id: string | null;
+      service_name: string;
+      starts_at: string;
+      deposit_amount: number | null;
+    }[]) {
+      const { data: updated, error: updateError } = await supabase
+        .from("appointments")
+        .update({
+          status: "cancelled",
+          deposit_status: "expired",
+          updated_at: nowIso,
+        })
+        .eq("id", raw.id)
+        .eq("shop_id", raw.shop_id)
+        .eq("status", "confirmed")
+        .eq("deposit_status", "pending")
+        .select("id");
+      if (updateError || !updated || updated.length === 0) continue;
+      expired += 1;
+
+      await supabase
+        .from("notifications")
+        .update({
+          status: "cancelled",
+          error: "訂金逾期，預約已自動取消",
+          updated_at: nowIso,
+        })
+        .eq("shop_id", raw.shop_id)
+        .eq("appointment_id", raw.id)
+        .in("status", ["pending", "failed"])
+        .in("kind", REMINDER_KINDS);
+
+      await scheduleDepositNotification(supabase, {
+        shopId: raw.shop_id,
+        customerId: raw.customer_id,
+        appointmentId: raw.id,
+        kind: "deposit_expired",
+        payload: {
+          serviceName: raw.service_name,
+          startsAt: raw.starts_at,
+          depositAmount: Number(raw.deposit_amount ?? 0),
+        },
+      });
+    }
+  } catch {
+    // 掃描失敗不影響其他通知
+  }
+  return expired;
+}
+
 export type ProcessNotificationsResult =
   | {
       ok: true;
       emailConfigured: boolean;
       message?: string;
       entitlementScheduled: number;
+      depositsExpired: number;
       checked: number;
       sent: number;
       failed: number;
@@ -1118,6 +1276,9 @@ export type ProcessNotificationsResult =
 export async function processDueNotifications(
   supabase: SupabaseClient,
 ): Promise<ProcessNotificationsResult> {
+  // 先處理逾時未匯款的旺季訂金（自動取消並釋放時段）
+  const depositsExpired = await processExpiredDeposits(supabase);
+
   // 先掃描即將到期的權益，排入 entitlement_expiry 提醒（同一權益只排一次）
   const entitlementScheduled =
     await scheduleEntitlementExpiryNotifications(supabase);
@@ -1128,6 +1289,7 @@ export async function processDueNotifications(
       emailConfigured: false,
       message: "未設定寄信",
       entitlementScheduled,
+      depositsExpired,
       checked: 0,
       sent: 0,
       failed: 0,
@@ -1199,6 +1361,7 @@ export async function processDueNotifications(
     ok: true,
     emailConfigured: true,
     entitlementScheduled,
+    depositsExpired,
     ...summary,
   };
 }

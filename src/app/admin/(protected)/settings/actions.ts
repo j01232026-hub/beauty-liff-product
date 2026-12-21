@@ -153,6 +153,37 @@ export async function updateShopSettingsAction(
     return { error: "久未回店天數需為 1–365 的整數。" };
   }
 
+  const peakStartDate = text(formData, "peak_start_date");
+  const peakEndDate = text(formData, "peak_end_date");
+  const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+  if (peakStartDate && !DATE_PATTERN.test(peakStartDate)) {
+    return { error: "旺季開始日期格式不正確。" };
+  }
+  if (peakEndDate && !DATE_PATTERN.test(peakEndDate)) {
+    return { error: "旺季結束日期格式不正確。" };
+  }
+  if (peakStartDate && peakEndDate && peakStartDate > peakEndDate) {
+    return { error: "旺季結束日期不可早於開始日期。" };
+  }
+  const rawDepositAmount = text(formData, "peak_deposit_amount") || "300";
+  const peakDepositAmount = Number(rawDepositAmount);
+  if (
+    !Number.isInteger(peakDepositAmount) ||
+    peakDepositAmount <= 0 ||
+    peakDepositAmount > 100000
+  ) {
+    return { error: "旺季訂金金額需為 1–100000 的整數。" };
+  }
+  const rawDueHours = text(formData, "peak_deposit_due_hours") || "2";
+  const peakDepositDueHours = Number(rawDueHours);
+  if (
+    !Number.isInteger(peakDepositDueHours) ||
+    peakDepositDueHours < 1 ||
+    peakDepositDueHours > 72
+  ) {
+    return { error: "匯款期限小時數需為 1–72 的整數。" };
+  }
+
   const logoUrl = text(formData, "logo_url");
   const heroImageUrl = text(formData, "hero_image_url");
   const lineOaUrl = text(formData, "line_oa_url");
@@ -190,6 +221,17 @@ export async function updateShopSettingsAction(
         formData.get("notification_entitlement_expiry") === "on",
       contact_email: contactEmail || null,
       return_visit_days: returnVisitDays,
+      peak_mode: formData.get("peak_mode") === "on",
+      peak_start_date: peakStartDate || null,
+      peak_end_date: peakEndDate || null,
+      peak_deposit_amount: peakDepositAmount,
+      peak_deposit_due_hours: peakDepositDueHours,
+      bank_name: text(formData, "bank_name") || null,
+      bank_code: text(formData, "bank_code") || null,
+      bank_account: text(formData, "bank_account") || null,
+      bank_account_name: text(formData, "bank_account_name") || null,
+      peak_deposit_waive_members:
+        formData.get("peak_deposit_waive_members") === "on",
       logo_url: logoUrl || null,
       hero_image_url: heroImageUrl || null,
       line_oa_url: lineOaUrl || null,
@@ -207,7 +249,7 @@ export async function updateShopSettingsAction(
     if (missingColumn) {
       return {
         error:
-          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql 與 supabase/migrations/20261221_0012_return_list.sql。",
+          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql 與 supabase/migrations/20261221_0013_peak_deposit.sql。",
       };
     }
     return { error: "儲存店家設定失敗，請稍後再試。" };

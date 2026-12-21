@@ -8,6 +8,7 @@ const links: { href: string; label: string; match?: string[] }[] = [
   { href: "/admin/calendar", label: "行事曆" },
   { href: "/admin/customers", label: "客人" },
   { href: "/admin/return-list", label: "回客清單" },
+  { href: "/admin/deposits", label: "訂金核對" },
   { href: "/admin/categories", label: "服務分類" },
   { href: "/admin/services", label: "服務項目" },
   { href: "/admin/portfolio", label: "作品牆" },

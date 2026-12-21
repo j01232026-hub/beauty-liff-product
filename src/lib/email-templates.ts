@@ -560,6 +560,91 @@ export function renderReturnReminderEmail(
   });
 }
 
+export function renderDepositConfirmedEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    serviceName: string;
+    startsAt: string;
+    depositAmount: number;
+  },
+): EmailContent {
+  const appUrl = getAppUrl();
+  const when = formatTaipeiDateTime(input.startsAt);
+  return buildContent(shop, `${shop.name} 旺季訂金已確認`, {
+    heading: "訂金已確認",
+    intro: `${input.customerName} 您好，已收到您的旺季訂金`,
+    rows: [
+      { label: "服務", value: input.serviceName },
+      { label: "預約時間", value: when.dateTime },
+      {
+        label: "訂金金額",
+        value: `NT$ ${input.depositAmount.toLocaleString("zh-TW")}`,
+      },
+    ],
+    primaryButton: { label: "查看我的預約", url: `${appUrl}/my-bookings` },
+    footerNote: "訂金將於到店結帳時全額折抵，期待與您見面。",
+  });
+}
+
+export function renderDepositRejectedEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    serviceName: string;
+    startsAt: string;
+    newDueAt: string;
+    appointmentId: string;
+  },
+): EmailContent {
+  const appUrl = getAppUrl();
+  const when = formatTaipeiDateTime(input.startsAt);
+  const due = formatTaipeiDateTime(input.newDueAt);
+  return buildContent(shop, `${shop.name} 訂金末五碼核對未成功，請重新確認`, {
+    heading: "訂金末五碼待確認",
+    intro: `${input.customerName} 您好，我們暫時查不到您填寫的匯款款項`,
+    rows: [
+      { label: "服務", value: input.serviceName },
+      { label: "預約時間", value: when.dateTime },
+      { label: "新匯款期限", value: due.dateTime },
+    ],
+    paragraphs: ["請確認匯款帳號末五碼是否正確，並重新送出核對。"],
+    primaryButton: {
+      label: "重新填寫末五碼",
+      url: `${appUrl}/book/success/${input.appointmentId}`,
+    },
+    footerNote: "請於新期限內完成確認，逾時預約將自動取消。",
+  });
+}
+
+export function renderDepositExpiredEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    serviceName: string;
+    startsAt: string;
+    depositAmount: number;
+  },
+): EmailContent {
+  const appUrl = getAppUrl();
+  const when = formatTaipeiDateTime(input.startsAt);
+  return buildContent(shop, `${shop.name} 旺季訂金逾期，預約已自動取消`, {
+    heading: "預約已自動取消",
+    intro: `${input.customerName} 您好，您的旺季預約未於期限內完成訂金匯款，已自動取消`,
+    rows: [
+      { label: "服務", value: input.serviceName },
+      { label: "原預約時間", value: when.dateTime },
+      {
+        label: "訂金",
+        value: `NT$ ${input.depositAmount.toLocaleString("zh-TW")}`,
+      },
+    ],
+    paragraphs: ["原時段已釋放，歡迎重新預約其他時間。"],
+    primaryButton: { label: "重新預約", url: `${appUrl}/services` },
+    footerNote: "造成不便敬請見諒，如有疑問歡迎直接回覆此信。",
+  });
+}
+
 export function renderWalletEmail(
   shop: EmailShop,
   input: {

@@ -30,6 +30,16 @@ export type ShopSettings = {
   notificationEntitlementExpiry: boolean;
   contactEmail: string;
   returnVisitDays: number;
+  peakMode: boolean;
+  peakStartDate: string;
+  peakEndDate: string;
+  peakDepositAmount: number;
+  peakDepositDueHours: number;
+  bankName: string;
+  bankCode: string;
+  bankAccount: string;
+  bankAccountName: string;
+  peakDepositWaiveMembers: boolean;
 };
 
 type Row = Record<string, unknown>;
@@ -81,6 +91,22 @@ function mapRow(row: Row): ShopSettings {
       const value = Number(row.return_visit_days);
       return Number.isInteger(value) && value >= 1 ? value : 60;
     })(),
+    peakMode: row.peak_mode === true,
+    peakStartDate: text(row.peak_start_date).slice(0, 10),
+    peakEndDate: text(row.peak_end_date).slice(0, 10),
+    peakDepositAmount: (() => {
+      const value = Number(row.peak_deposit_amount);
+      return Number.isInteger(value) && value > 0 ? value : 300;
+    })(),
+    peakDepositDueHours: (() => {
+      const value = Number(row.peak_deposit_due_hours);
+      return Number.isInteger(value) && value > 0 ? value : 2;
+    })(),
+    bankName: text(row.bank_name),
+    bankCode: text(row.bank_code),
+    bankAccount: text(row.bank_account),
+    bankAccountName: text(row.bank_account_name),
+    peakDepositWaiveMembers: row.peak_deposit_waive_members !== false,
   };
 }
 
@@ -90,7 +116,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })

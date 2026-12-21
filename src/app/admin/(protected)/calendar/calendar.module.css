@@ -1254,3 +1254,16 @@
     min-height: 64px;
   }
 }
+
+.depositTag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #b4473c;
+  background: #fbe9e6;
+  border-radius: 999px;
+  vertical-align: middle;
+}

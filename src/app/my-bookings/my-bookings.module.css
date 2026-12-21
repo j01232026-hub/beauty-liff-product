@@ -497,3 +497,36 @@
     padding: 22px;
   }
 }
+
+.depositLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand);
+  background: var(--color-blush);
+  border-radius: 12px;
+  text-decoration: none;
+}
+
+.modalDepositNote,
+.modalDepositWarning {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  border-radius: 12px;
+}
+
+.modalDepositNote {
+  color: var(--ink);
+  background: var(--color-blush);
+}
+
+.modalDepositWarning {
+  color: #b4473c;
+  background: #fbe9e6;
+}

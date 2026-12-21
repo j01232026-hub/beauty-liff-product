@@ -226,11 +226,14 @@ export async function createCheckoutAction(
   let staffId: string;
   let customerId: string | null = null;
   let appointmentServiceId: string | null = null;
+  let depositDeductionCap = 0;
 
   if (appointmentId) {
     const { data: appointment, error: appointmentError } = await supabase
       .from("appointments")
-      .select("id, staff_id, customer_id, service_id, status")
+      .select(
+        "id, staff_id, customer_id, service_id, status, deposit_amount, deposit_status",
+      )
       .eq("id", appointmentId)
       .eq("shop_id", shop.id)
       .maybeSingle();
@@ -246,6 +249,18 @@ export async function createCheckoutAction(
     }
     if (appointment.status !== "confirmed") {
       return { ok: false, error: "只有已確認的預約可以結帳。" };
+    }
+    if (
+      (appointment as { deposit_status?: string | null }).deposit_status ===
+      "confirmed"
+    ) {
+      depositDeductionCap = Math.max(
+        0,
+        Number(
+          (appointment as { deposit_amount?: number | null }).deposit_amount ??
+            0,
+        ),
+      );
     }
 
     // 伺服器端再確認一次：預約就算被改回 confirmed，只要已有 completed 結帳就擋下
@@ -425,10 +440,16 @@ export async function createCheckoutAction(
     }
   }
 
-  const total = afterDiscount - storedUsed - voucherUsed - courseCoverage;
-  // checkouts 限制 total = subtotal - discount，錢包扣抵合併計入 discount 以維持對帳一致
+  const remainingBeforeDeposit =
+    afterDiscount - storedUsed - voucherUsed - courseCoverage;
+  const depositApplied = Math.min(
+    depositDeductionCap,
+    Math.max(0, remainingBeforeDeposit),
+  );
+  const total = remainingBeforeDeposit - depositApplied;
+  // checkouts 限制 total = subtotal - discount，錢包與訂金扣抵合併計入 discount 以維持對帳一致
   const recordDiscount =
-    discount + storedUsed + voucherUsed + courseCoverage;
+    discount + storedUsed + voucherUsed + courseCoverage + depositApplied;
 
   const validatedPayments = validatePayments(input.payments, total);
   if (!validatedPayments.ok) return validatedPayments;

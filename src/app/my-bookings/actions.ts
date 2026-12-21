@@ -15,6 +15,8 @@ import {
   type AvailabilityHour,
   type BusyItem,
 } from "@/lib/availability";
+import { computeCancelDepositUpdate } from "@/lib/deposit-server";
+import { normalizeDepositStatus } from "@/lib/deposit";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   handleAppointmentCancelled,
@@ -30,6 +32,10 @@ export type MyBookingItem = {
   priceSnapshot: number | null;
   status: string;
   canModify: boolean;
+  depositAmount: number;
+  depositStatus: string;
+  depositDueAt: string | null;
+  transferLast5: string | null;
 };
 
 export type LookupBookingsResult =
@@ -87,7 +93,7 @@ async function findOwnedAppointment(
   const { data } = await supabase
     .from("appointments")
     .select(
-      "id, shop_id, staff_id, customer_id, customer_phone, service_name, duration_minutes, price_snapshot, starts_at, ends_at, status",
+      "id, shop_id, staff_id, customer_id, customer_phone, service_name, duration_minutes, price_snapshot, starts_at, ends_at, status, deposit_amount, deposit_status, deposit_due_at",
     )
     .eq("id", appointmentId)
     .eq("shop_id", shopId)
@@ -106,6 +112,9 @@ async function findOwnedAppointment(
     starts_at: string;
     ends_at: string;
     status: string;
+    deposit_amount: number | null;
+    deposit_status: string | null;
+    deposit_due_at: string | null;
   };
 }
 
@@ -128,7 +137,7 @@ export async function lookupMyBookingsAction(
   const { data: rows, error } = await supabase
     .from("appointments")
     .select(
-      "id, service_name, staff_id, starts_at, ends_at, price_snapshot, status, customer_phone",
+      "id, service_name, staff_id, starts_at, ends_at, price_snapshot, status, customer_phone, deposit_amount, deposit_status, deposit_due_at, transfer_last5",
     )
     .eq("shop_id", shop.id)
     .ilike("customer_phone", phonePattern)
@@ -146,6 +155,10 @@ export async function lookupMyBookingsAction(
     price_snapshot: number | null;
     status: string;
     customer_phone: string | null;
+    deposit_amount?: number | null;
+    deposit_status?: string | null;
+    deposit_due_at?: string | null;
+    transfer_last5?: string | null;
   }[]).filter(
     (row) => normalizePhone(String(row.customer_phone ?? "")) === phone,
   );
@@ -184,6 +197,10 @@ export async function lookupMyBookingsAction(
     canModify:
       row.status === "confirmed" &&
       new Date(row.starts_at).getTime() > nowMs,
+    depositAmount: Number(row.deposit_amount ?? 0),
+    depositStatus: normalizeDepositStatus(row.deposit_status),
+    depositDueAt: row.deposit_due_at ?? null,
+    transferLast5: row.transfer_last5 ?? null,
   }));
 
   return { ok: true, phone, bookings };
@@ -217,9 +234,22 @@ export async function cancelMyBookingAction(input: {
     return { ok: false, error: "已開始或已結束的預約無法取消。" };
   }
 
+  const depositUpdate = await computeCancelDepositUpdate(supabase, {
+    id: appointment.id,
+    shop_id: appointment.shop_id,
+    customer_id: appointment.customer_id,
+    starts_at: appointment.starts_at,
+    deposit_amount: appointment.deposit_amount,
+    deposit_status: appointment.deposit_status,
+  });
+
   const { error } = await supabase
     .from("appointments")
-    .update({ status: "cancelled", updated_at: new Date().toISOString() })
+    .update({
+      status: "cancelled",
+      ...depositUpdate,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", appointment.id)
     .eq("shop_id", shop.id)
     .eq("status", "confirmed");
@@ -236,6 +266,7 @@ export async function cancelMyBookingAction(input: {
   }
 
   revalidatePath("/admin/calendar");
+  revalidatePath("/admin/deposits");
   revalidatePath("/my-bookings");
   return { ok: true };
 }

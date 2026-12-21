@@ -17,6 +17,10 @@ import {
   toBusyRanges,
 } from "@/lib/availability";
 import {
+  formatTaipeiDateTime,
+  normalizeDepositStatus,
+} from "@/lib/deposit";
+import {
   cancelMyBookingAction,
   getRescheduleOptionsAction,
   lookupMyBookingsAction,
@@ -25,6 +29,24 @@ import {
   type RescheduleOptions,
 } from "./actions";
 import styles from "./my-bookings.module.css";
+
+function depositStatusText(booking: MyBookingItem): string | null {
+  if (!booking.depositAmount || booking.depositAmount <= 0) return null;
+  const status = normalizeDepositStatus(booking.depositStatus);
+  if (status === "none") return null;
+  if (status === "pending") {
+    return booking.depositDueAt
+      ? `待匯款（期限 ${formatTaipeiDateTime(booking.depositDueAt)}）`
+      : "待匯款";
+  }
+  if (status === "submitted") return "已送出，店家核對中";
+  if (status === "confirmed") return "已確認（到店折抵）";
+  if (status === "waived") return "免付訂金";
+  if (status === "refunded") return "已退款";
+  if (status === "forfeited") return "已沒收";
+  if (status === "expired") return "已逾期取消";
+  return null;
+}
 
 const STATUS_LABELS: Record<string, string> = {
   confirmed: "已確認",
@@ -72,6 +94,9 @@ export default function MyBookingsClient() {
   );
   const [cancelPending, setCancelPending] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelDepositMode, setCancelDepositMode] = useState<
+    "refund" | "forfeit" | null
+  >(null);
 
   const [rescheduleBooking, setRescheduleBooking] =
     useState<MyBookingItem | null>(null);
@@ -295,7 +320,25 @@ export default function MyBookingsClient() {
           <dt>金額</dt>
           <dd>{formatPrice(booking.priceSnapshot)}</dd>
         </div>
+        {depositStatusText(booking) && (
+          <div className={styles.metaRow}>
+            <dt>訂金</dt>
+            <dd>
+              NT$ {booking.depositAmount.toLocaleString("zh-TW")}・
+              {depositStatusText(booking)}
+            </dd>
+          </div>
+        )}
       </dl>
+      {normalizeDepositStatus(booking.depositStatus) === "pending" &&
+        booking.canModify && (
+          <a
+            href={`/book/success/${booking.id}`}
+            className={styles.depositLink}
+          >
+            前往填寫匯款末五碼
+          </a>
+        )}
       {booking.canModify && (
         <div className={styles.cardActions}>
           <button
@@ -311,6 +354,18 @@ export default function MyBookingsClient() {
             onClick={() => {
               setConfirmCancel(booking);
               setCancelError(null);
+              const status = normalizeDepositStatus(booking.depositStatus);
+              const activeDeposit =
+                booking.depositAmount > 0 &&
+                ["pending", "submitted", "confirmed"].includes(status);
+              if (!activeDeposit) {
+                setCancelDepositMode(null);
+              } else {
+                const hoursBefore =
+                  (new Date(booking.startsAt).getTime() - Date.now()) /
+                  3_600_000;
+                setCancelDepositMode(hoursBefore >= 48 ? "refund" : "forfeit");
+              }
             }}
           >
             取消預約
@@ -424,6 +479,20 @@ export default function MyBookingsClient() {
               )}{" "}
               的預約嗎？取消後時段將立即釋放。
             </p>
+            {cancelDepositMode === "refund" && (
+              <p className={styles.modalDepositNote}>
+                此預約訂金 NT${" "}
+                {confirmCancel.depositAmount.toLocaleString("zh-TW")}
+                ：距離預約 48 小時以上，取消後全額退還（儲值圈存自動退回，匯款由店家處理退款）。
+              </p>
+            )}
+            {cancelDepositMode === "forfeit" && (
+              <p className={styles.modalDepositWarning}>
+                距離預約未滿 48 小時，取消後訂金 NT${" "}
+                {confirmCancel.depositAmount.toLocaleString("zh-TW")}
+                將不退還。
+              </p>
+            )}
             {cancelError && (
               <p className={styles.modalError} role="alert">
                 {cancelError}

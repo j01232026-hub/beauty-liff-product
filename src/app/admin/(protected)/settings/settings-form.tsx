@@ -69,6 +69,10 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   );
   const [notificationEntitlementExpiry, setNotificationEntitlementExpiry] =
     useState(initial.notificationEntitlementExpiry);
+  const [peakMode, setPeakMode] = useState(initial.peakMode);
+  const [peakWaiveMembers, setPeakWaiveMembers] = useState(
+    initial.peakDepositWaiveMembers,
+  );
 
   const updateTopupPlan = (
     index: number,
@@ -353,6 +357,139 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               placeholder="https://m.me/...（可留空）"
             />
           </label>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>旺季模式</h2>
+        <p className={styles.sectionHint}>
+          開啟後，預約日期落在旺季起訖期間（含起訖日）需先付訂金保留時段；旺季開啟前已建立的預約不追收。
+        </p>
+        <div className={styles.notificationList}>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>啟用旺季模式</span>
+              <span className={styles.notificationHint}>
+                旺季期間的線上預約需付訂金
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="checkbox"
+                name="peak_mode"
+                checked={peakMode}
+                onChange={(event) => setPeakMode(event.target.checked)}
+                aria-label="啟用旺季模式"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>儲值會員免匯款</span>
+              <span className={styles.notificationHint}>
+                儲值金餘額足夠時自動圈存訂金，客人不需匯款
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="checkbox"
+                name="peak_deposit_waive_members"
+                checked={peakWaiveMembers}
+                onChange={(event) => setPeakWaiveMembers(event.target.checked)}
+                aria-label="儲值會員免匯款"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+        </div>
+        <div className={styles.fieldGroup} style={{ marginTop: 16 }}>
+          <div className={styles.fieldRow}>
+            <label className={styles.field}>
+              <span>旺季開始日期</span>
+              <input
+                name="peak_start_date"
+                type="date"
+                defaultValue={initial.peakStartDate}
+                className={styles.input}
+              />
+            </label>
+            <label className={styles.field}>
+              <span>旺季結束日期</span>
+              <input
+                name="peak_end_date"
+                type="date"
+                defaultValue={initial.peakEndDate}
+                className={styles.input}
+              />
+            </label>
+          </div>
+          <div className={styles.fieldRow}>
+            <label className={styles.field}>
+              <span>訂金金額（NT$）</span>
+              <input
+                name="peak_deposit_amount"
+                type="number"
+                min={1}
+                max={100000}
+                step={1}
+                defaultValue={initial.peakDepositAmount}
+                className={styles.input}
+              />
+            </label>
+            <label className={styles.field}>
+              <span>匯款期限（小時）</span>
+              <input
+                name="peak_deposit_due_hours"
+                type="number"
+                min={1}
+                max={72}
+                step={1}
+                defaultValue={initial.peakDepositDueHours}
+                className={styles.input}
+              />
+            </label>
+          </div>
+          <div className={styles.fieldRow}>
+            <label className={styles.field}>
+              <span>銀行名稱</span>
+              <input
+                name="bank_name"
+                defaultValue={initial.bankName}
+                className={styles.input}
+                placeholder="例如：國泰世華銀行"
+              />
+            </label>
+            <label className={styles.field}>
+              <span>銀行代碼</span>
+              <input
+                name="bank_code"
+                defaultValue={initial.bankCode}
+                className={styles.input}
+                placeholder="例如：013"
+              />
+            </label>
+          </div>
+          <div className={styles.fieldRow}>
+            <label className={styles.field}>
+              <span>匯款帳號</span>
+              <input
+                name="bank_account"
+                defaultValue={initial.bankAccount}
+                className={styles.input}
+                placeholder="銀行帳號"
+              />
+            </label>
+            <label className={styles.field}>
+              <span>戶名</span>
+              <input
+                name="bank_account_name"
+                defaultValue={initial.bankAccountName}
+                className={styles.input}
+                placeholder="帳戶戶名"
+              />
+            </label>
+          </div>
         </div>
       </section>
 

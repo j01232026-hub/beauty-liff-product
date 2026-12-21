@@ -10,6 +10,7 @@ import {
   taipeiLocalToIso,
   timeToMinutes,
 } from "@/lib/calendar";
+import { isPeakDate, peakDepositNotice } from "@/lib/deposit";
 import { createBookingAction } from "./actions";
 import styles from "./booking.module.css";
 
@@ -42,6 +43,11 @@ export type BookingFlowProps = {
     openTime: string;
     closeTime: string;
     closedWeekdays: number[];
+    peakMode: boolean;
+    peakStartDate: string;
+    peakEndDate: string;
+    peakDepositAmount: number;
+    peakDepositDueHours: number;
   };
   service: {
     id: string;
@@ -199,6 +205,14 @@ export default function BookingFlow(props: BookingFlowProps) {
   const displayDuration = selectedStaff
     ? selectedStaff.durationMinutes
     : props.service.durationMinutes;
+  const peakApplies = isPeakDate(
+    {
+      peakMode: props.shop.peakMode,
+      peakStartDate: props.shop.peakStartDate,
+      peakEndDate: props.shop.peakEndDate,
+    },
+    selectedDate,
+  );
 
   const handleStaffChange = (key: string) => {
     setStaffKey(key);
@@ -459,6 +473,15 @@ export default function BookingFlow(props: BookingFlowProps) {
           </label>
         </div>
       </section>
+
+      {peakApplies && (
+        <p className={styles.depositNotice} role="note">
+          {peakDepositNotice(
+            props.shop.peakDepositAmount,
+            props.shop.peakDepositDueHours,
+          )}
+        </p>
+      )}
 
       {error && (
         <p className={styles.errorBox} role="alert">

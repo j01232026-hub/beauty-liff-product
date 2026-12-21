@@ -243,6 +243,11 @@ export default async function BookPage({ params }: BookPageProps) {
             openTime: shop.openTime || "10:00",
             closeTime: shop.closeTime || "19:00",
             closedWeekdays: shop.closedWeekdays,
+            peakMode: shop.peakMode,
+            peakStartDate: shop.peakStartDate,
+            peakEndDate: shop.peakEndDate,
+            peakDepositAmount: shop.peakDepositAmount,
+            peakDepositDueHours: shop.peakDepositDueHours,
           }}
           service={{
             id: service.id,
