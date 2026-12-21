@@ -11,6 +11,7 @@ export type CatalogPanelService = {
   placeholderColor: string;
   priceText: string;
   durationMinutes: number;
+  bookable: boolean;
   consultFirst: boolean;
 };
 
@@ -51,93 +52,102 @@ function PanelServiceList({
 }) {
   return (
     <ul className={styles.panelServiceList}>
-      {services.map((service) => (
-        <li key={service.id} className={styles.panelServiceItem}>
-          <div className={styles.panelServiceRow}>
-            <a
-              href={`/services/item/${service.id}`}
-              className={styles.panelServiceRowLink}
-              aria-label={`查看 ${service.name} 詳情`}
-            />
-            <span
-              className={customerStyles.serviceThumb}
-              style={
-                service.imageUrl
-                  ? undefined
-                  : { background: service.placeholderColor }
-              }
-            >
-              {service.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={service.imageUrl}
-                  alt=""
-                  loading="lazy"
-                  className={customerStyles.serviceThumbImage}
-                />
-              ) : (
-                <span
-                  className={customerStyles.artworkPlaceholder}
-                  aria-hidden="true"
-                >
-                  <span
-                    className={`${customerStyles.artworkInitial} ${customerStyles.thumbInitial}`}
-                  >
-                    {service.name.trim().slice(0, 1) || "服"}
-                  </span>
-                </span>
-              )}
-            </span>
-            <div className={styles.panelServiceMain}>
-              <div className={styles.panelServiceTop}>
-                <span
-                  className={`${customerStyles.serviceNameLine} ${styles.panelServiceNameLine}`}
-                >
-                  <span className={customerStyles.serviceName}>
-                    {service.name}
-                  </span>
-                  {service.consultFirst && (
-                    <span className={customerStyles.tagConsult}>先諮詢</span>
-                  )}
-                </span>
-                {service.consultFirst ? (
-                  lineOaUrl ? (
-                    <a
-                      href={lineOaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.panelActionButton}
-                      onClick={() => onConsult(service.name)}
-                    >
-                      諮詢
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      className={styles.panelActionButton}
-                      onClick={() => onConsult(service.name)}
-                    >
-                      諮詢
-                    </button>
-                  )
-                ) : (
-                  <a
-                    href={`/book/${service.id}`}
-                    className={styles.panelActionButton}
-                  >
-                    預約
-                  </a>
-                )}
-              </div>
+      {services.map((service) => {
+        const showConsult = service.consultFirst;
+        const showBooking = service.bookable;
+        const showBoth = showConsult && showBooking;
+        const actionClass = `${styles.panelActionButton} ${
+          showBoth ? styles.panelActionCompact : ""
+        }`;
+        return (
+          <li key={service.id} className={styles.panelServiceItem}>
+            <div className={styles.panelServiceRow}>
+              <a
+                href={`/services/item/${service.id}`}
+                className={styles.panelServiceRowLink}
+                aria-label={`查看 ${service.name} 詳情`}
+              />
               <span
-                className={`${customerStyles.serviceMeta} ${styles.panelServiceMeta}`}
+                className={customerStyles.serviceThumb}
+                style={
+                  service.imageUrl
+                    ? undefined
+                    : { background: service.placeholderColor }
+                }
               >
-                {service.priceText}· {service.durationMinutes} 分鐘
+                {service.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={service.imageUrl}
+                    alt=""
+                    loading="lazy"
+                    className={customerStyles.serviceThumbImage}
+                  />
+                ) : (
+                  <span
+                    className={customerStyles.artworkPlaceholder}
+                    aria-hidden="true"
+                  >
+                    <span
+                      className={`${customerStyles.artworkInitial} ${customerStyles.thumbInitial}`}
+                    >
+                      {service.name.trim().slice(0, 1) || "服"}
+                    </span>
+                  </span>
+                )}
               </span>
+              <div className={styles.panelServiceMain}>
+                <div className={styles.panelServiceTop}>
+                  <span
+                    className={`${customerStyles.serviceNameLine} ${styles.panelServiceNameLine}`}
+                  >
+                    <span className={customerStyles.serviceName}>
+                      {service.name}
+                    </span>
+                  </span>
+                  {(showConsult || showBooking) && (
+                    <div className={styles.panelActions}>
+                      {showConsult &&
+                        (lineOaUrl ? (
+                          <a
+                            href={lineOaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`${actionClass} ${styles.panelActionSecondary}`}
+                            onClick={() => onConsult(service.name)}
+                          >
+                            諮詢
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${actionClass} ${styles.panelActionSecondary}`}
+                            onClick={() => onConsult(service.name)}
+                          >
+                            諮詢
+                          </button>
+                        ))}
+                      {showBooking && (
+                        <a
+                          href={`/book/${service.id}`}
+                          className={`${actionClass} ${styles.panelActionPrimary}`}
+                        >
+                          預約
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <span
+                  className={`${customerStyles.serviceMeta} ${styles.panelServiceMeta}`}
+                >
+                  {service.priceText}· {service.durationMinutes} 分鐘
+                </span>
+              </div>
             </div>
-          </div>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }

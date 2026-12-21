@@ -88,6 +88,30 @@ function PriceField({
   );
 }
 
+function SwitchControl({
+  name,
+  defaultChecked,
+}: {
+  name: string;
+  defaultChecked: boolean;
+}) {
+  return (
+    <span className={styles.switchControl}>
+      <input type="hidden" name={name} value="false" />
+      <input
+        type="checkbox"
+        name={name}
+        value="true"
+        defaultChecked={defaultChecked}
+        className={styles.switchInput}
+      />
+      <span className={styles.switchTrack} aria-hidden="true">
+        <span className={styles.switchKnob} />
+      </span>
+    </span>
+  );
+}
+
 function SwitchRow({
   label,
   name,
@@ -100,18 +124,29 @@ function SwitchRow({
   return (
     <label className={styles.switchRow}>
       <span>{label}</span>
-      <span className={styles.switchControl}>
-        <input
-          type="checkbox"
-          name={name}
-          value="true"
-          defaultChecked={defaultChecked}
-          className={styles.switchInput}
-        />
-        <span className={styles.switchTrack} aria-hidden="true">
-          <span className={styles.switchKnob} />
-        </span>
+      <SwitchControl name={name} defaultChecked={defaultChecked} />
+    </label>
+  );
+}
+
+function SwitchCard({
+  label,
+  hint,
+  name,
+  defaultChecked,
+}: {
+  label: string;
+  hint: string;
+  name: string;
+  defaultChecked: boolean;
+}) {
+  return (
+    <label className={styles.switchCard}>
+      <span className={styles.switchCardText}>
+        <span className={styles.switchCardLabel}>{label}</span>
+        <span className={styles.switchCardHint}>{hint}</span>
       </span>
+      <SwitchControl name={name} defaultChecked={defaultChecked} />
     </label>
   );
 }
@@ -358,7 +393,28 @@ export default function ServiceForm({
         </section>
 
         <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>顯示與預約</h2>
+          <h2 className={styles.sectionTitle}>預約與諮詢</h2>
+          <p className={styles.sectionHint}>
+            兩個開關彼此獨立，可同時開啟，不會互相排斥。
+          </p>
+          <div className={styles.switchGrid}>
+            <SwitchCard
+              label="開放線上預約"
+              hint="客人可選美容師與時段"
+              name="is_bookable"
+              defaultChecked={service.is_bookable}
+            />
+            <SwitchCard
+              label="開放先諮詢"
+              hint="客人可先透過 LINE 詢問"
+              name="consult_first"
+              defaultChecked={service.consult_first}
+            />
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.sectionTitle}>顯示狀態</h2>
           <div className={styles.switchList}>
             <SwitchRow
               label="客人端顯示"
@@ -366,17 +422,7 @@ export default function ServiceForm({
               defaultChecked={service.is_displayed}
             />
             <SwitchRow
-              label="可線上預約"
-              name="is_bookable"
-              defaultChecked={service.is_bookable}
-            />
-            <SwitchRow
-              label="建議先諮詢"
-              name="consult_first"
-              defaultChecked={service.consult_first}
-            />
-            <SwitchRow
-              label="啟用"
+              label="啟用項目"
               name="is_active"
               defaultChecked={service.is_active}
             />

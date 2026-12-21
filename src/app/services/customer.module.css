@@ -388,6 +388,14 @@
   gap: 10px;
 }
 
+.actionButtonsSingle {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.actionButtonsSplit {
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+}
+
 .primaryButton,
 .secondaryButton {
   display: inline-flex;
@@ -399,6 +407,7 @@
   font-weight: 500;
   letter-spacing: 0.04em;
   font-family: inherit;
+  border: none;
   border-radius: 16px;
   text-decoration: none;
   cursor: pointer;
@@ -407,7 +416,6 @@
 .primaryButton {
   color: var(--surface);
   background: var(--brand);
-  border: 1px solid var(--brand);
 }
 
 .primaryButton:hover {
@@ -416,12 +424,11 @@
 
 .secondaryButton {
   color: var(--brand);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
 }
 
 .secondaryButton:hover {
-  background: var(--soft);
+  background: color-mix(in srgb, var(--brand-soft) 34%, var(--surface));
 }
 
 @media (max-width: 380px) {

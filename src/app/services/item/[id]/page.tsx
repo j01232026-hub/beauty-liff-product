@@ -159,6 +159,8 @@ export default async function CustomerServiceItemPage({
         serviceId={service.id}
         serviceName={service.name}
         lineOaUrl={result.catalog.shop.line_oa_url ?? ""}
+        bookable={service.is_bookable}
+        consultFirst={service.consult_first}
       />
     </main>
   );

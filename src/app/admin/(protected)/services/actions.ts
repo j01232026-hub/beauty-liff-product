@@ -111,8 +111,26 @@ function redirectToList(
   redirect(`/admin/services?${query.toString()}`);
 }
 
+type SwitchFallbacks = {
+  is_displayed: boolean;
+  is_bookable: boolean;
+  consult_first: boolean;
+  is_active: boolean;
+};
+
+function readSwitch(
+  formData: FormData,
+  name: keyof SwitchFallbacks,
+  fallback: boolean,
+): boolean {
+  const values = formData.getAll(name).map((entry) => String(entry));
+  if (values.length === 0) return fallback;
+  return values.includes("true");
+}
+
 function buildServiceValues(
   formData: FormData,
+  switchFallbacks?: SwitchFallbacks,
 ): { error: string } | { values: ServiceValues } {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "請輸入服務名稱。" };
@@ -218,10 +236,20 @@ function buildServiceValues(
   }
 
   const aftercareText = String(formData.get("aftercare_text") ?? "").trim();
-  const isDisplayed = formData.get("is_displayed") === "true";
-  const isBookable = formData.get("is_bookable") === "true";
-  const consultFirst = formData.get("consult_first") === "true";
-  const isActive = formData.get("is_active") === "true";
+  const fallbacks: SwitchFallbacks = switchFallbacks ?? {
+    is_displayed: false,
+    is_bookable: false,
+    consult_first: false,
+    is_active: false,
+  };
+  const isDisplayed = readSwitch(formData, "is_displayed", fallbacks.is_displayed);
+  const isBookable = readSwitch(formData, "is_bookable", fallbacks.is_bookable);
+  const consultFirst = readSwitch(
+    formData,
+    "consult_first",
+    fallbacks.consult_first,
+  );
+  const isActive = readSwitch(formData, "is_active", fallbacks.is_active);
 
   return {
     values: {
@@ -335,7 +363,9 @@ export async function updateServiceAction(
 
   const { data: existing, error: existingError } = await supabase
     .from("services")
-    .select("id, image_url")
+    .select(
+      "id, image_url, is_displayed, is_bookable, consult_first, is_active",
+    )
     .eq("id", serviceId)
     .eq("shop_id", shopId)
     .maybeSingle();
@@ -344,7 +374,20 @@ export async function updateServiceAction(
     return { error: "找不到要更新的服務項目，請返回清單後再試。" };
   }
 
-  const built = buildServiceValues(formData);
+  const existingSwitchValues = existing as {
+    id: string;
+    image_url: string | null;
+    is_displayed: boolean;
+    is_bookable: boolean;
+    consult_first: boolean;
+    is_active: boolean;
+  };
+  const built = buildServiceValues(formData, {
+    is_displayed: existingSwitchValues.is_displayed,
+    is_bookable: existingSwitchValues.is_bookable,
+    consult_first: existingSwitchValues.consult_first,
+    is_active: existingSwitchValues.is_active,
+  });
   if ("error" in built) return built;
   const values = built.values;
 
