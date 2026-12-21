@@ -25,6 +25,8 @@ type EditablePayment = {
   key: string;
   method: PaymentMethod;
   amount: string;
+  // 使用者是否手動改過金額；未改過者自動跟隨應付／尚差金額
+  manual: boolean;
 };
 
 type CheckoutFormProps = {
@@ -70,7 +72,7 @@ export default function CheckoutForm({
   );
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<EditablePayment[]>([
-    { key: "pay-0", method: "cash", amount: "" },
+    { key: "pay-0", method: "cash", amount: "", manual: false },
   ]);
   const [note, setNote] = useState(initialNote);
   const [pending, setPending] = useState(false);
@@ -87,10 +89,20 @@ export default function CheckoutForm({
   const discountValue = parseAmount(discount);
   const discountExceeds = discountValue > subtotal;
   const total = Math.max(0, subtotal - discountValue);
-  const paid = payments.reduce(
-    (sum, payment) => sum + parseAmount(payment.amount),
+
+  // 未手動改過金額的付款列自動跟隨：第一筆帶入應付總額，新增付款列帶入尚差金額
+  const manualPaid = payments.reduce(
+    (sum, payment) =>
+      payment.manual ? sum + parseAmount(payment.amount) : sum,
     0,
   );
+  const autoRemaining = Math.max(0, total - manualPaid);
+  const firstAutoIndex = payments.findIndex((payment) => !payment.manual);
+  const resolvedPaymentAmounts = payments.map((payment, index) => {
+    if (payment.manual) return parseAmount(payment.amount);
+    return index === firstAutoIndex ? autoRemaining : 0;
+  });
+  const paid = resolvedPaymentAmounts.reduce((sum, amount) => sum + amount, 0);
   const diff = total - paid;
 
   const addItem = () => {
@@ -120,16 +132,28 @@ export default function CheckoutForm({
   const addPayment = () => {
     const key = `pay-${paymentKeyRef.current}`;
     paymentKeyRef.current += 1;
-    setPayments((current) => [...current, { key, method: "cash", amount: "" }]);
+    setPayments((current) => [
+      ...current,
+      { key, method: "cash", amount: "", manual: false },
+    ]);
   };
 
   const updatePayment = (
     key: string,
-    patch: Partial<Pick<EditablePayment, "method" | "amount">>,
+    patch: Partial<Pick<EditablePayment, "method">>,
   ) => {
     setPayments((current) =>
       current.map((payment) =>
         payment.key === key ? { ...payment, ...patch } : payment,
+      ),
+    );
+  };
+
+  const setPaymentAmount = (key: string, value: string) => {
+    const amount = digitsOnly(value);
+    setPayments((current) =>
+      current.map((payment) =>
+        payment.key === key ? { ...payment, amount, manual: true } : payment,
       ),
     );
   };
@@ -175,22 +199,17 @@ export default function CheckoutForm({
     }));
 
     const paymentPayload: CheckoutPaymentInput[] = payments
-      .map((payment) => ({
+      .map((payment, index) => ({
         method: payment.method,
-        amount: parseAmount(payment.amount),
+        amount: resolvedPaymentAmounts[index] ?? 0,
       }))
       .filter((payment) => payment.amount > 0);
 
-    const paidSum = paymentPayload.reduce(
-      (sum, payment) => sum + payment.amount,
-      0,
-    );
-    if (paidSum !== total) {
-      const diff = total - paidSum;
+    if (paid !== total) {
       setError(
         diff > 0
-          ? `付款合計 ${formatMoney(paidSum)}，尚差 ${formatMoney(diff)}（應付 ${formatMoney(total)}）。`
-          : `付款合計 ${formatMoney(paidSum)}，超出應付 ${formatMoney(-diff)}（應付 ${formatMoney(total)}）。`,
+          ? `付款合計 ${formatMoney(paid)}，尚差 ${formatMoney(diff)}（應付 ${formatMoney(total)}）。`
+          : `付款合計 ${formatMoney(paid)}，超出應付 ${formatMoney(-diff)}（應付 ${formatMoney(total)}）。`,
       );
       return;
     }
@@ -224,7 +243,6 @@ export default function CheckoutForm({
     const query = new URLSearchParams({
       date: result.date,
       notice: "已完成結帳。",
-      t: String(Date.now()),
     });
     // 整頁導覽：確保每日對帳頁取得最新結帳資料
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -356,7 +374,7 @@ export default function CheckoutForm({
       <section className={styles.section} aria-label="付款方式">
         <h2 className={styles.sectionTitle}>付款方式</h2>
         <div className={styles.paymentList}>
-          {payments.map((payment) => (
+          {payments.map((payment, paymentIndex) => (
             <div key={payment.key} className={styles.paymentCard}>
               <div
                 className={styles.methodPills}
@@ -386,11 +404,13 @@ export default function CheckoutForm({
                 <div className={styles.paymentAmountWrap}>
                   <input
                     className={styles.amountInput}
-                    value={payment.amount}
+                    value={
+                      payment.manual
+                        ? payment.amount
+                        : String(resolvedPaymentAmounts[paymentIndex] ?? 0)
+                    }
                     onChange={(event) =>
-                      updatePayment(payment.key, {
-                        amount: digitsOnly(event.target.value),
-                      })
+                      setPaymentAmount(payment.key, event.target.value)
                     }
                     inputMode="numeric"
                     pattern="[0-9]*"
