@@ -31,10 +31,17 @@
     - `waitlist_entries` 新增 `desired_start` / `desired_end`（另保留 `offered_released_start` / `offered_released_end` 記錄原始釋出空檔）；舊資料透過 migration 回填，舊版頁面傳來的 `earliestStart` / `latestStart` 參數仍相容處理。
     - 釋出比對改為空檔必須「完整涵蓋」候補的 `desired_start–desired_end`；部分涵蓋不通知。
     - 認領成功建立的預約即為該固定時段，旺季接既有訂金流程。
+  - **修正：候補認領錯誤與防重複**
+    - 修正認領衝突檢查把自己這筆 offered 候補保留占用算進衝突的問題（衝突檢查排除本筆候補 id）。
+    - 認領流程：驗證 token 與期限 → 檢查其他預約／卡時段／其他候補占用（排除自己）→ 原子鎖定 → 建立正式預約 → 寫回 `claimed_appointment_id`；重複點擊／重複送出僅建立一筆。
+    - 時段真的被他人約走時，候補標記 `expired` 並通知下一位，顯示「這個時段已被預約，候補已結束」。
+    - 認領頁時間顯示補上結束時間（例如 `12/22 14:00–14:30`）。
+    - 新增 `waitlist_entries.claimed_appointment_id` 記錄認領建立的正式預約。
 
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
+- `supabase/migrations/20261221_0016_waitlist_claim_fix.sql`：候補認領建立的正式預約關聯欄位（`claimed_appointment_id`，可重複執行）。
 
 ## 目前狀態
-- 候補固定時段調整已完成並通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正已完成，通過 `npm run lint`、`npm run build`。

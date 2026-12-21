@@ -20,7 +20,7 @@ export type CreateBookingResult =
       depositRequired?: boolean;
       depositStatus?: string;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: "conflict" };
 
 const CONFLICT_MESSAGE = "剛剛被預約了，請選其他時間";
 
@@ -33,6 +33,8 @@ export async function createBookingAction(input: {
   phone: string;
   email: string;
   note: string;
+  // 候補認領時傳入自己的候補 id，衝突檢查排除自己的保留占用
+  excludeWaitlistEntryId?: string | null;
 }): Promise<CreateBookingResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -196,8 +198,9 @@ export async function createBookingAction(input: {
   let chosen: (typeof candidates)[number] | null = null;
   let chosenEndsAt: string | null = null;
 
-  // 候補認領中（offered）的時段視為占用
+  // 候補認領中（offered）的時段視為占用（認領時排除自己的候補）
   let offeredEntries: {
+    id: string;
     offered_start: string | null;
     offered_ends_at: string | null;
     offered_staff_id: string | null;
@@ -205,16 +208,20 @@ export async function createBookingAction(input: {
   }[] = [];
   const offeredDurationById = new Map<string, number>();
   try {
+    let offeredQuery = supabase
+      .from("waitlist_entries")
+      .select(
+        "id, offered_start, offered_ends_at, offered_staff_id, service_id",
+      )
+      .eq("shop_id", shop.id)
+      .eq("date", input.date)
+      .eq("status", "offered")
+      .not("offered_start", "is", null);
+    if (input.excludeWaitlistEntryId) {
+      offeredQuery = offeredQuery.neq("id", input.excludeWaitlistEntryId);
+    }
     const [offeredResult, durationResult] = await Promise.all([
-      supabase
-        .from("waitlist_entries")
-        .select(
-          "offered_start, offered_ends_at, offered_staff_id, service_id",
-        )
-        .eq("shop_id", shop.id)
-        .eq("date", input.date)
-        .eq("status", "offered")
-        .not("offered_start", "is", null),
+      offeredQuery,
       supabase
         .from("services")
         .select("id, duration_minutes")
@@ -285,6 +292,12 @@ export async function createBookingAction(input: {
     const offeredConflict = offeredEntries.some((entry) => {
       if (!entry.offered_start) return false;
       if (
+        input.excludeWaitlistEntryId &&
+        entry.id === input.excludeWaitlistEntryId
+      ) {
+        return false;
+      }
+      if (
         entry.offered_staff_id &&
         entry.offered_staff_id !== candidate.id
       ) {
@@ -305,7 +318,7 @@ export async function createBookingAction(input: {
   }
 
   if (!chosen || !chosenEndsAt) {
-    return { ok: false, error: CONFLICT_MESSAGE };
+    return { ok: false, code: "conflict", error: CONFLICT_MESSAGE };
   }
 
   // 以同店＋手機比對，更新或建立客人檔案

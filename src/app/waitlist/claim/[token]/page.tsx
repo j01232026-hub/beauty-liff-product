@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { isoToTaipeiParts } from "@/lib/calendar";
 import {
   formatTaipeiDateTime,
   isPeakDate,
@@ -137,7 +138,7 @@ export default async function WaitlistClaimPage({ params }: ClaimPageProps) {
   const [serviceResult, staffResult] = await Promise.all([
     supabase
       .from("services")
-      .select("name")
+      .select("name, duration_minutes")
       .eq("id", entry.service_id)
       .eq("shop_id", shop.id)
       .maybeSingle(),
@@ -161,7 +162,25 @@ export default async function WaitlistClaimPage({ params }: ClaimPageProps) {
   const deadlineText = entry.claim_deadline
     ? formatTaipeiDateTime(entry.claim_deadline)
     : "—";
-  const startText = formatTaipeiDateTime(entry.offered_start);
+  const startParts = isoToTaipeiParts(entry.offered_start);
+  const [, startMonth, startDay] = startParts.date.split("-");
+  const serviceDuration =
+    Number(
+      (serviceResult.data as { duration_minutes?: number | null } | null)
+        ?.duration_minutes ?? 60,
+    ) || 60;
+  const endIso =
+    entry.offered_ends_at ??
+    new Date(
+      new Date(entry.offered_start).getTime() + serviceDuration * 60_000,
+    ).toISOString();
+  const endParts = isoToTaipeiParts(endIso);
+  const startDateLabel = `${Number(startMonth)}/${Number(startDay)}`;
+  let timeText = `${startDateLabel} ${startParts.time}–${endParts.time}`;
+  if (endParts.date !== startParts.date) {
+    const [, endMonth, endDay] = endParts.date.split("-");
+    timeText = `${startDateLabel} ${startParts.time}–${Number(endMonth)}/${Number(endDay)} ${endParts.time}`;
+  }
   const peakApplies = isPeakDate(
     {
       peakMode: shop.peakMode,
@@ -192,7 +211,7 @@ export default async function WaitlistClaimPage({ params }: ClaimPageProps) {
             </div>
             <div className={styles.infoRow}>
               <dt>時間</dt>
-              <dd>{startText}</dd>
+              <dd>{timeText}</dd>
             </div>
             <div className={styles.infoRow}>
               <dt>美容師</dt>

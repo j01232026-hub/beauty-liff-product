@@ -32,11 +32,12 @@ export type WaitlistEntryRow = {
   offered_staff_id: string | null;
   claim_deadline: string | null;
   claim_token: string | null;
+  claimed_appointment_id?: string | null;
   created_at: string;
 };
 
 export const WAITLIST_ENTRY_SELECT =
-  "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, desired_start, desired_end, status, offered_start, offered_ends_at, offered_released_start, offered_released_end, offered_staff_id, claim_deadline, claim_token, created_at";
+  "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, desired_start, desired_end, status, offered_start, offered_ends_at, offered_released_start, offered_released_end, offered_staff_id, claim_deadline, claim_token, claimed_appointment_id, created_at";
 
 // 候補的固定時段（開始～結束分鐘）；舊資料沒有 desired_* 時以 earliest_start + 服務時長回退
 async function resolveDesiredWindow(
@@ -80,6 +81,95 @@ export function generateClaimToken(): string {
 
 export function timeMinutesFromPg(value: string): number {
   return timeToMinutes(String(value).slice(0, 5)) ?? 0;
+}
+
+// 認領前檢查時段是否被「其他」預約、卡時段或其他候補保留占用（排除本筆候補自己）
+export async function hasWaitlistSlotConflict(
+  supabase: SupabaseClient,
+  input: {
+    shopId: string;
+    date: string;
+    startIso: string;
+    endIso: string;
+    staffId: string;
+    excludeWaitlistEntryId?: string | null;
+  },
+): Promise<boolean> {
+  try {
+    const [appointmentsRes, blocksRes, offeredRes] = await Promise.all([
+      supabase
+        .from("appointments")
+        .select("id")
+        .eq("shop_id", input.shopId)
+        .eq("staff_id", input.staffId)
+        .neq("status", "cancelled")
+        .lt("starts_at", input.endIso)
+        .gt("ends_at", input.startIso)
+        .limit(1),
+      supabase
+        .from("schedule_blocks")
+        .select("id")
+        .eq("shop_id", input.shopId)
+        .or(`staff_id.eq.${input.staffId},staff_id.is.null`)
+        .lt("starts_at", input.endIso)
+        .gt("ends_at", input.startIso)
+        .limit(1),
+      supabase
+        .from("waitlist_entries")
+        .select(
+          "id, offered_start, offered_ends_at, offered_staff_id, service_id",
+        )
+        .eq("shop_id", input.shopId)
+        .eq("date", input.date)
+        .eq("status", "offered")
+        .not("offered_start", "is", null),
+    ]);
+    if (appointmentsRes.error || blocksRes.error) return false;
+    if ((appointmentsRes.data ?? []).length > 0) return true;
+    if ((blocksRes.data ?? []).length > 0) return true;
+    if (offeredRes.error) return false;
+
+    const startMs = new Date(input.startIso).getTime();
+    const endMs = new Date(input.endIso).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
+
+    const offeredRows = (offeredRes.data ?? []) as {
+      id: string;
+      offered_start: string;
+      offered_ends_at: string | null;
+      offered_staff_id: string | null;
+      service_id: string;
+    }[];
+    for (const row of offeredRows) {
+      if (
+        input.excludeWaitlistEntryId &&
+        row.id === input.excludeWaitlistEntryId
+      ) {
+        continue;
+      }
+      if (row.offered_staff_id && row.offered_staff_id !== input.staffId) {
+        continue;
+      }
+      const oStart = new Date(row.offered_start).getTime();
+      if (!Number.isFinite(oStart)) continue;
+      let oEnd: number;
+      if (row.offered_ends_at) {
+        oEnd = new Date(row.offered_ends_at).getTime();
+      } else {
+        const duration = await getServiceDurationMinutes(
+          supabase,
+          input.shopId,
+          row.service_id,
+          row.offered_staff_id,
+        );
+        oEnd = oStart + duration * 60_000;
+      }
+      if (startMs < oEnd && endMs > oStart) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 async function getClaimHours(
