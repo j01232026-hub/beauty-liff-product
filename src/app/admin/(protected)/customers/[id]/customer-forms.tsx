@@ -18,6 +18,7 @@ export type CustomerInfo = {
   phone: string;
   email: string;
   note: string;
+  birthday: string;
 };
 
 export function CustomerInfoForm({ customer }: { customer: CustomerInfo }) {
@@ -25,6 +26,7 @@ export function CustomerInfoForm({ customer }: { customer: CustomerInfo }) {
   const [phone, setPhone] = useState(customer.phone);
   const [email, setEmail] = useState(customer.email);
   const [note, setNote] = useState(customer.note);
+  const [birthday, setBirthday] = useState(customer.birthday);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,6 +45,7 @@ export function CustomerInfoForm({ customer }: { customer: CustomerInfo }) {
       phone,
       email,
       note,
+      birthday,
     });
     setPending(false);
     if (!result.ok) {
@@ -82,17 +85,28 @@ export function CustomerInfoForm({ customer }: { customer: CustomerInfo }) {
           />
         </label>
       </div>
-      <label className={styles.field}>
-        <span className={styles.fieldLabel}>Email</span>
-        <input
-          className={styles.input}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          maxLength={120}
-          type="email"
-          placeholder="選填"
-        />
-      </label>
+      <div className={styles.fieldRow}>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Email</span>
+          <input
+            className={styles.input}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            maxLength={120}
+            type="email"
+            placeholder="選填"
+          />
+        </label>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>生日</span>
+          <input
+            className={styles.input}
+            value={birthday}
+            onChange={(event) => setBirthday(event.target.value)}
+            type="date"
+          />
+        </label>
+      </div>
       <label className={styles.field}>
         <span className={styles.fieldLabel}>備註</span>
         <textarea

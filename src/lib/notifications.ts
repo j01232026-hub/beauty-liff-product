@@ -1,20 +1,36 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, isoToTaipeiParts, taipeiLocalToIso } from "./calendar";
+import {
+  addDays,
+  isoToTaipeiParts,
+  taipeiLocalToIso,
+  todayInTaipei,
+} from "./calendar";
 import { isEmailConfigured, sendEmail } from "./email";
 import {
   renderAftercareEmail,
   renderBookingConfirmationEmail,
   renderCancellationEmail,
   renderCheckoutEmail,
+  renderEntitlementExpiryEmail,
   renderReminderEmail,
   renderRescheduleEmail,
+  renderReturnReminderEmail,
   renderWalletEmail,
   type AppointmentEmailData,
   type EmailContent,
   type WalletChangePayload,
 } from "./email-templates";
+import {
+  ENTITLEMENT_REMINDER_DAYS,
+  ENTITLEMENT_SHORT_LABELS,
+  daysBetween,
+} from "./return-list";
 import { loadShopSettings } from "./shop-settings";
-import { WALLET_ACCOUNTS, type WalletAccount } from "./wallet";
+import {
+  WALLET_ACCOUNTS,
+  type EntitlementKind,
+  type WalletAccount,
+} from "./wallet";
 
 export type NotificationKind =
   | "booking_confirmation"
@@ -24,7 +40,9 @@ export type NotificationKind =
   | "booking_rescheduled"
   | "aftercare"
   | "checkout_summary"
-  | "wallet_change";
+  | "wallet_change"
+  | "return_reminder"
+  | "entitlement_expiry";
 
 const REMINDER_KINDS: NotificationKind[] = [
   "reminder_day_before",
@@ -37,6 +55,7 @@ const NON_URGENT_KINDS: NotificationKind[] = [
   "reminder_2h",
   "aftercare",
   "checkout_summary",
+  "entitlement_expiry",
 ];
 
 const MAX_SEND_ATTEMPTS = 3;
@@ -46,6 +65,7 @@ type NotificationRow = {
   shop_id: string;
   customer_id: string | null;
   appointment_id: string | null;
+  entitlement_id?: string | null;
   kind: NotificationKind;
   scheduled_at: string;
   sent_at: string | null;
@@ -58,6 +78,7 @@ type InsertNotification = {
   shop_id: string;
   customer_id: string | null;
   appointment_id: string | null;
+  entitlement_id?: string | null;
   kind: NotificationKind;
   scheduled_at: string;
   status: "pending" | "skipped";
@@ -66,7 +87,7 @@ type InsertNotification = {
 };
 
 const NOTIFICATION_SELECT =
-  "id, shop_id, customer_id, appointment_id, kind, scheduled_at, sent_at, status, attempts, payload";
+  "id, shop_id, customer_id, appointment_id, entitlement_id, kind, scheduled_at, sent_at, status, attempts, payload";
 
 type DispatchOutcome =
   | "sent"
@@ -452,6 +473,45 @@ async function dispatchNotificationRow(
       customerName: customer.name,
       changes,
       note: typeof payload.note === "string" ? payload.note : "",
+    });
+  } else if (kind === "return_reminder") {
+    const summaryLines = Array.isArray(payload.summaryLines)
+      ? payload.summaryLines
+          .filter((line): line is string => typeof line === "string")
+          .map((line) => line.trim())
+          .filter(Boolean)
+      : [];
+    const entitlementTitle =
+      typeof payload.entitlementTitle === "string" &&
+      payload.entitlementTitle.trim()
+        ? payload.entitlementTitle.trim()
+        : null;
+    const entitlementExpiresAt =
+      typeof payload.entitlementExpiresAt === "string" &&
+      payload.entitlementExpiresAt.trim()
+        ? payload.entitlementExpiresAt.trim()
+        : null;
+    content = renderReturnReminderEmail(shop, {
+      customerName: customer.name,
+      summaryLines,
+      entitlement:
+        entitlementTitle && entitlementExpiresAt
+          ? { title: entitlementTitle, expiresAt: entitlementExpiresAt }
+          : null,
+    });
+  } else if (kind === "entitlement_expiry") {
+    const entitlementTitle = String(payload.entitlementTitle ?? "").trim();
+    const expiresAt = String(payload.expiresAt ?? "").trim();
+    const kindKey = String(payload.entitlementKind ?? "") as EntitlementKind;
+    if (!entitlementTitle || !expiresAt) {
+      await markCancelled(supabase, row.id, "缺少權益到期資料");
+      return "cancelled";
+    }
+    content = renderEntitlementExpiryEmail(shop, {
+      customerName: customer.name,
+      entitlementTitle,
+      entitlementKindLabel: ENTITLEMENT_SHORT_LABELS[kindKey] ?? "售後權益",
+      expiresAt,
     });
   }
 
@@ -893,11 +953,158 @@ export async function scheduleWalletChangeNotification(
   }
 }
 
+function addDaysToDateString(dateString: string, days: number): string {
+  const [year, month, day] = dateString.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+// 回客清單手動寄信：寫入 notifications 後立即嘗試寄出（未設定寄信時保留 pending）
+export async function scheduleReturnReminderNotification(
+  supabase: SupabaseClient,
+  input: {
+    shopId: string;
+    customerId: string;
+    summaryLines: string[];
+    entitlement: { title: string; expiresAt: string } | null;
+  },
+): Promise<"sent" | "pending" | "failed"> {
+  try {
+    const inserted = await insertNotificationRows(supabase, [
+      {
+        shop_id: input.shopId,
+        customer_id: input.customerId,
+        appointment_id: null,
+        kind: "return_reminder",
+        scheduled_at: new Date().toISOString(),
+        status: "pending",
+        payload: {
+          summaryLines: input.summaryLines,
+          entitlementTitle: input.entitlement?.title ?? null,
+          entitlementExpiresAt: input.entitlement?.expiresAt ?? null,
+        },
+      },
+    ]);
+    if (inserted.length === 0) return "failed";
+    const outcome = await dispatchNotificationById(supabase, inserted[0].id);
+    if (outcome === "sent") return "sent";
+    if (
+      outcome === "skipped" ||
+      outcome === "scheduled" ||
+      outcome === "postponed"
+    ) {
+      return "pending";
+    }
+    return "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// 權益到期前自動排入提醒信：免費補 14 天、補睫半價 7 天、免費修補 2 天；同一權益只寄一次
+export async function scheduleEntitlementExpiryNotifications(
+  supabase: SupabaseClient,
+): Promise<number> {
+  let created = 0;
+  try {
+    const today = todayInTaipei();
+    const maxExpiry = addDaysToDateString(today, 14);
+    const { data: shops, error: shopsError } = await supabase
+      .from("shops")
+      .select("id, notification_entitlement_expiry")
+      .eq("is_active", true);
+    if (shopsError || !shops?.length) return 0;
+
+    for (const rawShop of shops as {
+      id: string;
+      notification_entitlement_expiry?: boolean | null;
+    }[]) {
+      if (rawShop.notification_entitlement_expiry === false) continue;
+
+      const { data: entitlements, error: entitlementError } = await supabase
+        .from("entitlements")
+        .select("id, customer_id, title, kind, expires_at")
+        .eq("shop_id", rawShop.id)
+        .eq("status", "active")
+        .gte("expires_at", today)
+        .lte("expires_at", maxExpiry);
+      if (entitlementError || !entitlements?.length) continue;
+
+      const rows = entitlements as {
+        id: string;
+        customer_id: string;
+        title: string;
+        kind: EntitlementKind;
+        expires_at: string;
+      }[];
+      const customerIds = Array.from(
+        new Set(rows.map((row) => row.customer_id)),
+      );
+      const { data: customers, error: customersError } = await supabase
+        .from("customers")
+        .select("id, email")
+        .in("id", customerIds);
+      if (customersError || !customers) continue;
+
+      const emailById = new Set<string>();
+      for (const customer of customers as {
+        id: string;
+        email: string | null;
+      }[]) {
+        if (String(customer.email ?? "").trim()) emailById.add(customer.id);
+      }
+
+      for (const entitlement of rows) {
+        // 無 Email 跳過不報錯
+        if (!emailById.has(entitlement.customer_id)) continue;
+        const threshold = ENTITLEMENT_REMINDER_DAYS[entitlement.kind];
+        if (threshold === undefined) continue;
+        const daysLeft = daysBetween(today, entitlement.expires_at);
+        if (daysLeft < 0 || daysLeft > threshold) continue;
+
+        const { data: existing } = await supabase
+          .from("notifications")
+          .select("id")
+          .eq("entitlement_id", entitlement.id)
+          .eq("kind", "entitlement_expiry")
+          .maybeSingle();
+        if (existing) continue;
+
+        const scheduledAt = normalizeScheduledAt(
+          "entitlement_expiry",
+          new Date().toISOString(),
+        );
+        const { error: insertError } = await supabase
+          .from("notifications")
+          .insert({
+            shop_id: rawShop.id,
+            customer_id: entitlement.customer_id,
+            appointment_id: null,
+            entitlement_id: entitlement.id,
+            kind: "entitlement_expiry",
+            scheduled_at: scheduledAt,
+            status: "pending",
+            payload: {
+              entitlementTitle: entitlement.title,
+              entitlementKind: entitlement.kind,
+              expiresAt: entitlement.expires_at,
+            },
+          });
+        if (!insertError) created += 1;
+      }
+    }
+  } catch {
+    // 掃描失敗不影響其他通知
+  }
+  return created;
+}
+
 export type ProcessNotificationsResult =
   | {
       ok: true;
       emailConfigured: boolean;
       message?: string;
+      entitlementScheduled: number;
       checked: number;
       sent: number;
       failed: number;
@@ -911,11 +1118,16 @@ export type ProcessNotificationsResult =
 export async function processDueNotifications(
   supabase: SupabaseClient,
 ): Promise<ProcessNotificationsResult> {
+  // 先掃描即將到期的權益，排入 entitlement_expiry 提醒（同一權益只排一次）
+  const entitlementScheduled =
+    await scheduleEntitlementExpiryNotifications(supabase);
+
   if (!isEmailConfigured()) {
     return {
       ok: true,
       emailConfigured: false,
       message: "未設定寄信",
+      entitlementScheduled,
       checked: 0,
       sent: 0,
       failed: 0,
@@ -983,5 +1195,10 @@ export async function processDueNotifications(
     } else if (outcome === "cancelled") summary.cancelled += 1;
   }
 
-  return { ok: true, emailConfigured: true, ...summary };
+  return {
+    ok: true,
+    emailConfigured: true,
+    entitlementScheduled,
+    ...summary,
+  };
 }

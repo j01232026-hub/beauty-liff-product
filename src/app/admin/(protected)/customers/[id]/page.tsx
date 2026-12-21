@@ -38,6 +38,7 @@ type CustomerRow = {
   phone: string | null;
   email: string | null;
   note: string | null;
+  birthday: string | null;
   created_at: string;
 };
 
@@ -103,7 +104,7 @@ export default async function CustomerDetailPage({
     await Promise.all([
     supabase
       .from("customers")
-      .select("id, name, phone, email, note, created_at")
+      .select("id, name, phone, email, note, birthday, created_at")
       .eq("id", id)
       .eq("shop_id", shop.id)
       .maybeSingle(),
@@ -247,6 +248,7 @@ export default async function CustomerDetailPage({
           phone: customer.phone ?? "",
           email: customer.email ?? "",
           note: customer.note ?? "",
+          birthday: customer.birthday ?? "",
         }}
       />
 

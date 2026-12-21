@@ -27,7 +27,9 @@ export type ShopSettings = {
   notificationConfirm: boolean;
   notificationReminder: boolean;
   notificationAftercare: boolean;
+  notificationEntitlementExpiry: boolean;
   contactEmail: string;
+  returnVisitDays: number;
 };
 
 type Row = Record<string, unknown>;
@@ -72,7 +74,13 @@ function mapRow(row: Row): ShopSettings {
     notificationConfirm: row.notification_confirm !== false,
     notificationReminder: row.notification_reminder !== false,
     notificationAftercare: row.notification_aftercare !== false,
+    notificationEntitlementExpiry:
+      row.notification_entitlement_expiry !== false,
     contactEmail: text(row.contact_email),
+    returnVisitDays: (() => {
+      const value = Number(row.return_visit_days);
+      return Number.isInteger(value) && value >= 1 ? value : 60;
+    })(),
   };
 }
 
@@ -82,7 +90,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, contact_email",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })

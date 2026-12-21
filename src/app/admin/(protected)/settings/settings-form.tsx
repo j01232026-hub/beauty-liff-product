@@ -67,6 +67,8 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   const [notificationAftercare, setNotificationAftercare] = useState(
     initial.notificationAftercare,
   );
+  const [notificationEntitlementExpiry, setNotificationEntitlementExpiry] =
+    useState(initial.notificationEntitlementExpiry);
 
   const updateTopupPlan = (
     index: number,
@@ -182,6 +184,20 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               className={styles.input}
               maxLength={200}
               placeholder="可留空"
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>久未回店天數</span>
+            <input
+              name="return_visit_days"
+              type="number"
+              min={1}
+              max={365}
+              step={1}
+              required
+              defaultValue={initial.returnVisitDays}
+              className={styles.input}
             />
           </label>
 
@@ -402,6 +418,26 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
                   setNotificationAftercare(event.target.checked)
                 }
                 aria-label="售後照護信"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>權益到期自動提醒</span>
+              <span className={styles.notificationHint}>
+                免費補前 14 天、補睫半價前 7 天、免費修補前 2 天自動寄一次
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="checkbox"
+                name="notification_entitlement_expiry"
+                checked={notificationEntitlementExpiry}
+                onChange={(event) =>
+                  setNotificationEntitlementExpiry(event.target.checked)
+                }
+                aria-label="權益到期自動提醒"
               />
               <span className={styles.switchTrack} />
             </span>

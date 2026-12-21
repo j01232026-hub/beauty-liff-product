@@ -142,6 +142,17 @@ export async function updateShopSettingsAction(
     return { error: "聯絡 Email 格式不正確。" };
   }
 
+  const rawReturnDays = text(formData, "return_visit_days");
+  const returnVisitDays = Number(rawReturnDays);
+  if (
+    !rawReturnDays ||
+    !Number.isInteger(returnVisitDays) ||
+    returnVisitDays < 1 ||
+    returnVisitDays > 365
+  ) {
+    return { error: "久未回店天數需為 1–365 的整數。" };
+  }
+
   const logoUrl = text(formData, "logo_url");
   const heroImageUrl = text(formData, "hero_image_url");
   const lineOaUrl = text(formData, "line_oa_url");
@@ -175,7 +186,10 @@ export async function updateShopSettingsAction(
       notification_confirm: formData.get("notification_confirm") === "on",
       notification_reminder: formData.get("notification_reminder") === "on",
       notification_aftercare: formData.get("notification_aftercare") === "on",
+      notification_entitlement_expiry:
+        formData.get("notification_entitlement_expiry") === "on",
       contact_email: contactEmail || null,
+      return_visit_days: returnVisitDays,
       logo_url: logoUrl || null,
       hero_image_url: heroImageUrl || null,
       line_oa_url: lineOaUrl || null,
@@ -193,7 +207,7 @@ export async function updateShopSettingsAction(
     if (missingColumn) {
       return {
         error:
-          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql 與 supabase/migrations/20261221_0011_notifications.sql。",
+          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql 與 supabase/migrations/20261221_0012_return_list.sql。",
       };
     }
     return { error: "儲存店家設定失敗，請稍後再試。" };

@@ -481,6 +481,85 @@ export function renderCheckoutEmail(
   });
 }
 
+function formatExpiryDate(value: string): string {
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const [year, month, day] = trimmed.slice(0, 10).split("-");
+    return `${year}/${month}/${day}`;
+  }
+  return trimmed;
+}
+
+export function renderEntitlementExpiryEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    entitlementTitle: string;
+    entitlementKindLabel: string;
+    expiresAt: string;
+  },
+): EmailContent {
+  const appUrl = getAppUrl();
+  const expiresLabel = formatExpiryDate(input.expiresAt);
+  const subject = `${shop.name} ${input.entitlementTitle}到 ${expiresLabel} 到期`;
+  return buildContent(shop, subject, {
+    heading: "權益到期提醒",
+    intro: `${input.customerName} 您好，您的售後權益即將到期`,
+    rows: [
+      { label: "權益內容", value: input.entitlementTitle },
+      { label: "權益種類", value: input.entitlementKindLabel },
+      { label: "到期日", value: expiresLabel },
+    ],
+    primaryButton: {
+      label: "立即預約",
+      url: `${appUrl}/services`,
+    },
+    footerNote: "請於到期日前預約使用，逾期恕無法使用。",
+  });
+}
+
+// 回客清單手動寄出的提醒信：沒有權益時只寫一般回客邀請，不出現「免費」字樣
+export function renderReturnReminderEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    summaryLines: string[];
+    entitlement: { title: string; expiresAt: string } | null;
+  },
+): EmailContent {
+  const appUrl = getAppUrl();
+  const entitlement = input.entitlement;
+  const expiresLabel = entitlement
+    ? formatExpiryDate(entitlement.expiresAt)
+    : "";
+  const subject = entitlement
+    ? `${shop.name} ${entitlement.title}到 ${expiresLabel} 到期`
+    : `${shop.name} 好久不見，邀請您回店`;
+
+  const paragraphs: string[] = [];
+  if (entitlement) {
+    paragraphs.push(
+      `您的「${entitlement.title}」將於 ${expiresLabel} 到期，歡迎提前預約使用。`,
+    );
+  } else {
+    paragraphs.push("好久不見，歡迎預約下一次服務，期待再次為您服務。");
+  }
+  for (const line of input.summaryLines) {
+    if (line.trim()) paragraphs.push(line.trim());
+  }
+
+  return buildContent(shop, subject, {
+    heading: entitlement ? "權益到期提醒" : "好久不見",
+    intro: `${input.customerName} 您好，好久不見，想邀請您回店走走`,
+    paragraphs,
+    primaryButton: {
+      label: "線上預約",
+      url: `${appUrl}/services`,
+    },
+    footerNote: "如需協助安排時段，歡迎直接回覆此信與店家聯繫。",
+  });
+}
+
 export function renderWalletEmail(
   shop: EmailShop,
   input: {

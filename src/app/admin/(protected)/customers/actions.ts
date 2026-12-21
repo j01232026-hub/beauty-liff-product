@@ -27,6 +27,7 @@ export type UpdateCustomerInput = {
   phone: string;
   email: string;
   note: string;
+  birthday: string;
 };
 
 export type AdjustWalletInput = {
@@ -73,6 +74,17 @@ export async function updateCustomerAction(
 
   const note = String(input.note ?? "").trim().slice(0, 500);
 
+  const birthday = String(input.birthday ?? "").trim();
+  if (birthday) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday)) {
+      return { ok: false, error: "生日格式需為 YYYY-MM-DD。" };
+    }
+    const parsed = new Date(`${birthday}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) {
+      return { ok: false, error: "生日日期不正確。" };
+    }
+  }
+
   const { data: updated, error } = await supabase
     .from("customers")
     .update({
@@ -80,6 +92,7 @@ export async function updateCustomerAction(
       phone: phone || null,
       email: email || null,
       note: note || null,
+      birthday: birthday || null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", customerId)
