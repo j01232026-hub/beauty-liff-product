@@ -16,6 +16,10 @@ import {
   type BusyItem,
 } from "@/lib/availability";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import {
+  handleAppointmentCancelled,
+  handleAppointmentRescheduled,
+} from "@/lib/notifications";
 
 export type MyBookingItem = {
   id: string;
@@ -83,7 +87,7 @@ async function findOwnedAppointment(
   const { data } = await supabase
     .from("appointments")
     .select(
-      "id, shop_id, staff_id, customer_phone, service_name, duration_minutes, price_snapshot, starts_at, ends_at, status",
+      "id, shop_id, staff_id, customer_id, customer_phone, service_name, duration_minutes, price_snapshot, starts_at, ends_at, status",
     )
     .eq("id", appointmentId)
     .eq("shop_id", shopId)
@@ -94,6 +98,7 @@ async function findOwnedAppointment(
     id: string;
     shop_id: string;
     staff_id: string | null;
+    customer_id: string | null;
     customer_phone: string | null;
     service_name: string;
     duration_minutes: number;
@@ -219,6 +224,16 @@ export async function cancelMyBookingAction(input: {
     .eq("shop_id", shop.id)
     .eq("status", "confirmed");
   if (error) return { ok: false, error: "取消預約失敗，請稍後再試。" };
+
+  try {
+    await handleAppointmentCancelled(supabase, {
+      shopId: shop.id,
+      appointmentId: appointment.id,
+      customerId: appointment.customer_id,
+    });
+  } catch {
+    // 通知錯誤不影響取消結果
+  }
 
   revalidatePath("/admin/calendar");
   revalidatePath("/my-bookings");
@@ -536,6 +551,18 @@ export async function rescheduleMyBookingAction(input: {
     .eq("shop_id", shop.id)
     .eq("status", "confirmed");
   if (error) return { ok: false, error: "改期失敗，請稍後再試。" };
+
+  try {
+    await handleAppointmentRescheduled(supabase, {
+      shopId: shop.id,
+      appointmentId: appointment.id,
+      customerId: appointment.customer_id,
+      oldStartsAt: appointment.starts_at,
+      newStartsAt: startsAt,
+    });
+  } catch {
+    // 通知錯誤不影響改期結果
+  }
 
   revalidatePath("/admin/calendar");
   revalidatePath("/my-bookings");

@@ -10,6 +10,7 @@ import {
   timeToMinutes,
 } from "@/lib/calendar";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { handleAppointmentCancelled } from "@/lib/notifications";
 
 export type CalendarActionResult =
   | { ok: true }
@@ -184,7 +185,7 @@ export async function cancelAppointmentAction(input: {
 
   const { data: appointment } = await supabase
     .from("appointments")
-    .select("id, status")
+    .select("id, status, customer_id")
     .eq("id", input.appointmentId)
     .eq("shop_id", shopId)
     .maybeSingle();
@@ -202,6 +203,16 @@ export async function cancelAppointmentAction(input: {
 
   if (error) {
     return { ok: false, error: "取消預約失敗，請稍後再試。" };
+  }
+
+  try {
+    await handleAppointmentCancelled(supabase, {
+      shopId,
+      appointmentId: appointment.id,
+      customerId: (appointment as { customer_id: string | null }).customer_id,
+    });
+  } catch {
+    // 通知錯誤不影響取消結果
   }
 
   revalidatePath("/admin/calendar");

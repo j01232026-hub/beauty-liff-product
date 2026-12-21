@@ -58,6 +58,15 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
         bonus: String(plan.bonus),
       })),
   );
+  const [notificationConfirm, setNotificationConfirm] = useState(
+    initial.notificationConfirm,
+  );
+  const [notificationReminder, setNotificationReminder] = useState(
+    initial.notificationReminder,
+  );
+  const [notificationAftercare, setNotificationAftercare] = useState(
+    initial.notificationAftercare,
+  );
 
   const updateTopupPlan = (
     index: number,
@@ -315,6 +324,75 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               className={styles.input}
               placeholder="https://m.me/...（可留空）"
             />
+          </label>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>Email 通知</h2>
+        <p className={styles.sectionHint}>
+          預約確認信與提醒信會寄到客人預約時填寫的 Email；售後照護信於結帳完成後寄出（服務有售後說明才寄）。
+        </p>
+        <div className={styles.notificationList}>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>預約確認信</span>
+              <span className={styles.notificationHint}>
+                預約成功後寄出，含服務、時間、地址與取消／改期連結
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="checkbox"
+                name="notification_confirm"
+                checked={notificationConfirm}
+                onChange={(event) =>
+                  setNotificationConfirm(event.target.checked)
+                }
+                aria-label="預約確認信"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>預約提醒信</span>
+              <span className={styles.notificationHint}>
+                前一天與當天前 2 小時各寄一封；21:30–08:00 會延到早上 8 點寄
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="checkbox"
+                name="notification_reminder"
+                checked={notificationReminder}
+                onChange={(event) =>
+                  setNotificationReminder(event.target.checked)
+                }
+                aria-label="預約提醒信"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>售後照護信</span>
+              <span className={styles.notificationHint}>
+                結帳完成後寄出服務的售後說明
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="checkbox"
+                name="notification_aftercare"
+                checked={notificationAftercare}
+                onChange={(event) =>
+                  setNotificationAftercare(event.target.checked)
+                }
+                aria-label="售後照護信"
+              />
+              <span className={styles.switchTrack} />
+            </span>
           </label>
         </div>
       </section>

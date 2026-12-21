@@ -7,6 +7,7 @@ import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { loadCourseServices } from "@/lib/course";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { scheduleWalletChangeNotification } from "@/lib/notifications";
 import {
   WALLET_MIGRATION_HINT,
   getWalletBalances,
@@ -259,6 +260,21 @@ export async function createWalletSaleAction(
       return { ok: false, error: "寫入期初餘額失敗，請稍後再試。" };
     }
 
+    try {
+      await scheduleWalletChangeNotification(supabase, {
+        shopId: shop.id,
+        customerId,
+        changes: rows.map((row) => ({
+          account: row.account,
+          changeAmount: row.change_amount,
+          balanceAfter: row.balance_after,
+        })),
+        note: `期初餘額：${note}`,
+      });
+    } catch {
+      // 通知錯誤不影響錢包異動結果
+    }
+
     revalidateCustomerPaths(customerId);
     return { ok: true, checkoutId: null };
   }
@@ -425,6 +441,21 @@ export async function createWalletSaleAction(
       return { ok: false, error: "寫入儲值流水失敗，請稍後再試。" };
     }
 
+    try {
+      await scheduleWalletChangeNotification(supabase, {
+        shopId: shop.id,
+        customerId,
+        changes: ledgerRows.map((row) => ({
+          account: row.account,
+          changeAmount: row.change_amount,
+          balanceAfter: row.balance_after,
+        })),
+        note: "儲值與贈券入帳",
+      });
+    } catch {
+      // 通知錯誤不影響錢包異動結果
+    }
+
     revalidateCustomerPaths(customerId);
     return { ok: true, checkoutId: checkout.checkoutId };
   }
@@ -455,7 +486,17 @@ export async function createWalletSaleAction(
   );
   if (!checkout.ok) return checkout;
 
-  const ledgerRows = [
+  const ledgerRows: {
+    shop_id: string;
+    customer_id: string;
+    account: "course_sessions";
+    change_amount: number;
+    balance_after: number;
+    kind: "topup" | "gift";
+    note: string;
+    checkout_id: string;
+    operator_staff_id: string;
+  }[] = [
     {
       shop_id: shop.id,
       customer_id: customerId,
@@ -490,6 +531,21 @@ export async function createWalletSaleAction(
       return { ok: false, error: WALLET_MIGRATION_HINT };
     }
     return { ok: false, error: "寫入課程堂數流水失敗，請稍後再試。" };
+  }
+
+  try {
+    await scheduleWalletChangeNotification(supabase, {
+      shopId: shop.id,
+      customerId,
+      changes: ledgerRows.map((row) => ({
+        account: row.account,
+        changeAmount: row.change_amount,
+        balanceAfter: row.balance_after,
+      })),
+      note: `課程購買：${serviceName}`,
+    });
+  } catch {
+    // 通知錯誤不影響錢包異動結果
   }
 
   revalidateCustomerPaths(customerId);

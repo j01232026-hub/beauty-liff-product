@@ -9,6 +9,7 @@ import {
   todayInTaipei,
 } from "@/lib/calendar";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { scheduleBookingCreatedNotifications } from "@/lib/notifications";
 
 export type CreateBookingResult =
   | { ok: true; appointmentId: string }
@@ -326,6 +327,18 @@ export async function createBookingAction(input: {
 
   if (insertError || !inserted) {
     return { ok: false, error: "預約建立失敗，請稍後再試。" };
+  }
+
+  // 通知排程與寄信失敗不影響預約結果
+  try {
+    await scheduleBookingCreatedNotifications(supabase, {
+      shopId: shop.id,
+      customerId,
+      appointmentId: inserted.id as string,
+      startsAt,
+    });
+  } catch {
+    // 忽略通知錯誤
   }
 
   revalidatePath("/admin/calendar");

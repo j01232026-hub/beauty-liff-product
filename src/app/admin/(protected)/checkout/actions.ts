@@ -8,6 +8,10 @@ import { addDays, todayInTaipei } from "@/lib/calendar";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
+  scheduleCheckoutNotifications,
+  scheduleWalletChangeNotification,
+} from "@/lib/notifications";
+import {
   WALLET_ACCOUNT_LABELS,
   WALLET_MIGRATION_HINT,
   formatTwd,
@@ -626,6 +630,46 @@ export async function createCheckoutAction(
     }
   }
 
+  const walletChanges: {
+    account: WalletAccount;
+    changeAmount: number;
+    balanceAfter: number;
+  }[] = [];
+  if (storedUsed > 0 && balances) {
+    walletChanges.push({
+      account: "stored_value",
+      changeAmount: -storedUsed,
+      balanceAfter: balances.stored_value - storedUsed,
+    });
+  }
+  if (voucherUsed > 0 && balances) {
+    walletChanges.push({
+      account: "product_voucher",
+      changeAmount: -voucherUsed,
+      balanceAfter: balances.product_voucher - voucherUsed,
+    });
+  }
+  if (courseDeducted && balances) {
+    walletChanges.push({
+      account: "course_sessions",
+      changeAmount: -1,
+      balanceAfter: balances.course_sessions - 1,
+    });
+  }
+
+  try {
+    await scheduleCheckoutNotifications(supabase, {
+      shopId: shop.id,
+      customerId,
+      appointmentId,
+      serviceId: appointmentServiceId,
+      walletChanges,
+      note: "結帳完成",
+    });
+  } catch {
+    // 通知錯誤不影響結帳結果
+  }
+
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/reports/daily");
   revalidatePath("/admin/customers");
@@ -834,6 +878,34 @@ export async function voidCheckoutAction(input: {
         .eq("id", checkout.id)
         .eq("shop_id", shop.id);
       return { ok: false, error: "更新預約狀態失敗，請稍後再試。" };
+    }
+  }
+
+  if (reverseRows.length > 0) {
+    const changesByCustomer = new Map<
+      string,
+      { account: WalletAccount; changeAmount: number; balanceAfter: number }[]
+    >();
+    for (const row of reverseRows) {
+      const list = changesByCustomer.get(row.customer_id) ?? [];
+      list.push({
+        account: row.account,
+        changeAmount: row.change_amount,
+        balanceAfter: row.balance_after,
+      });
+      changesByCustomer.set(row.customer_id, list);
+    }
+    for (const [custId, changes] of changesByCustomer) {
+      try {
+        await scheduleWalletChangeNotification(supabase, {
+          shopId: shop.id,
+          customerId: custId,
+          changes,
+          note: "作廢結帳沖回錢包餘額",
+        });
+      } catch {
+        // 通知錯誤不影響作廢結果
+      }
     }
   }
 
