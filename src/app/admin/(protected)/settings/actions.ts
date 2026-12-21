@@ -134,6 +134,14 @@ export async function updateShopSettingsAction(
     ),
   ).sort((a, b) => a - b);
 
+  const contactEmail = text(formData, "contact_email");
+  if (
+    contactEmail &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)
+  ) {
+    return { error: "聯絡 Email 格式不正確。" };
+  }
+
   const logoUrl = text(formData, "logo_url");
   const heroImageUrl = text(formData, "hero_image_url");
   const lineOaUrl = text(formData, "line_oa_url");
@@ -167,6 +175,7 @@ export async function updateShopSettingsAction(
       notification_confirm: formData.get("notification_confirm") === "on",
       notification_reminder: formData.get("notification_reminder") === "on",
       notification_aftercare: formData.get("notification_aftercare") === "on",
+      contact_email: contactEmail || null,
       logo_url: logoUrl || null,
       hero_image_url: heroImageUrl || null,
       line_oa_url: lineOaUrl || null,

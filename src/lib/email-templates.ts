@@ -72,7 +72,9 @@ type EmailRow = { label: string; value: string };
 type LayoutOptions = {
   heading: string;
   intro?: string;
+  rowsTitle?: string;
   rows?: EmailRow[];
+  paragraphsTitle?: string;
   paragraphs?: string[];
   primaryButton?: { label: string; url: string };
   link?: { label: string; url: string };
@@ -92,8 +94,13 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
   const sans =
     "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 
+  const sectionTitleHtml = (title?: string) =>
+    title
+      ? `<h2 style="margin:0 0 8px;font-family:${serif};font-size:16px;font-weight:600;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(title)}</h2>`
+      : "";
+
   const rowsHtml = options.rows?.length
-    ? `<div style="margin:0 0 18px;padding:4px 16px;background:${bg};border-radius:12px;">${options.rows
+    ? `${sectionTitleHtml(options.rowsTitle)}<div style="margin:0 0 18px;padding:4px 16px;background:${bg};border-radius:12px;">${options.rows
         .map(
           (row) =>
             `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:10px 0;font-size:13px;line-height:1.5;color:${inkSoft};white-space:nowrap;vertical-align:top;">${escapeHtml(row.label)}</td><td align="right" style="padding:10px 0 10px 12px;font-size:16px;line-height:1.5;font-weight:600;color:${ink};word-break:break-word;">${escapeHtml(row.value)}</td></tr></table>`,
@@ -102,12 +109,12 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
     : "";
 
   const paragraphsHtml = options.paragraphs?.length
-    ? options.paragraphs
+    ? `${sectionTitleHtml(options.paragraphsTitle)}${options.paragraphs
         .map(
           (text) =>
             `<p style="margin:0 0 14px;font-size:15px;line-height:1.8;color:${ink};white-space:pre-line;">${escapeHtml(text)}</p>`,
         )
-        .join("")
+        .join("")}`
     : "";
 
   const buttonHtml = options.primaryButton
@@ -168,11 +175,13 @@ function renderText(
   if (options.intro) lines.push("", options.intro);
   if (options.rows?.length) {
     lines.push("");
+    if (options.rowsTitle) lines.push(`【${options.rowsTitle}】`);
     for (const row of options.rows) {
       lines.push(`${row.label}：${row.value}`);
     }
   }
   if (options.paragraphs?.length) {
+    if (options.paragraphsTitle) lines.push("", `【${options.paragraphsTitle}】`);
     for (const paragraph of options.paragraphs) {
       lines.push("", paragraph);
     }
@@ -367,6 +376,64 @@ export type WalletChangePayload = {
   changeAmount: number;
   balanceAfter: number;
 };
+
+// 結帳完成只寄一封：售後照護與錢包異動合併在同一封信的兩個區段
+export function renderCheckoutEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    aftercare: {
+      serviceName: string;
+      aftercareText: string;
+      aftercareDays: number | null;
+    } | null;
+    walletChanges: WalletChangePayload[];
+    note: string;
+  },
+): EmailContent | null {
+  const hasAftercare = Boolean(input.aftercare?.aftercareText.trim());
+  const hasWallet = input.walletChanges.length > 0;
+  if (!hasAftercare && !hasWallet) return null;
+
+  const appUrl = getAppUrl();
+  const subject = `${shop.name} 結帳完成通知`;
+
+  const rows: EmailRow[] = hasWallet
+    ? input.walletChanges.map((change) => ({
+        label: WALLET_ACCOUNT_LABELS[change.account] ?? change.account,
+        value: `${formatLedgerChange(change.account, change.changeAmount)}（餘額 ${formatWalletAmount(change.account, change.balanceAfter)}）`,
+      }))
+    : [];
+
+  const paragraphs: string[] = [];
+  if (hasAftercare && input.aftercare) {
+    paragraphs.push(
+      `服務：${input.aftercare.serviceName}`,
+      input.aftercare.aftercareText.trim(),
+    );
+    if (input.aftercare.aftercareDays) {
+      paragraphs.push(`建議照護期：${input.aftercare.aftercareDays} 天內`);
+    }
+    if (input.note) paragraphs.push(`本次結帳備註：${input.note}`);
+  } else if (input.note) {
+    paragraphs.push(`本次結帳備註：${input.note}`);
+  }
+
+  return buildContent(shop, subject, {
+    heading: "結帳完成",
+    intro: `${input.customerName} 您好，感謝您的消費，以下為本次結帳相關資訊。`,
+    rowsTitle: hasWallet ? "錢包餘額變化" : undefined,
+    rows: hasWallet ? rows : undefined,
+    paragraphsTitle: hasAftercare ? "售後照護" : undefined,
+    paragraphs: paragraphs.length > 0 ? paragraphs : undefined,
+    primaryButton: {
+      label: "查看服務項目",
+      url: `${appUrl}/services`,
+    },
+    footerNote:
+      "若對結帳內容、售後照護或錢包餘額有疑問，請盡快與店家聯繫。",
+  });
+}
 
 export function renderWalletEmail(
   shop: EmailShop,

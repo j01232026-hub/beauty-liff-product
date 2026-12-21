@@ -38,6 +38,49 @@ npm run dev
    - `SUPABASE_SERVICE_ROLE_KEY`：service role key（僅限伺服器端使用，切勿外洩或加上 `NEXT_PUBLIC_` 前綴）
 6. 到 Vercel 專案的 **Settings → Environment Variables**，加入上述三個同名變數並填入實際值（依需求選擇 Production／Preview／Development 環境），之後重新部署即會生效。
 
+## Email 通知與 Supabase Cron
+
+Email 通知（預約確認信、前一天／前 2 小時提醒信、取消／改期信、結帳售後與錢包異動合併信、錢包異動信）由 Resend 寄送，待寄佇列存於 `notifications` 表，不需要 `vercel.json` 的 Vercel Cron（Hobby 方案限制）。排程改由 Supabase Cron 每 15 分鐘呼叫 `/api/cron/notifications`。
+
+### 1. 套用 migration
+
+在 Supabase **SQL Editor** 執行 `supabase/migrations/20261221_0011_notifications.sql`（可重複執行），會建立 `notifications` 表、店家通知開關與 `shops.contact_email` 欄位，並嘗試啟用 `pg_cron`、`pg_net`。檔案末尾附 `cron.schedule` 範例，網址與 secret 皆為佔位字串，請勿把真實 secret 寫進 migration 或版本庫。
+
+### 2. 設定環境變數
+
+在 Vercel（或本機 `.env.local`）設定：
+
+- `RESEND_API_KEY`：Resend API 金鑰（未設定時通知仍會排入並維持 `pending`，端點回報「未設定寄信」，設定後下一次排程會自動補寄未過期的通知）
+- `EMAIL_FROM`：寄件地址（例如 `noreply@your-domain.com` 或 `帑娜美學 <noreply@your-domain.com>`）；寄件者顯示名稱會自動使用各店家的 `shops.name`，地址取自此變數，方便多店共用同一寄信網域
+- `CRON_SECRET`：呼叫 `/api/cron/notifications` 的驗證密鑰（Header：`Authorization: Bearer <CRON_SECRET>`）
+- `NEXT_PUBLIC_APP_URL`：網站對外網址，用於信件內的連結
+- 店家設定中的「聯絡 Email」會作為信件 `Reply-To`（留空則不設定）
+
+### 3. Supabase Dashboard → Integrations → Cron 設定步驟
+
+1. 登入 Supabase Dashboard，進入專案，左側選單找到 **Integrations**，開啟 **Cron**（若尚未啟用，先啟用 Cron 整合）。
+2. 點選 **Create job**（或新增排程）。
+3. 名稱填寫例如 `send-notifications-every-15-min`。
+4. 排程（Schedule）選擇自訂 Cron 表達式，填入 `*/15 * * * *`（每 15 分鐘）。
+5. 請求方式選 **POST**（端點同時支援 GET／POST）。
+6. URL 填入 `https://<你的網站網域>/api/cron/notifications`。
+7. Headers 新增 `Authorization`，值為 `Bearer <你的 CRON_SECRET>`；`Content-Type` 可設 `application/json`。
+8. Body 可留空或填 `{}`，儲存並啟用排程。
+9. 也可以改在 SQL Editor 使用 migration 末尾附的 `cron.schedule` 範例，將佔位字串換成實際網址與 secret 後執行（建議以 Supabase Vault 保存 secret）。
+
+### 4. 手動驗證端點
+
+```bash
+curl -X POST https://<你的網站網域>/api/cron/notifications \
+  -H "Authorization: Bearer <你的 CRON_SECRET>" \
+  -H "Content-Type: application/json" \
+  -d "{}"
+```
+
+- 未設定 `CRON_SECRET` 會回傳 500；secret 錯誤回傳 401。
+- 未設定 Resend 金鑰時回傳 200 與 `message: "未設定寄信"`，通知維持 `pending`。
+- 重複呼叫端點不會重複寄信：寄送前會以原子更新把 `status` 從 `pending` 改為 `sending`，寄完改 `sent`；失敗改 `failed` 並記錄 `attempts`，最多重試 3 次。
+
 ## 部署到 Vercel（概要）
 
 1. 將此專案推送到你自己的 GitHub 儲存庫。

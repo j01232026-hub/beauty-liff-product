@@ -782,6 +782,9 @@ function AgendaSection({
                   >
                     <span className={styles.agendaCardTitle}>
                       {item.customerName}・{item.serviceName}
+                      {!item.hasEmail && (
+                        <span className={styles.noEmailTag}>無 Email</span>
+                      )}
                     </span>
                     <span className={styles.agendaCardMeta}>
                       {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
@@ -1383,7 +1386,12 @@ function AppointmentDetailModal({
         </div>
         <div className={styles.detailRow}>
           <dt className={styles.detailLabel}>客人</dt>
-          <dd className={styles.detailValue}>{appointment.customerName}</dd>
+          <dd className={styles.detailValue}>
+            {appointment.customerName}
+            {!appointment.hasEmail && (
+              <span className={styles.noEmailTagDetail}>無 Email</span>
+            )}
+          </dd>
         </div>
         <div className={styles.detailRow}>
           <dt className={styles.detailLabel}>電話</dt>

@@ -34,6 +34,7 @@ export type AppointmentItem = {
   staffId: string;
   customerName: string;
   customerPhone: string | null;
+  hasEmail: boolean;
   serviceName: string;
   priceSnapshot: number | null;
   durationMinutes: number;

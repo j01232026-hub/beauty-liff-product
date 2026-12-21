@@ -184,6 +184,18 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               placeholder="可留空"
             />
           </label>
+
+          <label className={styles.field}>
+            <span>聯絡 Email（信件回覆地址）</span>
+            <input
+              name="contact_email"
+              type="email"
+              defaultValue={initial.contactEmail}
+              className={styles.input}
+              maxLength={200}
+              placeholder="例如：hello@nuna.tw（可留空，不設 Reply-To）"
+            />
+          </label>
         </div>
       </section>
 

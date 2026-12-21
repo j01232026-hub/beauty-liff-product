@@ -108,7 +108,7 @@ export default async function AdminCalendarPage({
     supabase
       .from("appointments")
       .select(
-        "id, staff_id, customer_name, customer_phone, service_name, price_snapshot, duration_minutes, starts_at, ends_at, status, source, note",
+        "id, staff_id, customer_id, customer_name, customer_phone, service_name, price_snapshot, duration_minutes, starts_at, ends_at, status, source, note",
       )
       .eq("shop_id", shop.id)
       .neq("status", "cancelled")
@@ -200,12 +200,35 @@ export default async function AdminCalendarPage({
     );
   }
 
-  const appointments: AppointmentItem[] = (appointmentsResult.data ?? []).map(
+  const appointmentRows = appointmentsResult.data ?? [];
+  const appointmentCustomerIds = Array.from(
+    new Set(
+      appointmentRows
+        .map((row) => row.customer_id as string | null)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+  const customersWithEmail = new Set<string>();
+  if (appointmentCustomerIds.length > 0) {
+    const { data: customerRows } = await supabase
+      .from("customers")
+      .select("id, email")
+      .in("id", appointmentCustomerIds);
+    for (const customer of customerRows ?? []) {
+      const email = String((customer as { email?: string | null }).email ?? "").trim();
+      if (email) customersWithEmail.add((customer as { id: string }).id);
+    }
+  }
+
+  const appointments: AppointmentItem[] = appointmentRows.map(
     (row) => ({
       id: row.id,
       staffId: row.staff_id,
       customerName: row.customer_name,
       customerPhone: row.customer_phone,
+      hasEmail: Boolean(
+        row.customer_id && customersWithEmail.has(row.customer_id as string),
+      ),
       serviceName: row.service_name,
       priceSnapshot: row.price_snapshot,
       durationMinutes: row.duration_minutes,

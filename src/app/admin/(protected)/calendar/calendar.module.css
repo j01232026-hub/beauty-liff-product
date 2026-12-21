@@ -488,6 +488,29 @@
   );
 }
 
+.noEmailTag,
+.noEmailTagDetail {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500;
+  border-radius: 12px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.noEmailTag {
+  color: var(--brand);
+  background: var(--surface);
+}
+
+.noEmailTagDetail {
+  color: var(--color-cocoa-soft);
+  background: var(--color-cream);
+}
+
 .agendaCardTitle {
   font-size: 16px;
   font-weight: 600;

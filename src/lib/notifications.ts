@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, isoToTaipeiParts, taipeiLocalToIso } from "./calendar";
-import { sendEmail } from "./email";
+import { isEmailConfigured, sendEmail } from "./email";
 import {
   renderAftercareEmail,
   renderBookingConfirmationEmail,
   renderCancellationEmail,
+  renderCheckoutEmail,
   renderReminderEmail,
   renderRescheduleEmail,
   renderWalletEmail,
@@ -22,6 +23,7 @@ export type NotificationKind =
   | "booking_cancelled"
   | "booking_rescheduled"
   | "aftercare"
+  | "checkout_summary"
   | "wallet_change";
 
 const REMINDER_KINDS: NotificationKind[] = [
@@ -34,7 +36,10 @@ const NON_URGENT_KINDS: NotificationKind[] = [
   "reminder_day_before",
   "reminder_2h",
   "aftercare",
+  "checkout_summary",
 ];
+
+const MAX_SEND_ATTEMPTS = 3;
 
 type NotificationRow = {
   id: string;
@@ -45,6 +50,7 @@ type NotificationRow = {
   scheduled_at: string;
   sent_at: string | null;
   status: string;
+  attempts: number | null;
   payload: Record<string, unknown> | null;
 };
 
@@ -54,12 +60,13 @@ type InsertNotification = {
   appointment_id: string | null;
   kind: NotificationKind;
   scheduled_at: string;
-  status: "pending";
+  status: "pending" | "skipped";
+  error?: string | null;
   payload: Record<string, unknown>;
 };
 
 const NOTIFICATION_SELECT =
-  "id, shop_id, customer_id, appointment_id, kind, scheduled_at, sent_at, status, payload";
+  "id, shop_id, customer_id, appointment_id, kind, scheduled_at, sent_at, status, attempts, payload";
 
 type DispatchOutcome =
   | "sent"
@@ -123,10 +130,28 @@ async function markCancelled(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
-    .eq("status", "pending");
+    .eq("status", "sending");
 }
 
 async function markFailed(
+  supabase: SupabaseClient,
+  id: string,
+  reason: string,
+  attempts: number,
+): Promise<void> {
+  await supabase
+    .from("notifications")
+    .update({
+      status: "failed",
+      attempts,
+      error: reason.slice(0, 500),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .eq("status", "sending");
+}
+
+async function markSkipped(
   supabase: SupabaseClient,
   id: string,
   reason: string,
@@ -134,12 +159,12 @@ async function markFailed(
   await supabase
     .from("notifications")
     .update({
-      status: "failed",
+      status: "skipped",
       error: reason.slice(0, 500),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
-    .eq("status", "pending");
+    .eq("status", "sending");
 }
 
 async function markSent(supabase: SupabaseClient, id: string): Promise<void> {
@@ -153,7 +178,7 @@ async function markSent(supabase: SupabaseClient, id: string): Promise<void> {
       updated_at: nowIso,
     })
     .eq("id", id)
-    .eq("status", "pending");
+    .eq("status", "sending");
 }
 
 type AppointmentContext = {
@@ -238,18 +263,60 @@ async function dispatchNotificationRow(
   const kind = row.kind;
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
+  const currentAttempts = row.attempts ?? 0;
 
   if (NON_URGENT_KINDS.includes(kind)) {
     if (new Date(row.scheduled_at).getTime() > nowMs + 1000) {
+      // 尚未到排定時間：釋放回 pending 交給 Cron 處理
+      await supabase
+        .from("notifications")
+        .update({ status: "pending", updated_at: nowIso })
+        .eq("id", row.id)
+        .eq("status", "sending");
       return "scheduled";
     }
-    if (isQuietHours(nowIso)) {
+
+    if (REMINDER_KINDS.includes(kind)) {
+      const reminderAppointment = row.appointment_id
+        ? await loadAppointmentContext(supabase, row.appointment_id)
+        : null;
+      if (!reminderAppointment) {
+        await markCancelled(supabase, row.id, "找不到預約資料");
+        return "cancelled";
+      }
+      if (reminderAppointment.status !== "confirmed") {
+        await markCancelled(supabase, row.id, "預約狀態已變更，不再寄送提醒");
+        return "cancelled";
+      }
+      const startsMs = new Date(reminderAppointment.startsAt).getTime();
+      if (nowMs >= startsMs) {
+        await markSkipped(supabase, row.id, "已超過預約開始時間");
+        return "skipped";
+      }
+      if (isQuietHours(nowIso)) {
+        const next = nextAllowedSendTime(nowIso);
+        if (new Date(next).getTime() >= startsMs) {
+          await markSkipped(
+            supabase,
+            row.id,
+            "安靜時段延後後已超過預約開始時間",
+          );
+          return "skipped";
+        }
+        await supabase
+          .from("notifications")
+          .update({ status: "pending", scheduled_at: next, updated_at: nowIso })
+          .eq("id", row.id)
+          .eq("status", "sending");
+        return "postponed";
+      }
+    } else if (isQuietHours(nowIso)) {
       const next = nextAllowedSendTime(nowIso);
       await supabase
         .from("notifications")
-        .update({ scheduled_at: next, updated_at: nowIso })
+        .update({ status: "pending", scheduled_at: next, updated_at: nowIso })
         .eq("id", row.id)
-        .eq("status", "pending");
+        .eq("status", "sending");
       return "postponed";
     }
   }
@@ -262,7 +329,12 @@ async function dispatchNotificationRow(
   ]);
 
   if (!shop || shop.id !== row.shop_id) {
-    await markFailed(supabase, row.id, "找不到店家資料");
+    await markFailed(
+      supabase,
+      row.id,
+      "找不到店家資料",
+      currentAttempts + 1,
+    );
     return "failed";
   }
 
@@ -344,6 +416,32 @@ async function dispatchNotificationRow(
           ? payload.aftercareDays
           : null,
     });
+  } else if (kind === "checkout_summary") {
+    const aftercareText = shop.notificationAftercare
+      ? String(payload.aftercareText ?? "").trim()
+      : "";
+    const walletChanges = parseWalletChanges(payload.walletChanges);
+    const aftercare = aftercareText
+      ? {
+          serviceName: String(payload.serviceName ?? "本次服務"),
+          aftercareText,
+          aftercareDays:
+            typeof payload.aftercareDays === "number" &&
+            Number.isFinite(payload.aftercareDays)
+              ? payload.aftercareDays
+              : null,
+        }
+      : null;
+    content = renderCheckoutEmail(shop, {
+      customerName: customer.name,
+      aftercare,
+      walletChanges,
+      note: typeof payload.note === "string" ? payload.note : "",
+    });
+    if (!content) {
+      await markCancelled(supabase, row.id, "沒有可寄送的結帳內容");
+      return "cancelled";
+    }
   } else if (kind === "wallet_change") {
     const changes = parseWalletChanges(payload.changes);
     if (changes.length === 0) {
@@ -367,6 +465,8 @@ async function dispatchNotificationRow(
     subject: content.subject,
     html: content.html,
     text: content.text,
+    fromName: shop.name,
+    replyTo: shop.contactEmail || undefined,
   });
 
   if (result.status === "sent") {
@@ -374,11 +474,50 @@ async function dispatchNotificationRow(
     return "sent";
   }
   if (result.status === "skipped") {
-    // 未設定 RESEND_API_KEY / EMAIL_FROM：不報錯，維持 pending 待寄
+    // 未設定 RESEND_API_KEY / EMAIL_FROM：不報錯，釋放回 pending 待寄
+    await supabase
+      .from("notifications")
+      .update({ status: "pending", updated_at: nowIso })
+      .eq("id", row.id)
+      .eq("status", "sending");
     return "skipped";
   }
-  await markFailed(supabase, row.id, result.error);
+  await markFailed(supabase, row.id, result.error, currentAttempts + 1);
   return "failed";
+}
+
+// 原子鎖定：只有把 status 從 pending 更新成 sending 成功的那一次才會寄出
+async function claimPendingNotification(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<NotificationRow | null> {
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("notifications")
+    .update({ status: "sending", updated_at: nowIso })
+    .eq("id", id)
+    .eq("status", "pending")
+    .select(NOTIFICATION_SELECT)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as NotificationRow;
+}
+
+async function claimNotificationRow(
+  supabase: SupabaseClient,
+  row: NotificationRow,
+): Promise<NotificationRow | null> {
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("notifications")
+    .update({ status: "sending", updated_at: nowIso })
+    .eq("id", row.id)
+    .eq("status", row.status)
+    .eq("attempts", row.attempts ?? 0)
+    .select(NOTIFICATION_SELECT)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as NotificationRow;
 }
 
 async function dispatchNotificationById(
@@ -386,15 +525,9 @@ async function dispatchNotificationById(
   id: string,
 ): Promise<DispatchOutcome> {
   try {
-    const { data, error } = await supabase
-      .from("notifications")
-      .select(NOTIFICATION_SELECT)
-      .eq("id", id)
-      .maybeSingle();
-    if (error || !data) return "ignored";
-    const row = data as NotificationRow;
-    if (row.status !== "pending") return "ignored";
-    return await dispatchNotificationRow(supabase, row);
+    const claimed = await claimPendingNotification(supabase, id);
+    if (!claimed) return "ignored";
+    return await dispatchNotificationRow(supabase, claimed);
   } catch {
     return "failed";
   }
@@ -406,9 +539,13 @@ async function insertNotificationRows(
 ): Promise<{ id: string; kind: NotificationKind }[]> {
   if (rows.length === 0) return [];
   try {
+    // 依 unique (appointment_id, kind, scheduled_at) 忽略重複排程
     const { data, error } = await supabase
       .from("notifications")
-      .insert(rows)
+      .upsert(rows, {
+        onConflict: "appointment_id,kind,scheduled_at",
+        ignoreDuplicates: true,
+      })
       .select("id, kind");
     if (error || !data) return [];
     return data as { id: string; kind: NotificationKind }[];
@@ -426,29 +563,35 @@ function buildReminderRows(input: {
 }): InsertNotification[] {
   const startMs = new Date(input.startsAt).getTime();
   const rows: InsertNotification[] = [];
-  if (!Number.isFinite(startMs)) return rows;
+  if (!Number.isFinite(startMs) || startMs <= input.nowMs) return rows;
 
-  const dayBefore = normalizeScheduledAt(
-    "reminder_day_before",
-    new Date(startMs - 24 * 60 * 60 * 1000).toISOString(),
-  );
-  if (new Date(dayBefore).getTime() > input.nowMs) {
-    rows.push({
-      shop_id: input.shopId,
-      customer_id: input.customerId,
-      appointment_id: input.appointmentId,
-      kind: "reminder_day_before",
-      scheduled_at: dayBefore,
-      status: "pending",
-      payload: {},
-    });
+  // 預約在 24 小時內建立：不排前一天提醒，只排前 2 小時提醒（還來得及才排）
+  const leadMs = startMs - input.nowMs;
+  if (leadMs > 24 * 60 * 60 * 1000) {
+    const dayBefore = normalizeScheduledAt(
+      "reminder_day_before",
+      new Date(startMs - 24 * 60 * 60 * 1000).toISOString(),
+    );
+    const dayBeforeMs = new Date(dayBefore).getTime();
+    if (dayBeforeMs > input.nowMs && dayBeforeMs < startMs) {
+      rows.push({
+        shop_id: input.shopId,
+        customer_id: input.customerId,
+        appointment_id: input.appointmentId,
+        kind: "reminder_day_before",
+        scheduled_at: dayBefore,
+        status: "pending",
+        payload: {},
+      });
+    }
   }
 
   const twoHours = normalizeScheduledAt(
     "reminder_2h",
     new Date(startMs - 2 * 60 * 60 * 1000).toISOString(),
   );
-  if (new Date(twoHours).getTime() > input.nowMs) {
+  const twoHoursMs = new Date(twoHours).getTime();
+  if (twoHoursMs > input.nowMs && twoHoursMs < startMs) {
     rows.push({
       shop_id: input.shopId,
       customer_id: input.customerId,
@@ -456,6 +599,18 @@ function buildReminderRows(input: {
       kind: "reminder_2h",
       scheduled_at: twoHours,
       status: "pending",
+      payload: {},
+    });
+  } else if (twoHoursMs >= startMs) {
+    // 安靜時段延後後已超過預約開始時間：直接標記 skipped，不寄送
+    rows.push({
+      shop_id: input.shopId,
+      customer_id: input.customerId,
+      appointment_id: input.appointmentId,
+      kind: "reminder_2h",
+      scheduled_at: twoHours,
+      status: "skipped",
+      error: "安靜時段延後後已超過預約開始時間",
       payload: {},
     });
   }
@@ -536,7 +691,7 @@ export async function handleAppointmentCancelled(
       })
       .eq("shop_id", input.shopId)
       .eq("appointment_id", input.appointmentId)
-      .eq("status", "pending")
+      .in("status", ["pending", "failed"])
       .in("kind", REMINDER_KINDS);
 
     if (!input.customerId) return;
@@ -585,7 +740,7 @@ export async function handleAppointmentRescheduled(
       })
       .eq("shop_id", input.shopId)
       .eq("appointment_id", input.appointmentId)
-      .eq("status", "pending")
+      .in("status", ["pending", "failed"])
       .in("kind", REMINDER_KINDS);
 
     if (!input.customerId) return;
@@ -629,7 +784,7 @@ export async function handleAppointmentRescheduled(
   }
 }
 
-// 結帳完成：售後照護信（僅服務有 aftercare_text 時）與錢包扣抵異動信
+// 結帳完成只寄一封：售後照護與錢包異動合併在同一封（checkout_summary）
 export async function scheduleCheckoutNotifications(
   supabase: SupabaseClient,
   input: {
@@ -650,7 +805,9 @@ export async function scheduleCheckoutNotifications(
     if (!shop || shop.id !== input.shopId || !customer) return;
 
     const nowIso = new Date().toISOString();
-    const rows: InsertNotification[] = [];
+    let serviceName = "本次服務";
+    let aftercareText = "";
+    let aftercareDays: number | null = null;
 
     if (shop.notificationAftercare && input.serviceId) {
       const { data: service, error: serviceError } = await supabase
@@ -665,41 +822,32 @@ export async function scheduleCheckoutNotifications(
           aftercare_text: string | null;
           aftercare_days: number | null;
         };
-        const aftercareText = String(row.aftercare_text ?? "").trim();
-        if (aftercareText) {
-          rows.push({
-            shop_id: input.shopId,
-            customer_id: input.customerId,
-            appointment_id: input.appointmentId,
-            kind: "aftercare",
-            scheduled_at: normalizeScheduledAt("aftercare", nowIso),
-            status: "pending",
-            payload: {
-              serviceName: row.name,
-              aftercareText,
-              aftercareDays: row.aftercare_days ?? null,
-            },
-          });
-        }
+        serviceName = row.name;
+        aftercareText = String(row.aftercare_text ?? "").trim();
+        aftercareDays = row.aftercare_days ?? null;
       }
     }
 
-    if (input.walletChanges.length > 0) {
-      rows.push({
+    const walletChanges = input.walletChanges;
+    if (!aftercareText && walletChanges.length === 0) return;
+
+    const inserted = await insertNotificationRows(supabase, [
+      {
         shop_id: input.shopId,
         customer_id: input.customerId,
         appointment_id: input.appointmentId,
-        kind: "wallet_change",
-        scheduled_at: nowIso,
+        kind: "checkout_summary",
+        scheduled_at: normalizeScheduledAt("checkout_summary", nowIso),
         status: "pending",
         payload: {
-          changes: input.walletChanges,
-          note: input.note ?? "結帳錢包扣抵",
+          serviceName,
+          aftercareText,
+          aftercareDays,
+          walletChanges,
+          note: input.note ?? "結帳完成",
         },
-      });
-    }
-
-    const inserted = await insertNotificationRows(supabase, rows);
+      },
+    ]);
     for (const row of inserted) {
       await dispatchNotificationById(supabase, row.id);
     }
@@ -748,6 +896,8 @@ export async function scheduleWalletChangeNotification(
 export type ProcessNotificationsResult =
   | {
       ok: true;
+      emailConfigured: boolean;
+      message?: string;
       checked: number;
       sent: number;
       failed: number;
@@ -757,15 +907,31 @@ export type ProcessNotificationsResult =
     }
   | { ok: false; error: string };
 
-// Vercel Cron 每 15 分鐘呼叫：寄出到期通知
+// Cron 每 15 分鐘呼叫：寄出到期通知；未設定寄信時保留 pending，不標失敗
 export async function processDueNotifications(
   supabase: SupabaseClient,
 ): Promise<ProcessNotificationsResult> {
+  if (!isEmailConfigured()) {
+    return {
+      ok: true,
+      emailConfigured: false,
+      message: "未設定寄信",
+      checked: 0,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      postponed: 0,
+      cancelled: 0,
+    };
+  }
+
   const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from("notifications")
     .select(NOTIFICATION_SELECT)
-    .eq("status", "pending")
+    .or(
+      `status.eq.pending,and(status.eq.failed,attempts.lt.${MAX_SEND_ATTEMPTS})`,
+    )
     .lte("scheduled_at", nowIso)
     .order("scheduled_at", { ascending: true })
     .limit(50);
@@ -787,12 +953,27 @@ export async function processDueNotifications(
   };
 
   for (const raw of (data ?? []) as NotificationRow[]) {
+    // 原子鎖定：兩個 cron 同時跑時只有成功改成 sending 的那個會寄出
+    let claimed: NotificationRow | null = null;
+    try {
+      claimed = await claimNotificationRow(supabase, raw);
+    } catch {
+      claimed = null;
+    }
+    if (!claimed) continue;
+
     summary.checked += 1;
     let outcome: DispatchOutcome = "ignored";
     try {
-      outcome = await dispatchNotificationRow(supabase, raw);
+      outcome = await dispatchNotificationRow(supabase, claimed);
     } catch {
       outcome = "failed";
+      await markFailed(
+        supabase,
+        claimed.id,
+        "寄送過程發生未預期錯誤",
+        (claimed.attempts ?? 0) + 1,
+      ).catch(() => {});
     }
     if (outcome === "sent") summary.sent += 1;
     else if (outcome === "failed") summary.failed += 1;
@@ -802,5 +983,5 @@ export async function processDueNotifications(
     } else if (outcome === "cancelled") summary.cancelled += 1;
   }
 
-  return { ok: true, ...summary };
+  return { ok: true, emailConfigured: true, ...summary };
 }

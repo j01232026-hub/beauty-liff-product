@@ -3,6 +3,9 @@ export type SendEmailInput = {
   subject: string;
   html: string;
   text: string;
+  // 顯示名稱使用店家名稱，實際寄件地址取自 EMAIL_FROM
+  fromName?: string;
+  replyTo?: string;
 };
 
 export type SendEmailResult =
@@ -28,15 +31,27 @@ export function getAppUrl(): string {
   return "http://localhost:3000";
 }
 
+// EMAIL_FROM 可填純地址或「名稱 <地址>」，寄件地址一律取其中的 Email 部分
+export function resolveFromAddress(rawFrom: string): string {
+  const trimmed = rawFrom.trim();
+  const match = /<([^>]+)>/.exec(trimmed);
+  return (match ? match[1] : trimmed).trim();
+}
+
 export async function sendEmail(
   input: SendEmailInput,
 ): Promise<SendEmailResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim();
-  if (!apiKey || !from) {
+  const rawFrom = process.env.EMAIL_FROM?.trim();
+  if (!apiKey || !rawFrom) {
     // 未設定寄信服務時不寄信也不報錯，呼叫端會保留通知列為待寄
     return { status: "skipped", reason: "RESEND_API_KEY 或 EMAIL_FROM 未設定" };
   }
+
+  const address = resolveFromAddress(rawFrom);
+  const displayName = (input.fromName ?? "").replace(/[\r\n"]/g, " ").trim();
+  const from = displayName ? `${displayName} <${address}>` : address;
+  const replyTo = input.replyTo?.trim();
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
@@ -51,6 +66,7 @@ export async function sendEmail(
         subject: input.subject,
         html: input.html,
         text: input.text,
+        ...(replyTo ? { reply_to: replyTo } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });

@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 export const instant = false;
 
-export async function GET(request: Request) {
+async function handleCronRequest(request: Request) {
   await connection();
 
   const secret = process.env.CRON_SECRET?.trim();
@@ -33,4 +33,12 @@ export async function GET(request: Request) {
     return Response.json(result, { status: 500 });
   }
   return Response.json(result, { status: 200 });
+}
+
+export async function GET(request: Request) {
+  return handleCronRequest(request);
+}
+
+export async function POST(request: Request) {
+  return handleCronRequest(request);
 }
