@@ -3,11 +3,27 @@
 import { useState } from "react";
 import styles from "../../customer.module.css";
 
-export default function BookingActions() {
+export default function BookingActions({
+  serviceId,
+  serviceName,
+  lineOaUrl,
+}: {
+  serviceId: string;
+  serviceName: string;
+  lineOaUrl: string;
+}) {
   const [message, setMessage] = useState<string | null>(null);
+  const consultText = `我想諮詢「${serviceName}」`;
 
-  const showComingSoon = () => {
-    setMessage("即將開放，敬請期待。");
+  const handleConsult = () => {
+    if (!lineOaUrl) {
+      setMessage("店家尚未設定 LINE 官方帳號連結，請直接來電或稍後再試。");
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(consultText).catch(() => {});
+    }
+    setMessage(`已複製「${consultText}」，開啟 LINE 後可直接貼上給店家。`);
   };
 
   return (
@@ -19,20 +35,29 @@ export default function BookingActions() {
           </p>
         )}
         <div className={styles.actionButtons}>
-          <button
-            type="button"
-            className={styles.primaryButton}
-            onClick={showComingSoon}
-          >
+          {/* 原生連結：確保進入預約頁時讀取最新資料 */}
+          <a href={`/book/${serviceId}`} className={styles.primaryButton}>
             直接預約
-          </button>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={showComingSoon}
-          >
-            先諮詢
-          </button>
+          </a>
+          {lineOaUrl ? (
+            <a
+              href={lineOaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.secondaryButton}
+              onClick={handleConsult}
+            >
+              先諮詢
+            </a>
+          ) : (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={handleConsult}
+            >
+              先諮詢
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -138,7 +138,11 @@ export default async function CustomerServiceItemPage({
         )}
       </div>
 
-      <BookingActions />
+      <BookingActions
+        serviceId={service.id}
+        serviceName={service.name}
+        lineOaUrl={result.catalog.shop.line_oa_url ?? ""}
+      />
     </main>
   );
 }

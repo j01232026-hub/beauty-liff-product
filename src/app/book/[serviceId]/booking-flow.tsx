@@ -1,0 +1,482 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import {
+  WEEKDAY_LABELS,
+  addDays,
+  findWorkingHour,
+  formatMinutes,
+  parseDateString,
+  taipeiLocalToIso,
+  timeToMinutes,
+} from "@/lib/calendar";
+import { createBookingAction } from "./actions";
+import styles from "./booking.module.css";
+
+export type BookingStaffOption = {
+  id: string;
+  name: string;
+  durationMinutes: number;
+};
+
+export type BookingWorkingHour = {
+  staffId: string;
+  weekday: number;
+  start: string;
+  end: string;
+  isWorking: boolean;
+};
+
+export type BookingBusyItem = {
+  staffId: string | null;
+  startsAt: string;
+  endsAt: string;
+};
+
+export type BookingFlowProps = {
+  shop: {
+    id: string;
+    name: string;
+    address: string;
+    phone: string;
+    openTime: string;
+    closeTime: string;
+    closedWeekdays: number[];
+  };
+  service: {
+    id: string;
+    name: string;
+    priceLabel: string;
+    priceSnapshot: number | null;
+    durationMinutes: number;
+  };
+  staff: BookingStaffOption[];
+  hours: BookingWorkingHour[];
+  busy: BookingBusyItem[];
+  today: string;
+};
+
+export default function BookingFlow(props: BookingFlowProps) {
+  const dates = Array.from({ length: 30 }, (_, index) =>
+    addDays(props.today, index),
+  );
+  const shopOpenMinutes = timeToMinutes(props.shop.openTime) ?? 10 * 60;
+  const shopCloseMinutes = timeToMinutes(props.shop.closeTime) ?? 19 * 60;
+  const slotMinutesList: number[] = [];
+  for (
+    let minutes = shopOpenMinutes;
+    minutes < shopCloseMinutes;
+    minutes += 30
+  ) {
+    slotMinutesList.push(minutes);
+  }
+
+  const busyRanges = props.busy.map((item) => ({
+    staffId: item.staffId,
+    start: new Date(item.startsAt).getTime(),
+    end: new Date(item.endsAt).getTime(),
+  }));
+
+  const shiftRangeForStaff = (
+    staffId: string,
+    dateStr: string,
+    weekday: number,
+  ): { startMs: number; endMs: number } | null => {
+    const row = findWorkingHour(props.hours, staffId, weekday);
+    if (!row || !row.isWorking) return null;
+    const startMin = timeToMinutes(row.start);
+    const endMin = timeToMinutes(row.end);
+    if (startMin === null || endMin === null || endMin <= startMin) {
+      return null;
+    }
+    return {
+      startMs: new Date(taipeiLocalToIso(dateStr, row.start)).getTime(),
+      endMs: new Date(taipeiLocalToIso(dateStr, row.end)).getTime(),
+    };
+  };
+
+  const staffListFor = (key: string): BookingStaffOption[] =>
+    key === "any"
+      ? props.staff
+      : props.staff.filter((member) => member.id === key);
+
+  const dateClosedForList = (
+    dateStr: string,
+    list: BookingStaffOption[],
+  ): boolean => {
+    const parsed = parseDateString(dateStr);
+    if (!parsed) return true;
+    if (props.shop.closedWeekdays.includes(parsed.weekday)) return true;
+    if (list.length === 0) return true;
+    return list.every((member) => {
+      const shift = shiftRangeForStaff(member.id, dateStr, parsed.weekday);
+      if (!shift) return true;
+      return busyRanges.some(
+        (busy) =>
+          busy.staffId === null &&
+          busy.start <= shift.startMs &&
+          busy.end >= shift.endMs,
+      );
+    });
+  };
+
+  const slotAvailableForStaff = (
+    member: BookingStaffOption,
+    dateStr: string,
+    weekday: number,
+    startMinutes: number,
+  ): boolean => {
+    if (props.shop.closedWeekdays.includes(weekday)) return false;
+    const shift = shiftRangeForStaff(member.id, dateStr, weekday);
+    if (!shift) return false;
+    const startMs = new Date(
+      taipeiLocalToIso(dateStr, formatMinutes(startMinutes)),
+    ).getTime();
+    const endMs = startMs + member.durationMinutes * 60_000;
+    if (startMs <= Date.now()) return false;
+    if (startMs < shift.startMs || endMs > shift.endMs) return false;
+    const shopCloseMs = new Date(
+      taipeiLocalToIso(dateStr, formatMinutes(shopCloseMinutes)),
+    ).getTime();
+    if (endMs > shopCloseMs) return false;
+
+    return !busyRanges.some(
+      (busy) =>
+        (busy.staffId === member.id || busy.staffId === null) &&
+        busy.start < endMs &&
+        busy.end > startMs,
+    );
+  };
+
+  const slotAvailableForList = (
+    dateStr: string,
+    startMinutes: number,
+    list: BookingStaffOption[],
+  ): boolean => {
+    const parsed = parseDateString(dateStr);
+    if (!parsed) return false;
+    return list.some((member) =>
+      slotAvailableForStaff(member, dateStr, parsed.weekday, startMinutes),
+    );
+  };
+
+  const dateHasSlotsForList = (
+    dateStr: string,
+    list: BookingStaffOption[],
+  ): boolean =>
+    slotMinutesList.some((minutes) =>
+      slotAvailableForList(dateStr, minutes, list),
+    );
+
+  const [staffKey, setStaffKey] = useState("any");
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    for (const date of dates) {
+      if (
+        !dateClosedForList(date, props.staff) &&
+        dateHasSlotsForList(date, props.staff)
+      ) {
+        return date;
+      }
+    }
+    for (const date of dates) {
+      if (!dateClosedForList(date, props.staff)) return date;
+    }
+    return dates[0];
+  });
+  const [selectedTime, setSelectedTime] = useState<number | null>(null);
+  const [customerName, setCustomerName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const currentStaffList = staffListFor(staffKey);
+  const selectedStaff =
+    staffKey === "any"
+      ? null
+      : (props.staff.find((member) => member.id === staffKey) ?? null);
+  const displayDuration = selectedStaff
+    ? selectedStaff.durationMinutes
+    : props.service.durationMinutes;
+
+  const handleStaffChange = (key: string) => {
+    setStaffKey(key);
+    setSelectedTime(null);
+    setError(null);
+    const list = staffListFor(key);
+    if (
+      dateClosedForList(selectedDate, list) ||
+      !dateHasSlotsForList(selectedDate, list)
+    ) {
+      const nextDate = dates.find(
+        (date) =>
+          !dateClosedForList(date, list) && dateHasSlotsForList(date, list),
+      );
+      if (nextDate) setSelectedDate(nextDate);
+    }
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+
+    if (!selectedDate) {
+      setError("請選擇日期。");
+      return;
+    }
+    if (selectedTime === null) {
+      setError("請選擇開始時間。");
+      return;
+    }
+    if (!customerName.trim()) {
+      setError("請填寫姓名。");
+      return;
+    }
+    const normalizedPhone = phone.replace(/[\s-]/g, "");
+    if (!/^09\d{8}$/.test(normalizedPhone)) {
+      setError("手機格式不正確，請輸入例如 0912345678。");
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Email 格式不正確。");
+      return;
+    }
+
+    setPending(true);
+    const result = await createBookingAction({
+      serviceId: props.service.id,
+      staffId: staffKey === "any" ? null : staffKey,
+      date: selectedDate,
+      startTime: formatMinutes(selectedTime),
+      customerName,
+      phone,
+      email,
+      note,
+    });
+    setPending(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign(`/book/success/${result.appointmentId}`);
+  };
+
+  return (
+    <form className={styles.flow} onSubmit={handleSubmit}>
+      <section className={styles.summaryCard}>
+        <h1 className={`${styles.serviceTitle} ${styles.serif}`}>
+          {props.service.name}
+        </h1>
+        <div className={styles.summaryMeta}>
+          <span className={styles.summaryPrice}>{props.service.priceLabel}</span>
+          <span className={styles.summaryDuration}>
+            時長 {displayDuration} 分鐘
+          </span>
+        </div>
+        <p className={styles.shopLine}>
+          {props.shop.name}
+          {props.shop.address ? `・${props.shop.address}` : ""}
+        </p>
+      </section>
+
+      <section className={styles.sectionBlock}>
+        <h2 className={styles.sectionTitle}>選擇美容師</h2>
+        <div className={styles.staffPills} role="group" aria-label="選擇美容師">
+          <button
+            type="button"
+            aria-pressed={staffKey === "any"}
+            className={
+              staffKey === "any" ? styles.staffPillActive : styles.staffPill
+            }
+            onClick={() => handleStaffChange("any")}
+          >
+            不指定
+          </button>
+          {props.staff.map((member) => (
+            <button
+              key={member.id}
+              type="button"
+              aria-pressed={staffKey === member.id}
+              className={
+                staffKey === member.id
+                  ? styles.staffPillActive
+                  : styles.staffPill
+              }
+              onClick={() => handleStaffChange(member.id)}
+            >
+              {member.name}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className={styles.sectionBlock}>
+        <h2 className={styles.sectionTitle}>選擇日期</h2>
+        <div className={styles.dateStrip} role="group" aria-label="選擇日期">
+          {dates.map((date) => {
+            const parsed = parseDateString(date);
+            if (!parsed) return null;
+            const closed = dateClosedForList(date, currentStaffList);
+            const selected = date === selectedDate;
+            const isToday = date === props.today;
+            const classes = [
+              styles.dateCell,
+              selected ? styles.dateCellSelected : "",
+              isToday && !selected ? styles.dateCellToday : "",
+              closed ? styles.dateCellClosed : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <button
+                key={date}
+                type="button"
+                className={classes}
+                disabled={closed}
+                aria-pressed={selected}
+                onClick={() => {
+                  setSelectedDate(date);
+                  setSelectedTime(null);
+                  setError(null);
+                }}
+              >
+                <span className={styles.dateWeek}>
+                  {closed ? "休" : WEEKDAY_LABELS[parsed.weekday]}
+                </span>
+                <span className={styles.dateNum}>
+                  {parsed.month}/{parsed.day}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={styles.sectionBlock}>
+        <h2 className={styles.sectionTitle}>開始時間</h2>
+        {slotMinutesList.length === 0 ? (
+          <p className={styles.emptyText}>目前沒有可預約的時段。</p>
+        ) : (
+          <>
+            <div
+              className={styles.timeGrid}
+              role="group"
+              aria-label="選擇開始時間"
+            >
+              {slotMinutesList.map((minutes) => {
+                const available = slotAvailableForList(
+                  selectedDate,
+                  minutes,
+                  currentStaffList,
+                );
+                const selected = selectedTime === minutes;
+                const classes = [
+                  styles.timeSlot,
+                  selected
+                    ? styles.timeSlotSelected
+                    : available
+                      ? ""
+                      : styles.timeSlotDisabled,
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                return (
+                  <button
+                    key={minutes}
+                    type="button"
+                    className={classes}
+                    disabled={!available}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setSelectedTime(minutes);
+                      setError(null);
+                    }}
+                  >
+                    {formatMinutes(minutes)}
+                  </button>
+                );
+              })}
+            </div>
+            {!dateHasSlotsForList(selectedDate, currentStaffList) && (
+              <p className={styles.emptyText}>
+                這天已無可用時段，請選擇其他日期。
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className={styles.sectionBlock}>
+        <h2 className={styles.sectionTitle}>聯絡資料</h2>
+        <div className={styles.formFields}>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>姓名</span>
+            <input
+              className={styles.input}
+              value={customerName}
+              onChange={(event) => setCustomerName(event.target.value)}
+              maxLength={80}
+              autoComplete="name"
+              required
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>手機</span>
+            <input
+              className={styles.input}
+              type="tel"
+              inputMode="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              maxLength={20}
+              placeholder="0912345678"
+              autoComplete="tel"
+              required
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Email（選填）</span>
+            <input
+              className={styles.input}
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              maxLength={120}
+              autoComplete="email"
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>備註（選填）</span>
+            <textarea
+              className={styles.textarea}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              rows={3}
+              maxLength={500}
+            />
+          </label>
+        </div>
+      </section>
+
+      {error && (
+        <p className={styles.errorBox} role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className={styles.submitBar}>
+        <div className={styles.submitBarInner}>
+          <button
+            type="submit"
+            className={styles.submitButton}
+            disabled={pending}
+          >
+            {pending ? "送出中…" : "送出預約"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

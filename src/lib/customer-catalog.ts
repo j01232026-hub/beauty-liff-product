@@ -9,6 +9,7 @@ export type PublicShop = {
   open_time: string | null;
   close_time: string | null;
   logo_url: string | null;
+  line_oa_url: string | null;
 };
 
 export type PublicCategory = {
@@ -30,6 +31,7 @@ export type PublicService = {
   price_max: number | null;
   trial_price: number | null;
   duration_minutes: number;
+  is_bookable: boolean;
   consult_first: boolean;
   aftercare_text: string | null;
   sort_order: number;
@@ -47,7 +49,7 @@ export async function loadPublicCatalog(
   const extendedShop = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, logo_url",
+      "id, name, name_en, phone, address, open_time, close_time, logo_url, line_oa_url",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })
@@ -68,9 +70,13 @@ export async function loadPublicCatalog(
 
     if (legacyShop.error || !legacyShop.data) return { ok: false };
     shop = {
-      ...(legacyShop.data as Omit<PublicShop, "name_en" | "logo_url">),
+      ...(legacyShop.data as Omit<
+        PublicShop,
+        "name_en" | "logo_url" | "line_oa_url"
+      >),
       name_en: null,
       logo_url: null,
+      line_oa_url: null,
     };
   }
 
@@ -87,7 +93,7 @@ export async function loadPublicCatalog(
     supabase
       .from("services")
       .select(
-        "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, consult_first, aftercare_text, sort_order",
+        "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable, consult_first, aftercare_text, sort_order",
       )
       .eq("shop_id", shop.id)
       .eq("is_active", true)
