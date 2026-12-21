@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import CustomerAvatar from "./customer-avatar";
 import styles from "./page.module.css";
 
 export type WallCategory = {
@@ -41,6 +42,8 @@ type HomeWallProps = {
   services: WallService[];
   portfolio: WallPortfolio[];
   shop: WallShop;
+  // 預留給之後 LINE 登入串接的客人頭像網址；未提供時顯示預設頭像
+  avatarUrl?: string | null;
 };
 
 type WallItem =
@@ -120,6 +123,7 @@ export default function HomeWall({
   services,
   portfolio,
   shop,
+  avatarUrl = null,
 }: HomeWallProps) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [liked, setLiked] = useState<Record<string, boolean>>({});
@@ -301,9 +305,12 @@ export default function HomeWall({
             </div>
 
             {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-            <a href="/services" className={styles.bookButton}>
-              預約
+            <a
+              href="/my-bookings"
+              className={styles.avatarLink}
+              aria-label="我的預約"
+            >
+              <CustomerAvatar avatarUrl={avatarUrl} />
             </a>
           </div>
         </header>

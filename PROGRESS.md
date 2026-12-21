@@ -107,12 +107,20 @@
   - 後台移除單張照片與刪除作品後，Storage 對應檔案與全部照片均已清除；暫存測試檔已清理。
   - 已與客人首頁並排截圖自檢，風格一致；`npm run lint`、`npm run build` 通過。
 
+### M10 客人首頁表頭頭像
+- 首頁表頭右上角移除「預約」按鈕，改為 40px 圓形頭像，外層 44×44px 點擊區，點擊進入 `/my-bookings`。
+- 新增 `CustomerAvatar` 元件，接受 `avatarUrl` 參數：有值顯示圓形 `object-fit: cover` 照片，無值顯示主題主色底＋白色細線人形圖示（與底部導航線條風格一致）。
+- `HomeWall` 預留 `avatarUrl` prop（預設 `null`），之後 LINE 登入可直接帶入客人 LINE 大頭貼，不需改版面。
+- 表頭左側 Logo、店名、英文副標與智慧收放（下滑隱藏、上滑出現）行為不變；實測改版前後表頭高度同為 64.8px；底部導航「預約」按鈕仍正常導向 `/services`。
+- 已與改版前首頁並排截圖自檢，風格一致；本回合無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
 - `supabase/migrations/20261221_0016_waitlist_claim_fix.sql`：候補認領建立的正式預約關聯欄位（`claimed_appointment_id`，可重複執行）。
 - `supabase/migrations/20261221_0017_service_images.sql`：服務分類／服務項目 `image_url` 欄位與 `service-images` Storage bucket（可重複執行）。
-- `supabase/migrations/20261221_0018_portfolio_multi_images.sql`：作品牆 `images`／`cover_index` 欄位與舊資料回填（可重複執行，本回合新增）。
+- `supabase/migrations/20261221_0018_portfolio_multi_images.sql`：作品牆 `images`／`cover_index` 欄位與舊資料回填（可重複執行）。
+- 本回合（客人首頁表頭頭像）無新增 migration。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖完成；通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像完成；通過 `npm run lint`、`npm run build`。

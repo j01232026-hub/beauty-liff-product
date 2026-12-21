@@ -104,25 +104,46 @@
   text-overflow: ellipsis;
 }
 
-.bookButton {
+.avatarLink {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 20px;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  color: #ffffff;
-  background: var(--brand);
-  border-radius: 999px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   text-decoration: none;
-  white-space: nowrap;
 }
 
-.bookButton:hover {
-  background: var(--brand-hover);
+.avatarLink:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: 2px;
+}
+
+.customerAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--brand);
+  color: var(--surface);
+}
+
+.customerAvatarPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.customerAvatarIcon {
+  display: block;
+  width: 22px;
+  height: 22px;
 }
 
 /* 主要內容（避開固定表頭＋膠囊列） */
