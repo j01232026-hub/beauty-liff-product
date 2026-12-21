@@ -28,6 +28,7 @@ type EmailShop = Pick<
   | "accentColor"
   | "backgroundColor"
   | "lineOaUrl"
+  | "contactEmail"
 >;
 
 export type AppointmentEmailData = {
@@ -94,16 +95,23 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
   const sans =
     "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 
+  const addressLinkHtml = (address: string, color: string) =>
+    `<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer" style="color:${color};text-decoration:none;">${escapeHtml(address)}</a>`;
+
   const sectionTitleHtml = (title?: string) =>
     title
-      ? `<h2 style="margin:0 0 8px;font-family:${serif};font-size:16px;font-weight:600;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(title)}</h2>`
+      ? `<h2 style="margin:0 0 8px;font-family:${serif};font-size:17px;font-weight:600;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(title)}</h2>`
       : "";
 
   const rowsHtml = options.rows?.length
-    ? `${sectionTitleHtml(options.rowsTitle)}<div style="margin:0 0 18px;padding:4px 16px;background:${bg};border-radius:12px;">${options.rows
+    ? `${sectionTitleHtml(options.rowsTitle)}<div class="email-info-box" style="width:100%;box-sizing:border-box;margin:0 0 20px;padding:16px;background:${bg};border-radius:16px;">${options.rows
         .map(
           (row) =>
-            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:10px 0;font-size:13px;line-height:1.5;color:${inkSoft};white-space:nowrap;vertical-align:top;">${escapeHtml(row.label)}</td><td align="right" style="padding:10px 0 10px 12px;font-size:16px;line-height:1.5;font-weight:600;color:${ink};word-break:break-word;">${escapeHtml(row.value)}</td></tr></table>`,
+            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:10px 0;font-size:13px;line-height:1.5;color:${inkSoft};white-space:nowrap;vertical-align:top;">${escapeHtml(row.label)}</td><td align="right" style="padding:10px 0 10px 12px;font-size:16px;line-height:1.5;font-weight:600;color:${ink};word-break:break-word;">${
+              row.label === "地址"
+                ? addressLinkHtml(row.value, ink)
+                : escapeHtml(row.value)
+            }</td></tr></table>`,
         )
         .join("")}</div>`
     : "";
@@ -118,14 +126,21 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
     : "";
 
   const buttonHtml = options.primaryButton
-    ? `<div style="margin:20px 0 8px;text-align:center;"><a href="${escapeHtml(options.primaryButton.url)}" style="display:inline-block;padding:14px 26px;background:${ink};color:#ffffff;font-size:16px;font-weight:600;letter-spacing:0.04em;text-decoration:none;border-radius:12px;">${escapeHtml(options.primaryButton.label)}</a></div>`
+    ? `<div style="margin:20px 0 8px;"><a href="${escapeHtml(options.primaryButton.url)}" style="display:block;width:100%;box-sizing:border-box;min-height:48px;padding:14px 20px;background:${ink};color:#ffffff;font-size:16px;font-weight:600;letter-spacing:0.04em;line-height:20px;text-align:center;text-decoration:none;border-radius:999px;">${escapeHtml(options.primaryButton.label)}</a></div>`
     : "";
 
   const linkHtml = options.link
     ? `<div style="margin:10px 0 0;text-align:center;"><a href="${escapeHtml(options.link.url)}" style="font-size:14px;line-height:1.6;color:${inkSoft};text-decoration:underline;">${escapeHtml(options.link.label)}</a></div>`
     : "";
 
-  const footerParts = [shop.name, shop.address, shop.phone].filter(Boolean);
+  const footerInfoParts: string[] = [];
+  if (shop.name) footerInfoParts.push(escapeHtml(shop.name));
+  if (shop.address) footerInfoParts.push(addressLinkHtml(shop.address, muted));
+  if (shop.phone) footerInfoParts.push(escapeHtml(shop.phone));
+  const footerInfoHtml = footerInfoParts.join(" ・ ");
+  const replyNote = shop.contactEmail?.trim()
+    ? "回覆此信即可聯繫店家"
+    : "此信件由系統自動寄出，請勿直接回覆";
 
   return `<!doctype html>
 <html lang="zh-Hant">
@@ -133,18 +148,24 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(options.heading)}</title>
+<style>
+@media only screen and (max-width: 620px) {
+  .email-outer { padding: 0 !important; }
+  .email-card { border-radius: 0 !important; }
+}
+</style>
 </head>
 <body style="margin:0;padding:0;background:${bg};font-family:${sans};color:${ink};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};padding:24px 16px;">
+<table role="presentation" class="email-outer" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};padding:24px;">
 <tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${card};border-radius:18px;overflow:hidden;box-shadow:0 2px 10px rgba(74,55,47,0.06);">
-<tr><td style="padding:26px 20px 10px;text-align:center;">
-${shop.nameEn ? `<p style="margin:0 0 6px;font-size:12px;line-height:1.5;letter-spacing:0.22em;color:${accent};">${escapeHtml(shop.nameEn)}</p>` : ""}
+<table role="presentation" class="email-card" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${card};border-radius:18px;overflow:hidden;box-shadow:0 2px 10px rgba(74,55,47,0.06);">
+<tr><td class="email-content" style="padding:28px 20px;">
+<div style="margin:0 0 22px;text-align:center;">
+${shop.nameEn ? `<p style="margin:0 0 6px;font-size:13px;line-height:1.5;letter-spacing:0.22em;color:${accent};">${escapeHtml(shop.nameEn)}</p>` : ""}
 <p style="margin:0;font-family:${serif};font-size:24px;font-weight:600;letter-spacing:0.1em;line-height:1.4;color:${ink};">${escapeHtml(shop.name)}</p>
 <div style="width:36px;height:4px;margin:12px auto 0;border-radius:2px;background:${accent};"></div>
-</td></tr>
-<tr><td style="padding:18px 20px 22px;">
-<h1 style="margin:0 0 12px;font-family:${serif};font-size:19px;font-weight:600;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(options.heading)}</h1>
+</div>
+<h1 style="margin:0 0 12px;font-family:${serif};font-size:17px;font-weight:600;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(options.heading)}</h1>
 ${options.intro ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.8;color:${inkSoft};">${escapeHtml(options.intro)}</p>` : ""}
 ${rowsHtml}
 ${paragraphsHtml}
@@ -152,11 +173,11 @@ ${buttonHtml}
 ${linkHtml}
 ${options.footerNote ? `<p style="margin:16px 0 0;padding:12px 14px;background:${soft};border-radius:12px;font-size:13px;line-height:1.7;color:${inkSoft};">${escapeHtml(options.footerNote)}</p>` : ""}
 </td></tr>
-<tr><td style="padding:14px 20px 20px;text-align:center;border-top:1px solid ${soft};">
-<p style="margin:0;font-size:13px;line-height:1.7;color:${muted};">${escapeHtml(footerParts.join(" ・ "))}</p>
+<tr><td class="email-footer" width="100%" style="width:100%;box-sizing:border-box;padding:16px 20px;background:${bg};text-align:center;">
+${footerInfoHtml ? `<p style="margin:0 0 4px;font-size:13px;line-height:1.7;color:${muted};">${footerInfoHtml}</p>` : ""}
+<p style="margin:0;font-size:13px;line-height:1.7;color:${muted};">${escapeHtml(replyNote)}</p>
 </td></tr>
 </table>
-<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:${muted};">此信件由系統自動寄出，請勿直接回覆。</p>
 </td></tr>
 </table>
 </body>
