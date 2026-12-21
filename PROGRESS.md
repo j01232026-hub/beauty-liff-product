@@ -46,10 +46,34 @@
     - 已將測試候補還原為 offered 並延長認領期限至 2026-12-22 13:30，另提供一鍵還原 SQL：`supabase/manual/restore_waitlist_claim_20261222.sql`。
     - 已用同一流程端到端驗證：登記候補（固定時段顯示）→ 取消同時段預約 → 產生 waitlist_offer 通知（sent）→ 認領成功 → 建立正式預約（旺季訂金 pending）→ 行事曆預約紀錄（測試資料已清理）。
 
+  - **效能修正：預約送出**
+    - 先量測再優化（本機 dev + 正式 Supabase，remote DB 單次 roundtrip 約 140–180ms）。
+    - **基線（優化前）**
+      - `createBookingAction` 一般預約總計 3316ms：shop 198、service 176、staff_services 166、staff_members 180、working_hours 183、waitlist_holds 504、conflict_check 161、customer_upsert 288、peak_config 146、appointment_insert 181、wallet_deposit 0、notifications_email 1133、revalidate 0；阻塞查詢約 22 次。
+      - 旺季預約總計 3113ms：notifications_email 1140、customer_upsert 306、shop 184、service 180、staff_services 156、staff_members 143、working_hours 165、waitlist_holds 190、conflict_check 165、peak_config 157、appointment_insert 161、wallet_deposit 165。
+      - 候補認領總計 3960ms：entry_validate 185、conflict_check 520、customer_lookup 159、claim_lock 364、create_booking_action 2595（內含 notifications_email 1004、customer_upsert 281、waitlist_holds 154 等）、save_claimed_appointment 137、revalidate 0；阻塞查詢約 29 次。
+      - 最慢兩步：`createBookingAction` 為 **notifications_email 1133ms**、**waitlist_holds 504ms**（旺季為 notifications_email 1140ms、customer_upsert 306ms）；候補認領為 **create_booking_action 2595ms**、**conflict_check 520ms**。
+      - 成功頁 GET 1416ms（含首次 generate-params 1002ms）；使用者實測點擊送出到完成頁約 10 秒。
+    - **優化措施**
+      - Email／通知移出請求路徑：預約寫入成功即回傳，`after()` 背景執行通知佇列寫入與確認信寄送；寄送失敗只記錄並保留 pending/failed 由 Cron 重試，不影響預約結果。新增 `enqueueBookingCreatedNotifications`、`dispatchBookingConfirmationNotification`，`dispatchNotificationById` 失敗會 markFailed。
+      - 店家設定沿用 `getShopSettingsCached()`（`"use cache"`），同請求不重查 `shops`。
+      - 無依賴查詢改 `Promise.all` 並行：服務／員工關聯／員工／班表／既有客人／其他候補保留；衝突檢查只查 id 與時間範圍並與客人 update/insert 並行；錢包餘額查詢與建立預約並行。
+      - 客人 upsert 改 lookup + update/insert（避開 partial unique index 無法 ON CONFLICT 的限制），既有客人資料未變更時 0 次寫入。
+      - 候補認領：入口查詢一併內嵌客人資料（少一次查詢）；認領鎖定後直接由 `createBookingAction`（排除自己）做衝突檢查與建立，移除重複的同步衝突查詢；`claimed_appointment_id` 回寫移到 `after()` 背景（idempotent fallback 保留）。
+      - 送出按鈕按下立即顯示「預約中…」並停用，加 `submittingRef` 防重複點擊；成功後以 `router.push` 導向成功頁。
+      - 成功頁改為單次 `Promise.all` 查預約（內嵌 `staff_members(display_name)`）與店家設定，不再重查整包資料。
+    - **優化後量測**
+      - 一般預約：`createBookingAction` 約 541–573ms（shop_settings 1–2、parallel_lookups 約 202–258、conflict_and_customer 約 150–200、appointment_insert 約 150–180、wallet 0、after 通知 0）；POST 約 1.1–1.4s；成功頁 234–249ms；瀏覽器點擊到完成頁 **約 1.36 秒**。
+      - 旺季訂金預約：`createBookingAction` 約 926ms（parallel_lookups 約 570 為該次網路波動、conflict_and_customer 174、appointment_insert 179）；成功頁 217ms；瀏覽器點擊到完成頁 **約 1.75 秒**，成功頁顯示旺季訂金保留狀態。
+      - 候補認領：`claimWaitlistEntryAction` 約 972ms（entry_validate 199、claim_lock 156、create_booking_action 617、背景回寫 0）；POST 1193ms；成功頁 234ms；瀏覽器點擊到完成頁 **約 1.79 秒**。
+      - 查詢次數：一般／旺季阻塞查詢約 10–11 次（背景通知約 9 次不擋回應）；候補認領阻塞查詢約 10 次（原約 29 次），另有背景 `claimed_appointment_id` 回寫與通知寄送；背景通知已在 dev 日誌確認執行（本機未設 Resend 金鑰時安全保留 pending 待 Cron 重試）。
+    - 驗證：一般預約、旺季訂金預約、候補認領三條路徑各測一次，送出到完成頁皆在 2 秒內；`npm run lint`、`npm run build` 通過；測試資料已清理。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
 - `supabase/migrations/20261221_0016_waitlist_claim_fix.sql`：候補認領建立的正式預約關聯欄位（`claimed_appointment_id`，可重複執行）。
+- 本回合無新增 migration。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正已完成，通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正已完成；預約送出效能修正完成（背景寄信、查詢並行、按鈕防重複、成功頁輕量化），三條預約路徑送出到完成頁皆 < 2 秒，通過 `npm run lint`、`npm run build`。

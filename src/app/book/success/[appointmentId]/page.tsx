@@ -46,33 +46,48 @@ export default async function BookingSuccessPage({
   const supabase = getSupabaseAdmin();
   if (!supabase) return <NotFound />;
 
-  const { data: appointment } = await supabase
-    .from("appointments")
-    .select(
-      "id, shop_id, staff_id, customer_id, customer_name, service_name, starts_at, ends_at, status, price_snapshot, deposit_amount, deposit_status, deposit_due_at, transfer_last5",
-    )
-    .eq("id", appointmentId)
-    .eq("status", "confirmed")
-    .maybeSingle();
-
-  if (!appointment) return <NotFound />;
-
-  const [shop, staffResult] = await Promise.all([
+  // 成功頁只查一次預約（內嵌美容師名稱）並與快取店家設定並行，不重查整包資料
+  const [appointmentResult, shop] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select(
+        "id, shop_id, staff_id, customer_id, customer_name, service_name, starts_at, ends_at, status, price_snapshot, deposit_amount, deposit_status, deposit_due_at, transfer_last5, staff_members(display_name)",
+      )
+      .eq("id", appointmentId)
+      .eq("status", "confirmed")
+      .maybeSingle(),
     getCurrentShopSettings(),
-    appointment.staff_id
-      ? supabase
-          .from("staff_members")
-          .select("display_name")
-          .eq("id", appointment.staff_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
   ]);
+
+  const appointment = appointmentResult.data as
+    | {
+        id: string;
+        shop_id: string;
+        staff_id: string | null;
+        customer_name: string;
+        service_name: string;
+        starts_at: string;
+        ends_at: string;
+        price_snapshot: number | null;
+        deposit_amount: number | null;
+        deposit_status: string | null;
+        deposit_due_at: string | null;
+        transfer_last5: string | null;
+        staff_members?:
+          | { display_name?: string | null }
+          | { display_name?: string | null }[]
+          | null;
+      }
+    | null;
+  if (!appointment) return <NotFound />;
 
   const shopRow = shop && shop.id === appointment.shop_id ? shop : null;
   if (!shopRow) return <NotFound />;
 
+  const staffEmbed = appointment.staff_members;
   const staffName =
-    (staffResult.data as { display_name: string } | null)?.display_name ?? "—";
+    (Array.isArray(staffEmbed) ? staffEmbed[0] : staffEmbed)?.display_name ??
+    "—";
 
   const start = isoToTaipeiParts(String(appointment.starts_at));
   const end = isoToTaipeiParts(String(appointment.ends_at));

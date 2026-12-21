@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type FormEvent } from "react";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -195,8 +196,10 @@ export default function BookingFlow(props: BookingFlowProps) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const submittingRef = useRef(false);
 
   const currentStaffList = staffListFor(staffKey);
   const selectedStaff =
@@ -237,6 +240,7 @@ export default function BookingFlow(props: BookingFlowProps) {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
 
     if (!selectedDate) {
@@ -261,24 +265,31 @@ export default function BookingFlow(props: BookingFlowProps) {
       return;
     }
 
+    submittingRef.current = true;
     setPending(true);
-    const result = await createBookingAction({
-      serviceId: props.service.id,
-      staffId: staffKey === "any" ? null : staffKey,
-      date: selectedDate,
-      startTime: formatMinutes(selectedTime),
-      customerName,
-      phone,
-      email,
-      note,
-    });
-    setPending(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    try {
+      const result = await createBookingAction({
+        serviceId: props.service.id,
+        staffId: staffKey === "any" ? null : staffKey,
+        date: selectedDate,
+        startTime: formatMinutes(selectedTime),
+        customerName,
+        phone,
+        email,
+        note,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        setPending(false);
+        submittingRef.current = false;
+        return;
+      }
+      router.push(`/book/success/${result.appointmentId}`);
+    } catch {
+      setError("預約送出失敗，請檢查網路後再試。");
+      setPending(false);
+      submittingRef.current = false;
     }
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign(`/book/success/${result.appointmentId}`);
   };
 
   return (
@@ -519,7 +530,7 @@ export default function BookingFlow(props: BookingFlowProps) {
             className={styles.submitButton}
             disabled={pending}
           >
-            {pending ? "送出中…" : "送出預約"}
+            {pending ? "預約中…" : "送出預約"}
           </button>
         </div>
       </div>

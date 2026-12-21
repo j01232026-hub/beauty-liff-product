@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import {
   addDays,
   parseDateString,
@@ -9,9 +10,14 @@ import {
   todayInTaipei,
 } from "@/lib/calendar";
 import { isPeakDate, normalizeDepositStatus } from "@/lib/deposit";
-import { reserveWalletDeposit } from "@/lib/deposit-server";
+import { reserveWalletDepositWithBalance } from "@/lib/deposit-server";
+import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { scheduleBookingCreatedNotifications } from "@/lib/notifications";
+import {
+  dispatchBookingConfirmationNotification,
+  enqueueBookingCreatedNotifications,
+} from "@/lib/notifications";
+import { getWalletBalances } from "@/lib/wallet";
 
 export type CreateBookingResult =
   | {
@@ -28,6 +34,76 @@ export type CreateBookingResult =
 
 const CONFLICT_MESSAGE = "剛剛被預約了，請選其他時間";
 
+// 已在前一層並行查過客人是否存在；這裡只做必要的更新/新增（多半 0～1 次查詢）
+async function upsertCustomerAfterLookup(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  existing: { id: string; name: string | null; email: string | null } | null,
+  input: {
+    shopId: string;
+    name: string;
+    phone: string;
+    email: string;
+    nowIso: string;
+  },
+): Promise<{ ok: true; customerId: string } | { ok: false; error: string }> {
+  if (existing) {
+    const nextEmail = input.email || existing.email || null;
+    if (existing.name === input.name && (existing.email ?? null) === nextEmail) {
+      return { ok: true, customerId: existing.id };
+    }
+    const { error: updateError } = await supabase
+      .from("customers")
+      .update({
+        name: input.name,
+        email: nextEmail,
+        updated_at: input.nowIso,
+      })
+      .eq("id", existing.id);
+    if (updateError) {
+      console.error("[create-booking] 客人資料更新失敗", {
+        customerId: existing.id,
+        message: updateError.message,
+        code: updateError.code,
+      });
+    }
+    return { ok: true, customerId: existing.id };
+  }
+
+  const { data: inserted, error: insertError } = await supabase
+    .from("customers")
+    .insert({
+      shop_id: input.shopId,
+      name: input.name,
+      phone: input.phone,
+      email: input.email || null,
+    })
+    .select("id")
+    .maybeSingle();
+  if (!insertError && inserted && (inserted as { id?: string }).id) {
+    return { ok: true, customerId: String((inserted as { id: string }).id) };
+  }
+
+  console.error("[create-booking] 客人建立失敗", {
+    shopId: input.shopId,
+    message: insertError?.message,
+    code: insertError?.code,
+  });
+  // 同時送出造成唯一鍵衝突：改查已建立資料
+  const { data: retryCustomer } = await supabase
+    .from("customers")
+    .select("id")
+    .eq("shop_id", input.shopId)
+    .eq("phone", input.phone)
+    .maybeSingle();
+  if (retryCustomer && (retryCustomer as { id?: string }).id) {
+    return {
+      ok: true,
+      customerId: String((retryCustomer as { id: string }).id),
+    };
+  }
+  return { ok: false, error: "預約建立失敗，請稍後再試。" };
+}
+
 export async function createBookingAction(input: {
   serviceId: string;
   staffId: string | null;
@@ -39,12 +115,13 @@ export async function createBookingAction(input: {
   note: string;
   // 候補認領時傳入自己的候補 id，衝突檢查排除自己的保留占用
   excludeWaitlistEntryId?: string | null;
+  // 候補認領已取得客人檔案 id，可省去再次查詢/upsert
+  knownCustomerId?: string | null;
 }): Promise<CreateBookingResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) {
     return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
   }
-
   const customerName = input.customerName.trim();
   if (!customerName) return { ok: false, error: "請填寫姓名。" };
   const phone = input.phone.replace(/[\s-]/g, "");
@@ -68,77 +145,125 @@ export async function createBookingAction(input: {
     return { ok: false, error: "時間格式不正確。" };
   }
 
-  const { data: shop } = await supabase
-    .from("shops")
-    .select("id, open_time, close_time, closed_weekdays")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  // 同一請求／跨請求共用已快取的店家設定（含旺季設定），不重複查 shops
+  const shop = await getShopSettingsCached();
   if (!shop) return { ok: false, error: "找不到店家資料。" };
+  const shopId = shop.id;
 
   const parsedDate = parseDateString(input.date);
   if (!parsedDate) return { ok: false, error: "日期格式不正確。" };
-  const closedWeekdays: number[] = Array.isArray(shop.closed_weekdays)
-    ? shop.closed_weekdays.map(Number)
-    : [];
-  if (closedWeekdays.includes(parsedDate.weekday)) {
+  if (shop.closedWeekdays.includes(parsedDate.weekday)) {
     return { ok: false, error: "當天為公休日，請選擇其他日期。" };
   }
 
-  const { data: service } = await supabase
-    .from("services")
-    .select(
-      "id, name, price, trial_price, duration_minutes, is_active, is_displayed, is_bookable",
-    )
-    .eq("id", input.serviceId)
-    .eq("shop_id", shop.id)
-    .eq("is_active", true)
-    .eq("is_displayed", true)
-    .eq("is_bookable", true)
-    .maybeSingle();
+  // 互相不依賴的查詢一次並行：服務、美容師關聯、美容師、班表、候補保留、客人是否存在
+  const [
+    serviceResult,
+    linksResult,
+    membersResult,
+    hoursResult,
+    customerLookupResult,
+    offeredResult,
+  ] = await Promise.all([
+      supabase
+        .from("services")
+        .select(
+          "id, name, price, trial_price, duration_minutes, is_active, is_displayed, is_bookable",
+        )
+        .eq("id", input.serviceId)
+        .eq("shop_id", shopId)
+        .eq("is_active", true)
+        .eq("is_displayed", true)
+        .eq("is_bookable", true)
+        .maybeSingle(),
+      supabase
+        .from("staff_services")
+        .select("staff_id, duration_minutes")
+        .eq("shop_id", shopId)
+        .eq("service_id", input.serviceId),
+      supabase
+        .from("staff_members")
+        .select("id, display_name, created_at")
+        .eq("shop_id", shopId)
+        .eq("is_active", true)
+        .eq("is_service_provider", true)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("staff_working_hours")
+        .select("staff_id, weekday, start_time, end_time, is_working")
+        .eq("shop_id", shopId)
+        .eq("weekday", parsedDate.weekday),
+      input.knownCustomerId
+        ? Promise.resolve({ data: null, error: null })
+        : supabase
+            .from("customers")
+            .select("id, name, email")
+            .eq("shop_id", shopId)
+            .eq("phone", phone)
+            .maybeSingle(),
+      (async () => {
+        try {
+          let offeredQuery = supabase
+            .from("waitlist_entries")
+            .select(
+              "id, offered_start, offered_ends_at, offered_staff_id, service_id",
+            )
+            .eq("shop_id", shopId)
+            .eq("date", input.date)
+            .eq("status", "offered")
+            .not("offered_start", "is", null);
+          if (input.excludeWaitlistEntryId) {
+            offeredQuery = offeredQuery.neq(
+              "id",
+              input.excludeWaitlistEntryId,
+            );
+          }
+          return await offeredQuery;
+        } catch (error) {
+          return {
+            data: null,
+            error: {
+              code: "42P01",
+              message: error instanceof Error ? error.message : String(error),
+            },
+          };
+        }
+      })(),
+    ]);
+
+  const service = serviceResult.data as {
+    id: string;
+    name: string;
+    price: number | null;
+    trial_price: number | null;
+    duration_minutes: number | null;
+  } | null;
   if (!service) {
     return { ok: false, error: "此服務目前不開放線上預約。" };
   }
 
-  const { data: linkRows } = await supabase
-    .from("staff_services")
-    .select("staff_id, duration_minutes")
-    .eq("shop_id", shop.id)
-    .eq("service_id", service.id);
-  const links = (linkRows ?? []) as {
+  const links = (linksResult.data ?? []) as {
     staff_id: string;
     duration_minutes: number | null;
   }[];
   if (links.length === 0) {
     return { ok: false, error: "此服務目前尚無可預約的美容師。" };
   }
-
-  const { data: memberRows } = await supabase
-    .from("staff_members")
-    .select("id, display_name, created_at")
-    .eq("shop_id", shop.id)
-    .eq("is_active", true)
-    .eq("is_service_provider", true)
-    .in(
-      "id",
-      links.map((row) => row.staff_id),
-    )
-    .order("created_at", { ascending: true });
   const linkByStaff = new Map(
     links.map((row) => [row.staff_id, row.duration_minutes]),
   );
 
-  let candidates = ((memberRows ?? []) as {
+  let candidates = ((membersResult.data ?? []) as {
     id: string;
     display_name: string;
     created_at: string;
   }[])
+    .filter((member) => linkByStaff.has(member.id))
     .map((member) => ({
       id: member.id,
       name: member.display_name,
       durationMinutes:
-        linkByStaff.get(member.id) ?? service.duration_minutes,
+        linkByStaff.get(member.id) ?? Number(service.duration_minutes ?? 60),
     }))
     .filter(
       (member) =>
@@ -161,32 +286,17 @@ export async function createBookingAction(input: {
     return { ok: false, error: "此時段已無法預約，請選其他時間。" };
   }
 
-  const shopOpenMinutes = timeToMinutes(
-    String(shop.open_time ?? "10:00").slice(0, 5),
-  );
-  const shopCloseMinutes = timeToMinutes(
-    String(shop.close_time ?? "19:00").slice(0, 5),
-  );
-  if (
-    shopOpenMinutes !== null &&
-    startMinutes < shopOpenMinutes
-  ) {
+  const shopOpenMinutes = timeToMinutes(shop.openTime || "10:00");
+  const shopCloseMinutes = timeToMinutes(shop.closeTime || "19:00");
+  if (shopOpenMinutes !== null && startMinutes < shopOpenMinutes) {
     return { ok: false, error: "此時段已無法預約，請選其他時間。" };
   }
   const shopCloseMs =
     shopCloseMinutes !== null
-      ? new Date(taipeiLocalToIso(input.date, formatTime(shopCloseMinutes))).getTime()
+      ? new Date(
+          taipeiLocalToIso(input.date, formatTime(shopCloseMinutes)),
+        ).getTime()
       : null;
-
-  const { data: hourRows } = await supabase
-    .from("staff_working_hours")
-    .select("staff_id, weekday, start_time, end_time, is_working")
-    .eq("shop_id", shop.id)
-    .eq("weekday", parsedDate.weekday)
-    .in(
-      "staff_id",
-      candidates.map((member) => member.id),
-    );
 
   type HourRow = {
     staff_id: string;
@@ -195,65 +305,16 @@ export async function createBookingAction(input: {
     is_working: boolean;
   };
   const hoursByStaff = new Map<string, HourRow>();
-  for (const row of (hourRows ?? []) as HourRow[]) {
+  for (const row of (hoursResult.data ?? []) as HourRow[]) {
     hoursByStaff.set(row.staff_id, row);
   }
 
-  let chosen: (typeof candidates)[number] | null = null;
-  let chosenEndsAt: string | null = null;
-  let sawOccupiedConflict = false;
+  type EligibleCandidate = (typeof candidates)[number] & {
+    endsAtMs: number;
+    endsAtIso: string;
+  };
+  const eligible: EligibleCandidate[] = [];
   let sawScheduleRejection = false;
-
-  // 候補認領中（offered）的時段視為占用（認領時排除自己的候補）
-  let offeredEntries: {
-    id: string;
-    offered_start: string | null;
-    offered_ends_at: string | null;
-    offered_staff_id: string | null;
-    service_id: string;
-  }[] = [];
-  const offeredDurationById = new Map<string, number>();
-  try {
-    let offeredQuery = supabase
-      .from("waitlist_entries")
-      .select(
-        "id, offered_start, offered_ends_at, offered_staff_id, service_id",
-      )
-      .eq("shop_id", shop.id)
-      .eq("date", input.date)
-      .eq("status", "offered")
-      .not("offered_start", "is", null);
-    if (input.excludeWaitlistEntryId) {
-      offeredQuery = offeredQuery.neq("id", input.excludeWaitlistEntryId);
-    }
-    const [offeredResult, durationResult] = await Promise.all([
-      offeredQuery,
-      supabase
-        .from("services")
-        .select("id, duration_minutes")
-        .eq("shop_id", shop.id),
-    ]);
-    if (!offeredResult.error) {
-      offeredEntries = (offeredResult.data ?? []) as typeof offeredEntries;
-    } else if (
-      offeredResult.error.code !== "42P01" &&
-      offeredResult.error.code !== "PGRST204"
-    ) {
-      console.error("[create-booking] 查詢候補保留占用失敗", {
-        date: input.date,
-        message: offeredResult.error.message,
-      });
-    }
-    for (const row of (durationResult.data ?? []) as {
-      id: string;
-      duration_minutes: number | null;
-    }[]) {
-      offeredDurationById.set(row.id, Number(row.duration_minutes ?? 60));
-    }
-  } catch {
-    // 舊資料庫沒有 waitlist_entries 時忽略
-  }
-
   for (const candidate of candidates) {
     const hourRow = hoursByStaff.get(candidate.id);
     if (!hourRow || !hourRow.is_working) {
@@ -266,15 +327,14 @@ export async function createBookingAction(input: {
     const shiftEndMinutes = timeToMinutes(
       String(hourRow.end_time).slice(0, 5),
     );
-    if (shiftStartMinutes === null || shiftEndMinutes === null) {
+    if (
+      shiftStartMinutes === null ||
+      shiftEndMinutes === null ||
+      shiftEndMinutes <= shiftStartMinutes
+    ) {
       sawScheduleRejection = true;
       continue;
     }
-    if (shiftEndMinutes <= shiftStartMinutes) {
-      sawScheduleRejection = true;
-      continue;
-    }
-
     const shiftStartMs = new Date(
       taipeiLocalToIso(input.date, formatTime(shiftStartMinutes)),
     ).getTime();
@@ -282,7 +342,6 @@ export async function createBookingAction(input: {
       taipeiLocalToIso(input.date, formatTime(shiftEndMinutes)),
     ).getTime();
     const endsAtMs = startMs + candidate.durationMinutes * 60_000;
-
     if (startMs < shiftStartMs || endsAtMs > shiftEndMs) {
       sawScheduleRejection = true;
       continue;
@@ -291,28 +350,116 @@ export async function createBookingAction(input: {
       sawScheduleRejection = true;
       continue;
     }
+    eligible.push({
+      ...candidate,
+      endsAtMs,
+      endsAtIso: new Date(endsAtMs).toISOString(),
+    });
+  }
 
-    const candidateEndsIso = new Date(endsAtMs).toISOString();
+  // 候補保留占用（只查當天 offered，結束時間缺漏才補查服務時長）
+  const offeredEntries = (
+    offeredResult.error ? [] : (offeredResult.data ?? [])
+  ) as {
+    id: string;
+    offered_start: string | null;
+    offered_ends_at: string | null;
+    offered_staff_id: string | null;
+    service_id: string;
+  }[];
+  if (
+    offeredResult.error &&
+    offeredResult.error.code !== "42P01" &&
+    offeredResult.error.code !== "PGRST204"
+  ) {
+    console.error("[create-booking] 查詢候補保留占用失敗", {
+      date: input.date,
+      message: offeredResult.error.message,
+    });
+  }
+  const offeredDurationById = new Map<string, number>([
+    [service.id, Number(service.duration_minutes ?? 60) || 60],
+  ]);
+  const missingDurationIds = Array.from(
+    new Set(
+      offeredEntries
+        .filter(
+          (entry) =>
+            !entry.offered_ends_at &&
+            !offeredDurationById.has(entry.service_id),
+        )
+        .map((entry) => entry.service_id),
+    ),
+  );
+  if (missingDurationIds.length > 0) {
+    const { data: durationRows } = await supabase
+      .from("services")
+      .select("id, duration_minutes")
+      .eq("shop_id", shopId)
+      .in("id", missingDurationIds);
+    for (const row of (durationRows ?? []) as {
+      id: string;
+      duration_minutes: number | null;
+    }[]) {
+      offeredDurationById.set(row.id, Number(row.duration_minutes ?? 60) || 60);
+    }
+  }
 
-    const [appointmentsResult, blocksResult] = await Promise.all([
-      supabase
-        .from("appointments")
-        .select("id")
-        .eq("shop_id", shop.id)
-        .eq("staff_id", candidate.id)
-        .neq("status", "cancelled")
-        .lt("starts_at", candidateEndsIso)
-        .gt("ends_at", startsAt)
-        .limit(1),
-      supabase
-        .from("schedule_blocks")
-        .select("id")
-        .eq("shop_id", shop.id)
-        .or(`staff_id.eq.${candidate.id},staff_id.is.null`)
-        .lt("starts_at", candidateEndsIso)
-        .gt("ends_at", startsAt)
-        .limit(1),
-    ]);
+  // 衝突查詢與客人資料更新/新增互不依賴，一起並行
+  const nowIso = new Date().toISOString();
+  const existingCustomer = customerLookupResult.error
+    ? null
+    : ((customerLookupResult.data ?? null) as {
+        id: string;
+        name: string | null;
+        email: string | null;
+      } | null);
+  const customerPromise = input.knownCustomerId
+    ? Promise.resolve({
+        ok: true as const,
+        customerId: input.knownCustomerId,
+      })
+    : upsertCustomerAfterLookup(supabase, existingCustomer, {
+        shopId,
+        name: customerName,
+        phone,
+        email,
+        nowIso,
+      });
+  const [conflictChecks, customerResult] = await Promise.all([
+    Promise.all(
+      eligible.map(async (candidate) => {
+        const [appointmentsResult, blocksResult] = await Promise.all([
+          supabase
+            .from("appointments")
+            .select("id")
+            .eq("shop_id", shopId)
+            .eq("staff_id", candidate.id)
+            .neq("status", "cancelled")
+            .lt("starts_at", candidate.endsAtIso)
+            .gt("ends_at", startsAt)
+            .limit(1),
+          supabase
+            .from("schedule_blocks")
+            .select("id")
+            .eq("shop_id", shopId)
+            .or(`staff_id.eq.${candidate.id},staff_id.is.null`)
+            .lt("starts_at", candidate.endsAtIso)
+            .gt("ends_at", startsAt)
+            .limit(1),
+        ]);
+        return { candidate, appointmentsResult, blocksResult };
+      }),
+    ),
+    customerPromise,
+  ]);
+  if (!customerResult.ok) return customerResult;
+  const customerId = customerResult.customerId;
+
+  let chosen: EligibleCandidate | null = null;
+  let sawOccupiedConflict = false;
+  for (const check of conflictChecks) {
+    const { candidate, appointmentsResult, blocksResult } = check;
     if (appointmentsResult.error || blocksResult.error) {
       console.error("[create-booking] 檢查時段衝突失敗", {
         date: input.date,
@@ -327,7 +474,6 @@ export async function createBookingAction(input: {
         error: "檢查時段時發生錯誤，請稍後再試。",
       };
     }
-
     if (
       (appointmentsResult.data ?? []).length > 0 ||
       (blocksResult.data ?? []).length > 0
@@ -335,7 +481,6 @@ export async function createBookingAction(input: {
       sawOccupiedConflict = true;
       continue;
     }
-
     const offeredConflict = offeredEntries.some((entry) => {
       if (!entry.offered_start) return false;
       if (
@@ -355,19 +500,17 @@ export async function createBookingAction(input: {
         ? new Date(entry.offered_ends_at).getTime()
         : oStart +
           (offeredDurationById.get(entry.service_id) ?? 60) * 60_000;
-      return startMs < oEnd && endsAtMs > oStart;
+      return startMs < oEnd && candidate.endsAtMs > oStart;
     });
     if (offeredConflict) {
       sawOccupiedConflict = true;
       continue;
     }
-
     chosen = candidate;
-    chosenEndsAt = candidateEndsIso;
     break;
   }
 
-  if (!chosen || !chosenEndsAt) {
+  if (!chosen) {
     if (sawOccupiedConflict) {
       return { ok: false, code: "conflict", error: CONFLICT_MESSAGE };
     }
@@ -384,111 +527,16 @@ export async function createBookingAction(input: {
       error: "此時段目前無法預約，請選其他時間。",
     };
   }
+  const chosenEndsAt = chosen.endsAtIso;
 
-  // 以同店＋手機比對，更新或建立客人檔案
-  const nowIso = new Date().toISOString();
-  const { data: existingCustomer, error: customerLookupError } = await supabase
-    .from("customers")
-    .select("id, email")
-    .eq("shop_id", shop.id)
-    .eq("phone", phone)
-    .maybeSingle();
-  if (customerLookupError) {
-    return { ok: false, error: "預約建立失敗，請稍後再試。" };
-  }
-
-  let customerId: string | null = null;
-  if (existingCustomer) {
-    customerId = existingCustomer.id as string;
-    const { error: customerUpdateError } = await supabase
-      .from("customers")
-      .update({
-        name: customerName,
-        email: email || existingCustomer.email || null,
-        updated_at: nowIso,
-      })
-      .eq("id", customerId)
-      .eq("shop_id", shop.id);
-    if (customerUpdateError) {
-      return { ok: false, error: "預約建立失敗，請稍後再試。" };
-    }
-  } else {
-    const { data: newCustomer, error: customerInsertError } = await supabase
-      .from("customers")
-      .insert({
-        shop_id: shop.id,
-        name: customerName,
-        phone,
-        email: email || null,
-      })
-      .select("id")
-      .maybeSingle();
-    if (customerInsertError || !newCustomer) {
-      // 同時送出造成唯一鍵衝突時，重新查詢既有客人
-      const { data: retryCustomer } = await supabase
-        .from("customers")
-        .select("id")
-        .eq("shop_id", shop.id)
-        .eq("phone", phone)
-        .maybeSingle();
-      if (!retryCustomer) {
-        return { ok: false, error: "預約建立失敗，請稍後再試。" };
-      }
-      customerId = retryCustomer.id as string;
-    } else {
-      customerId = newCustomer.id as string;
-    }
-  }
-
-  const trimmedNote = String(input.note ?? "").trim();
-
-  // 旺季設定（獨立查詢，舊資料庫缺少欄位時不影響既有預約流程）
-  let peakConfig = {
-    peakMode: false,
-    peakStartDate: "",
-    peakEndDate: "",
-    depositAmount: 300,
-    dueHours: 2,
-    waiveMembers: true,
+  const peakConfig = {
+    peakMode: shop.peakMode,
+    peakStartDate: shop.peakStartDate,
+    peakEndDate: shop.peakEndDate,
+    depositAmount: shop.peakDepositAmount,
+    dueHours: shop.peakDepositDueHours,
+    waiveMembers: shop.peakDepositWaiveMembers,
   };
-  try {
-    const { data: peakRow, error: peakError } = await supabase
-      .from("shops")
-      .select(
-        "peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, peak_deposit_waive_members",
-      )
-      .eq("id", shop.id)
-      .maybeSingle();
-    if (!peakError && peakRow) {
-      const row = peakRow as {
-        peak_mode?: boolean | null;
-        peak_start_date?: string | null;
-        peak_end_date?: string | null;
-        peak_deposit_amount?: number | null;
-        peak_deposit_due_hours?: number | null;
-        peak_deposit_waive_members?: boolean | null;
-      };
-      peakConfig = {
-        peakMode: row.peak_mode === true,
-        peakStartDate: String(row.peak_start_date ?? "").slice(0, 10),
-        peakEndDate: String(row.peak_end_date ?? "").slice(0, 10),
-        depositAmount:
-          Number.isInteger(Number(row.peak_deposit_amount)) &&
-          Number(row.peak_deposit_amount) > 0
-            ? Number(row.peak_deposit_amount)
-            : 300,
-        dueHours:
-          Number.isInteger(Number(row.peak_deposit_due_hours)) &&
-          Number(row.peak_deposit_due_hours) > 0
-            ? Number(row.peak_deposit_due_hours)
-            : 2,
-        waiveMembers: row.peak_deposit_waive_members !== false,
-      };
-    }
-  } catch {
-    // 舊資料庫：維持非旺季
-  }
-
   const peakApplies = isPeakDate(
     {
       peakMode: peakConfig.peakMode,
@@ -502,30 +550,46 @@ export async function createBookingAction(input: {
     ? new Date(Date.now() + peakConfig.dueHours * 3_600_000).toISOString()
     : null;
 
-  const { data: inserted, error: insertError } = await supabase
-    .from("appointments")
-    .insert({
-      shop_id: shop.id,
-      staff_id: chosen.id,
-      customer_id: customerId,
-      service_id: service.id,
-      customer_name: customerName,
-      customer_phone: phone,
-      service_name: service.name,
-      price_snapshot: service.price ?? service.trial_price ?? null,
-      duration_minutes: chosen.durationMinutes,
-      starts_at: startsAt,
-      ends_at: chosenEndsAt,
-      status: "confirmed",
-      source: "customer",
-      note: trimmedNote || null,
-      deposit_amount: depositAmount,
-      deposit_status: peakApplies ? "pending" : "none",
-      deposit_due_at: depositDueAt,
-    })
-    .select("id")
-    .maybeSingle();
+  // 建立預約同時並行讀取儲值餘額（若需圈存）
+  const needWalletCheck = Boolean(
+    peakApplies &&
+      peakConfig.waiveMembers &&
+      customerId &&
+      depositAmount > 0,
+  );
+  const walletBalancesPromise = needWalletCheck && customerId
+    ? getWalletBalances(supabase, shopId, customerId)
+    : Promise.resolve(null);
+  const trimmedNote = String(input.note ?? "").trim();
+  const [insertResult, walletBalances] = await Promise.all([
+    supabase
+      .from("appointments")
+      .insert({
+        shop_id: shopId,
+        staff_id: chosen.id,
+        customer_id: customerId,
+        service_id: service.id,
+        customer_name: customerName,
+        customer_phone: phone,
+        service_name: service.name,
+        price_snapshot: service.price ?? service.trial_price ?? null,
+        duration_minutes: chosen.durationMinutes,
+        starts_at: startsAt,
+        ends_at: chosenEndsAt,
+        status: "confirmed",
+        source: "customer",
+        note: trimmedNote || null,
+        deposit_amount: depositAmount,
+        deposit_status: peakApplies ? "pending" : "none",
+        deposit_due_at: depositDueAt,
+      })
+      .select("id")
+      .maybeSingle(),
+    walletBalancesPromise,
+  ]);
 
+  const inserted = insertResult.data;
+  const insertError = insertResult.error;
   if (insertError || !inserted) {
     console.error("[create-booking] 建立預約失敗", {
       date: input.date,
@@ -541,7 +605,7 @@ export async function createBookingAction(input: {
       error: "預約建立失敗，請稍後再試。",
     };
   }
-
+  const appointmentId = String((inserted as { id: string }).id);
   let depositStatus: string = peakApplies ? "pending" : "none";
 
   // 儲值會員自動圈存訂金：餘額足夠且店家開啟免匯款時直接確認
@@ -549,13 +613,16 @@ export async function createBookingAction(input: {
     peakApplies &&
     peakConfig.waiveMembers &&
     customerId &&
-    depositAmount > 0
+    depositAmount > 0 &&
+    walletBalances?.ok &&
+    walletBalances.balances.stored_value >= depositAmount
   ) {
-    const reserved = await reserveWalletDeposit(supabase, {
-      shopId: shop.id,
+    const reserved = await reserveWalletDepositWithBalance(supabase, {
+      shopId,
       customerId,
-      appointmentId: inserted.id as string,
+      appointmentId,
       amount: depositAmount,
+      balance: walletBalances.balances.stored_value,
     });
     if (reserved) {
       const { error: updateError } = await supabase
@@ -565,28 +632,43 @@ export async function createBookingAction(input: {
           deposit_due_at: null,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", inserted.id)
-        .eq("shop_id", shop.id);
+        .eq("id", appointmentId)
+        .eq("shop_id", shopId);
       if (!updateError) depositStatus = normalizeDepositStatus("confirmed");
     }
   }
 
-  // 通知排程與寄信失敗不影響預約結果
-  try {
-    await scheduleBookingCreatedNotifications(supabase, {
-      shopId: shop.id,
-      customerId,
-      appointmentId: inserted.id as string,
-      startsAt,
-    });
-  } catch {
-    // 忽略通知錯誤
-  }
+  // 通知佇列寫入與寄信都在回應送出後由 after() 背景執行；失敗由 Cron 重試
+  after(async () => {
+    try {
+      const { confirmationNotificationId } =
+        await enqueueBookingCreatedNotifications(supabase, {
+          shopId,
+          customerId,
+          appointmentId,
+          startsAt,
+          notificationConfirm: shop.notificationConfirm,
+          notificationReminder: shop.notificationReminder,
+          hasEmail: Boolean(email),
+        });
+      if (confirmationNotificationId) {
+        await dispatchBookingConfirmationNotification(
+          supabase,
+          confirmationNotificationId,
+        );
+      }
+    } catch (error) {
+      console.error("[create-booking] 背景通知排程失敗（不影響預約）", {
+        appointmentId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
 
   revalidatePath("/admin/calendar");
   return {
     ok: true,
-    appointmentId: inserted.id as string,
+    appointmentId,
     depositRequired: peakApplies,
     depositStatus,
   };

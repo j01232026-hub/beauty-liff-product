@@ -6,6 +6,34 @@ import {
 } from "./deposit";
 import { getWalletBalances } from "./wallet";
 
+export async function reserveWalletDepositWithBalance(
+  supabase: SupabaseClient,
+  input: {
+    shopId: string;
+    customerId: string;
+    appointmentId: string;
+    amount: number;
+    balance: number;
+  },
+): Promise<boolean> {
+  try {
+    if (input.balance < input.amount) return false;
+    const { error } = await supabase.from("wallet_ledger").insert({
+      shop_id: input.shopId,
+      customer_id: input.customerId,
+      account: "stored_value",
+      change_amount: -input.amount,
+      balance_after: input.balance - input.amount,
+      kind: "deduct",
+      note: "旺季訂金圈存",
+      appointment_id: input.appointmentId,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function reserveWalletDeposit(
   supabase: SupabaseClient,
   input: {
@@ -22,19 +50,10 @@ export async function reserveWalletDeposit(
       input.customerId,
     );
     if (!balancesResult.ok) return false;
-    const balance = balancesResult.balances.stored_value;
-    if (balance < input.amount) return false;
-    const { error } = await supabase.from("wallet_ledger").insert({
-      shop_id: input.shopId,
-      customer_id: input.customerId,
-      account: "stored_value",
-      change_amount: -input.amount,
-      balance_after: balance - input.amount,
-      kind: "deduct",
-      note: "旺季訂金圈存",
-      appointment_id: input.appointmentId,
+    return reserveWalletDepositWithBalance(supabase, {
+      ...input,
+      balance: balancesResult.balances.stored_value,
     });
-    return !error;
   } catch {
     return false;
   }

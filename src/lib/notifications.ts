@@ -656,7 +656,17 @@ async function dispatchNotificationById(
     const claimed = await claimPendingNotification(supabase, id);
     if (!claimed) return "ignored";
     return await dispatchNotificationRow(supabase, claimed);
-  } catch {
+  } catch (error) {
+    console.error("[notifications] 寄送通知發生未預期錯誤", {
+      notificationId: id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    await markFailed(
+      supabase,
+      id,
+      error instanceof Error ? error.message : "寄送通知發生未預期錯誤",
+      1,
+    ).catch(() => {});
     return "failed";
   }
 }
@@ -745,6 +755,82 @@ function buildReminderRows(input: {
   return rows;
 }
 
+// 預約建立：同步只寫入通知佇列（不寄信），回傳確認信通知 id 供背景寄送
+export async function enqueueBookingCreatedNotifications(
+  supabase: SupabaseClient,
+  input: {
+    shopId: string;
+    customerId: string | null;
+    appointmentId: string;
+    startsAt: string;
+    notificationConfirm: boolean;
+    notificationReminder: boolean;
+    hasEmail: boolean;
+  },
+): Promise<{ confirmationNotificationId: string | null }> {
+  try {
+    if (!input.customerId || !input.hasEmail) {
+      return { confirmationNotificationId: null };
+    }
+    const nowMs = Date.now();
+    const rows: InsertNotification[] = [];
+    if (input.notificationConfirm) {
+      rows.push({
+        shop_id: input.shopId,
+        customer_id: input.customerId,
+        appointment_id: input.appointmentId,
+        kind: "booking_confirmation",
+        scheduled_at: new Date(nowMs).toISOString(),
+        status: "pending",
+        payload: {},
+      });
+    }
+    if (input.notificationReminder) {
+      rows.push(
+        ...buildReminderRows({
+          shopId: input.shopId,
+          customerId: input.customerId,
+          appointmentId: input.appointmentId,
+          startsAt: input.startsAt,
+          nowMs,
+        }),
+      );
+    }
+    if (rows.length === 0) return { confirmationNotificationId: null };
+    const inserted = await insertNotificationRows(supabase, rows);
+    const confirmation = inserted.find(
+      (row) => row.kind === "booking_confirmation",
+    );
+    return { confirmationNotificationId: confirmation?.id ?? null };
+  } catch (error) {
+    console.error("[notifications] 預約通知寫入佇列失敗", {
+      appointmentId: input.appointmentId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { confirmationNotificationId: null };
+  }
+}
+
+// 背景寄送預約確認信（after() 呼叫；失敗保留 failed 讓 Cron 重試）
+export async function dispatchBookingConfirmationNotification(
+  supabase: SupabaseClient,
+  notificationId: string,
+): Promise<void> {
+  try {
+    const outcome = await dispatchNotificationById(supabase, notificationId);
+    if (outcome === "failed") {
+      console.error("[notifications] 預約確認信寄送失敗，已保留待重試", {
+        notificationId,
+      });
+    }
+  } catch (error) {
+    console.error("[notifications] 背景寄送預約確認信發生錯誤", {
+      notificationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 // 預約建立：排入確認信（立即寄）與前一天、前 2 小時提醒；寄信失敗不影響預約結果
 export async function scheduleBookingCreatedNotifications(
   supabase: SupabaseClient,
@@ -762,37 +848,21 @@ export async function scheduleBookingCreatedNotifications(
       loadCustomerContact(supabase, input.customerId),
     ]);
     if (!shop || shop.id !== input.shopId || !customer) return;
-
-    const nowMs = Date.now();
-    const rows: InsertNotification[] = [];
-    if (shop.notificationConfirm) {
-      rows.push({
-        shop_id: input.shopId,
-        customer_id: input.customerId,
-        appointment_id: input.appointmentId,
-        kind: "booking_confirmation",
-        scheduled_at: new Date(nowMs).toISOString(),
-        status: "pending",
-        payload: {},
+    const { confirmationNotificationId } =
+      await enqueueBookingCreatedNotifications(supabase, {
+        shopId: input.shopId,
+        customerId: input.customerId,
+        appointmentId: input.appointmentId,
+        startsAt: input.startsAt,
+        notificationConfirm: shop.notificationConfirm,
+        notificationReminder: shop.notificationReminder,
+        hasEmail: Boolean(customer.email),
       });
-    }
-    if (shop.notificationReminder) {
-      rows.push(
-        ...buildReminderRows({
-          shopId: input.shopId,
-          customerId: input.customerId,
-          appointmentId: input.appointmentId,
-          startsAt: input.startsAt,
-          nowMs,
-        }),
+    if (confirmationNotificationId) {
+      await dispatchBookingConfirmationNotification(
+        supabase,
+        confirmationNotificationId,
       );
-    }
-
-    const inserted = await insertNotificationRows(supabase, rows);
-    for (const row of inserted) {
-      if (row.kind === "booking_confirmation") {
-        await dispatchNotificationById(supabase, row.id);
-      }
     }
   } catch {
     // 通知排程失敗不影響預約

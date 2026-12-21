@@ -21,3 +21,8 @@ export const getCurrentShopSettings = cache(
     return loadShopSettingsCached();
   },
 );
+
+// Server Action 內使用快取店家設定（不呼叫 connection，跨請求共用同一份 cache）
+export async function getShopSettingsCached(): Promise<ShopSettings | null> {
+  return loadShopSettingsCached();
+}
