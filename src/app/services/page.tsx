@@ -1,6 +1,8 @@
 import { connection } from "next/server";
-import { buildPublicTree, loadPublicCatalog } from "@/lib/customer-catalog";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import {
+  buildPublicTree,
+  getPublicCatalogCached,
+} from "@/lib/customer-catalog";
 import { getCategoryColorVar } from "@/lib/theme";
 import styles from "./page.module.css";
 
@@ -10,10 +12,9 @@ export const prefetch = "force-disabled";
 export default async function CustomerServicesIndexPage() {
   await connection();
 
-  const supabase = getSupabaseAdmin();
-  const result = supabase ? await loadPublicCatalog(supabase) : null;
+  const result = await getPublicCatalogCached();
 
-  if (!result || !result.ok) {
+  if (!result.ok) {
     return (
       <main className={styles.page}>
         <div className={styles.container}>

@@ -127,7 +127,8 @@ export async function lookupMyBookingsAction(
     )
     .eq("shop_id", shop.id)
     .ilike("customer_phone", phonePattern)
-    .order("starts_at", { ascending: true });
+    .order("starts_at", { ascending: true })
+    .limit(100);
 
   if (error) return { ok: false, error: "查詢預約失敗，請稍後再試。" };
 

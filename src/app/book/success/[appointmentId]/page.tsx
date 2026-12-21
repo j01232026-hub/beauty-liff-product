@@ -4,7 +4,7 @@ import {
   parseDateString,
   WEEKDAY_LABELS,
 } from "@/lib/calendar";
-import { loadShopSettings } from "@/lib/shop-settings";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import styles from "../../[serviceId]/booking.module.css";
 
@@ -52,7 +52,7 @@ export default async function BookingSuccessPage({
   if (!appointment) return <NotFound />;
 
   const [shop, staffResult] = await Promise.all([
-    loadShopSettings(supabase),
+    getCurrentShopSettings(),
     appointment.staff_id
       ? supabase
           .from("staff_members")

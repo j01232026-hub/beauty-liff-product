@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
+import { getCurrentShopSettings } from "./shop-settings-server";
+import { getSupabaseAdmin } from "./supabase-admin";
 
 export type PublicShop = {
   id: string;
@@ -113,6 +116,60 @@ export async function loadPublicCatalog(
     },
   };
 }
+
+// 同一請求內共用店家設定，分類與服務平行查詢
+export const getPublicCatalogCached = cache(
+  async (): Promise<{ ok: true; catalog: PublicCatalog } | { ok: false }> => {
+    const supabase = getSupabaseAdmin();
+    if (!supabase) return { ok: false };
+
+    const shopSettings = await getCurrentShopSettings();
+    if (!shopSettings) return { ok: false };
+
+    const shop: PublicShop = {
+      id: shopSettings.id,
+      name: shopSettings.name,
+      name_en: shopSettings.nameEn || null,
+      phone: shopSettings.phone || null,
+      address: shopSettings.address || null,
+      open_time: shopSettings.openTime || null,
+      close_time: shopSettings.closeTime || null,
+      logo_url: shopSettings.logoUrl || null,
+      line_oa_url: shopSettings.lineOaUrl || null,
+    };
+
+    const [categoriesResult, servicesResult] = await Promise.all([
+      supabase
+        .from("service_categories")
+        .select("id, parent_id, name, sort_order")
+        .eq("shop_id", shop.id)
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("services")
+        .select(
+          "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable, consult_first, aftercare_text, sort_order",
+        )
+        .eq("shop_id", shop.id)
+        .eq("is_active", true)
+        .eq("is_displayed", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+    ]);
+
+    if (categoriesResult.error || servicesResult.error) return { ok: false };
+
+    return {
+      ok: true,
+      catalog: {
+        shop,
+        categories: (categoriesResult.data ?? []) as PublicCategory[],
+        services: (servicesResult.data ?? []) as PublicService[],
+      },
+    };
+  },
+);
 
 export type PublicTree = {
   roots: PublicCategory[];

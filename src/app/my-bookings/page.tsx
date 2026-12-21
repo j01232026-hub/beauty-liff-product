@@ -1,6 +1,5 @@
 import { connection } from "next/server";
-import { loadShopSettings } from "@/lib/shop-settings";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import MyBookingsClient from "./my-bookings-client";
 import styles from "./my-bookings.module.css";
 
@@ -9,8 +8,7 @@ export const prefetch = "force-disabled";
 
 export default async function MyBookingsPage() {
   await connection();
-  const supabase = getSupabaseAdmin();
-  const shop = supabase ? await loadShopSettings(supabase) : null;
+  const shop = await getCurrentShopSettings();
 
   return (
     <main className={styles.page}>

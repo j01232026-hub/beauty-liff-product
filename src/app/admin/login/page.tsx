@@ -1,8 +1,7 @@
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { loadShopSettings } from "@/lib/shop-settings";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import LoginForm from "./login-form";
 import styles from "./login.module.css";
 
@@ -14,8 +13,7 @@ export default async function AdminLoginPage() {
     redirect("/admin");
   }
 
-  const supabase = getSupabaseAdmin();
-  const shop = supabase ? await loadShopSettings(supabase) : null;
+  const shop = await getCurrentShopSettings();
 
   return (
     <main className={styles.page}>

@@ -3,10 +3,9 @@ import {
   buildPublicTree,
   formatBusinessHours,
   getCategoryPath,
-  loadPublicCatalog,
+  getPublicCatalogCached,
 } from "@/lib/customer-catalog";
 import { formatServicePrice } from "@/lib/price-format";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import HomeWall, {
   type WallCategory,
   type WallService,
@@ -20,10 +19,9 @@ export const prefetch = "force-disabled";
 export default async function Home() {
   await connection();
 
-  const supabase = getSupabaseAdmin();
-  const result = supabase ? await loadPublicCatalog(supabase) : null;
+  const result = await getPublicCatalogCached();
 
-  if (!result || !result.ok) {
+  if (!result.ok) {
     return (
       <main className={styles.errorPage}>
         <section className={styles.noticeCard} role="alert">

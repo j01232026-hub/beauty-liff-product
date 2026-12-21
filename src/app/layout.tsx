@@ -1,19 +1,11 @@
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
-import { connection } from "next/server";
-import { loadShopSettings } from "@/lib/shop-settings";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { buildThemeCssVars } from "@/lib/theme";
 import "./globals.css";
 
 export const instant = false;
 export const prefetch = "force-disabled";
-
-async function getCurrentShop() {
-  await connection();
-  const supabase = getSupabaseAdmin();
-  return supabase ? loadShopSettings(supabase) : null;
-}
 
 function displayName(shop: { name: string; nameEn: string } | null): string {
   if (!shop) return "線上服務";
@@ -21,7 +13,7 @@ function displayName(shop: { name: string; nameEn: string } | null): string {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const shop = await getCurrentShop();
+  const shop = await getCurrentShopSettings();
   return {
     title: displayName(shop),
     description: shop ? `${displayName(shop)} 線上服務瀏覽` : "線上服務瀏覽",
@@ -33,7 +25,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const shop = await getCurrentShop();
+  const shop = await getCurrentShopSettings();
   const themeVars = buildThemeCssVars(
     shop
       ? {

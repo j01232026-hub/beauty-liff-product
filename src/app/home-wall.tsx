@@ -199,6 +199,9 @@ export default function HomeWall({
                 <img
                   src={shop.logoUrl}
                   alt={shop.name}
+                  width={44}
+                  height={44}
+                  decoding="async"
                   className={styles.logoImage}
                 />
               ) : (

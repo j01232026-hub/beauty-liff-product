@@ -1,15 +1,7 @@
 import { connection } from "next/server";
-import {
-  addDays,
-  taipeiLocalToIso,
-  todayInTaipei,
-} from "@/lib/calendar";
-import {
-  buildPublicTree,
-  loadPublicCatalog,
-} from "@/lib/customer-catalog";
+import { addDays, taipeiLocalToIso, todayInTaipei } from "@/lib/calendar";
 import { formatServicePrice } from "@/lib/price-format";
-import { loadShopSettings } from "@/lib/shop-settings";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import BookingFlow, {
   type BookingBusyItem,
@@ -47,25 +39,88 @@ export default async function BookPage({ params }: BookPageProps) {
 
   const { serviceId } = await params;
   const supabase = getSupabaseAdmin();
-  if (!supabase) {
+  const shop = await getCurrentShopSettings();
+
+  if (!supabase || !shop) {
     return <NoticePage message="目前無法載入預約資料，請稍後再試。" />;
   }
 
-  const [catalogResult, shop] = await Promise.all([
-    loadPublicCatalog(supabase),
-    loadShopSettings(supabase),
-  ]);
+  // 第一波：只抓此服務、分類祖先、服務指派與可接客美容師
+  const [serviceResult, categoriesResult, linksResult, membersResult] =
+    await Promise.all([
+      supabase
+        .from("services")
+        .select(
+          "id, category_id, name, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable",
+        )
+        .eq("id", serviceId)
+        .eq("shop_id", shop.id)
+        .eq("is_active", true)
+        .eq("is_displayed", true)
+        .maybeSingle(),
+      supabase
+        .from("service_categories")
+        .select("id, parent_id")
+        .eq("shop_id", shop.id)
+        .eq("is_active", true),
+      supabase
+        .from("staff_services")
+        .select("staff_id, duration_minutes")
+        .eq("shop_id", shop.id)
+        .eq("service_id", serviceId),
+      supabase
+        .from("staff_members")
+        .select("id, display_name, created_at")
+        .eq("shop_id", shop.id)
+        .eq("is_active", true)
+        .eq("is_service_provider", true)
+        .order("created_at", { ascending: true }),
+    ]);
 
-  if (!catalogResult.ok || !shop) {
+  if (
+    serviceResult.error ||
+    categoriesResult.error ||
+    linksResult.error ||
+    membersResult.error
+  ) {
     return <NoticePage message="目前無法載入預約資料，請稍後再試。" />;
   }
 
-  const { catalog } = catalogResult;
-  const tree = buildPublicTree(catalog.categories);
-  const service = catalog.services.find((item) => item.id === serviceId);
+  const service = serviceResult.data as {
+    id: string;
+    category_id: string;
+    name: string;
+    price_type: string;
+    price: number | null;
+    price_male: number | null;
+    price_max: number | null;
+    trial_price: number | null;
+    duration_minutes: number;
+    is_bookable: boolean;
+  } | null;
 
-  if (!service || !tree.byId.has(service.category_id)) {
+  if (!service) {
     return <NoticePage message="此服務目前未開放或不存在。" />;
+  }
+
+  // 分類本身與所有祖先都必須啟用
+  const categoryParentById = new Map<string, string | null>(
+    ((categoriesResult.data ?? []) as {
+      id: string;
+      parent_id: string | null;
+    }[]).map((row) => [row.id, row.parent_id]),
+  );
+  if (!categoryParentById.has(service.category_id)) {
+    return <NoticePage message="此服務目前未開放或不存在。" />;
+  }
+  const seenCategories = new Set<string>([service.category_id]);
+  let parentId = categoryParentById.get(service.category_id) ?? null;
+  while (parentId) {
+    if (seenCategories.has(parentId) || !categoryParentById.has(parentId)) {
+      return <NoticePage message="此服務目前未開放或不存在。" />;
+    }
+    seenCategories.add(parentId);
+    parentId = categoryParentById.get(parentId) ?? null;
   }
 
   if (!service.is_bookable) {
@@ -74,141 +129,102 @@ export default async function BookPage({ params }: BookPageProps) {
     );
   }
 
-  // 可做此服務且接客中的美容師
-  const { data: linkRows, error: linksError } = await supabase
-    .from("staff_services")
-    .select("staff_id, duration_minutes")
-    .eq("shop_id", shop.id)
-    .eq("service_id", service.id);
-
-  if (linksError) {
-    return (
-      <NoticePage message="目前無法載入可預約的美容師，請確認已執行人員班表相關設定。" />
-    );
-  }
-
-  const links = (linkRows ?? []) as {
-    staff_id: string;
-    duration_minutes: number | null;
-  }[];
-
-  let staffOptions: BookingStaffOption[] = [];
-  let hours: BookingWorkingHour[] = [];
-  let busy: BookingBusyItem[] = [];
-
-  if (links.length > 0) {
-    const { data: memberRows, error: membersError } = await supabase
-      .from("staff_members")
-      .select("id, display_name, created_at")
-      .eq("shop_id", shop.id)
-      .eq("is_active", true)
-      .eq("is_service_provider", true)
-      .in(
-        "id",
-        links.map((row) => row.staff_id),
-      )
-      .order("created_at", { ascending: true });
-
-    if (membersError) {
-      return <NoticePage message="目前無法載入可預約的美容師，請稍後再試。" />;
-    }
-
-    const linkByStaff = new Map(
-      links.map((row) => [row.staff_id, row.duration_minutes]),
-    );
-    staffOptions = ((memberRows ?? []) as {
+  const linkByStaff = new Map(
+    ((linksResult.data ?? []) as {
+      staff_id: string;
+      duration_minutes: number | null;
+    }[]).map((row) => [row.staff_id, row.duration_minutes]),
+  );
+  const staffOptions: BookingStaffOption[] = (
+    (membersResult.data ?? []) as {
       id: string;
       display_name: string;
-    }[])
-      .map((member) => {
-        const override = linkByStaff.get(member.id);
-        const durationMinutes = override ?? service.duration_minutes;
-        return {
-          id: member.id,
-          name: member.display_name,
-          durationMinutes,
-        };
-      })
-      .filter(
-        (member) =>
-          member.durationMinutes > 0 && member.durationMinutes % 30 === 0,
-      );
-
-    if (staffOptions.length > 0) {
-      const staffIds = staffOptions.map((member) => member.id);
-      const today = todayInTaipei();
-      const rangeStartIso = taipeiLocalToIso(today, "00:00");
-      const rangeEndIso = taipeiLocalToIso(addDays(today, 30), "00:00");
-
-      const [hoursResult, appointmentsResult, blocksResult] =
-        await Promise.all([
-          supabase
-            .from("staff_working_hours")
-            .select("staff_id, weekday, start_time, end_time, is_working")
-            .eq("shop_id", shop.id)
-            .in("staff_id", staffIds),
-          supabase
-            .from("appointments")
-            .select("staff_id, starts_at, ends_at")
-            .eq("shop_id", shop.id)
-            .neq("status", "cancelled")
-            .in("staff_id", staffIds)
-            .lt("starts_at", rangeEndIso)
-            .gt("ends_at", rangeStartIso),
-          supabase
-            .from("schedule_blocks")
-            .select("staff_id, starts_at, ends_at")
-            .eq("shop_id", shop.id)
-            .lt("starts_at", rangeEndIso)
-            .gt("ends_at", rangeStartIso),
-        ]);
-
-      if (hoursResult.error || appointmentsResult.error || blocksResult.error) {
-        return <NoticePage message="目前無法載入預約時段，請稍後再試。" />;
-      }
-
-      hours = ((hoursResult.data ?? []) as {
-        staff_id: string;
-        weekday: number;
-        start_time: string;
-        end_time: string;
-        is_working: boolean;
-      }[]).map((row) => ({
-        staffId: row.staff_id,
-        weekday: row.weekday,
-        start: String(row.start_time).slice(0, 5),
-        end: String(row.end_time).slice(0, 5),
-        isWorking: row.is_working,
-      }));
-
-      busy = [
-        ...((appointmentsResult.data ?? []) as {
-          staff_id: string;
-          starts_at: string;
-          ends_at: string;
-        }[]).map((row) => ({
-          staffId: row.staff_id,
-          startsAt: row.starts_at,
-          endsAt: row.ends_at,
-        })),
-        ...((blocksResult.data ?? []) as {
-          staff_id: string | null;
-          starts_at: string;
-          ends_at: string;
-        }[]).map((row) => ({
-          staffId: row.staff_id,
-          startsAt: row.starts_at,
-          endsAt: row.ends_at,
-        })),
-      ];
-    }
-  }
+    }[]
+  )
+    .filter((member) => linkByStaff.has(member.id))
+    .map((member) => ({
+      id: member.id,
+      name: member.display_name,
+      durationMinutes:
+        linkByStaff.get(member.id) ?? service.duration_minutes,
+    }))
+    .filter(
+      (member) =>
+        member.durationMinutes > 0 && member.durationMinutes % 30 === 0,
+    );
 
   if (staffOptions.length === 0) {
     return (
       <NoticePage message="此服務目前尚無可預約的美容師，歡迎先透過 LINE 諮詢店家。" />
     );
   }
+
+  // 第二波：班表與未來 30 天占用
+  const staffIds = staffOptions.map((member) => member.id);
+  const today = todayInTaipei();
+  const rangeStartIso = taipeiLocalToIso(today, "00:00");
+  const rangeEndIso = taipeiLocalToIso(addDays(today, 30), "00:00");
+
+  const [hoursResult, appointmentsResult, blocksResult] = await Promise.all([
+    supabase
+      .from("staff_working_hours")
+      .select("staff_id, weekday, start_time, end_time, is_working")
+      .eq("shop_id", shop.id)
+      .in("staff_id", staffIds),
+    supabase
+      .from("appointments")
+      .select("staff_id, starts_at, ends_at")
+      .eq("shop_id", shop.id)
+      .neq("status", "cancelled")
+      .in("staff_id", staffIds)
+      .lt("starts_at", rangeEndIso)
+      .gt("ends_at", rangeStartIso),
+    supabase
+      .from("schedule_blocks")
+      .select("staff_id, starts_at, ends_at")
+      .eq("shop_id", shop.id)
+      .lt("starts_at", rangeEndIso)
+      .gt("ends_at", rangeStartIso),
+  ]);
+
+  if (hoursResult.error || appointmentsResult.error || blocksResult.error) {
+    return <NoticePage message="目前無法載入預約時段，請稍後再試。" />;
+  }
+
+  const hours: BookingWorkingHour[] = ((hoursResult.data ?? []) as {
+    staff_id: string;
+    weekday: number;
+    start_time: string;
+    end_time: string;
+    is_working: boolean;
+  }[]).map((row) => ({
+    staffId: row.staff_id,
+    weekday: row.weekday,
+    start: String(row.start_time).slice(0, 5),
+    end: String(row.end_time).slice(0, 5),
+    isWorking: row.is_working,
+  }));
+
+  const busy: BookingBusyItem[] = [
+    ...((appointmentsResult.data ?? []) as {
+      staff_id: string;
+      starts_at: string;
+      ends_at: string;
+    }[]).map((row) => ({
+      staffId: row.staff_id,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+    })),
+    ...((blocksResult.data ?? []) as {
+      staff_id: string | null;
+      starts_at: string;
+      ends_at: string;
+    }[]).map((row) => ({
+      staffId: row.staff_id,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+    })),
+  ];
 
   return (
     <main className={styles.page}>

@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { loadShopSettings } from "@/lib/shop-settings";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { logoutAction } from "../actions";
 import AdminNav from "./admin-nav";
 import styles from "./admin.module.css";
@@ -16,8 +15,7 @@ export default async function AdminProtectedLayout({
   await connection();
   await requireAdmin();
 
-  const supabase = getSupabaseAdmin();
-  const shop = supabase ? await loadShopSettings(supabase) : null;
+  const shop = await getCurrentShopSettings();
 
   return (
     <main className={styles.page}>

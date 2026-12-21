@@ -2,10 +2,9 @@ import { connection } from "next/server";
 import {
   buildPublicTree,
   getCategoryPath,
-  loadPublicCatalog,
+  getPublicCatalogCached,
 } from "@/lib/customer-catalog";
 import { formatServicePrice } from "@/lib/price-format";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getCategoryColorVar } from "@/lib/theme";
 import BookingActions from "./booking-actions";
 import styles from "../../customer.module.css";
@@ -23,10 +22,9 @@ export default async function CustomerServiceItemPage({
   await connection();
 
   const { id } = await params;
-  const supabase = getSupabaseAdmin();
-  const result = supabase ? await loadPublicCatalog(supabase) : null;
+  const result = await getPublicCatalogCached();
 
-  if (!result || !result.ok) {
+  if (!result.ok) {
     return (
       <main className={styles.page}>
         <div className={styles.container}>

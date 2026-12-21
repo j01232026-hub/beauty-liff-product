@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -156,6 +156,7 @@ export async function updateShopSettingsAction(
     return { error: "儲存店家設定失敗，請稍後再試。" };
   }
 
+  updateTag("shop-settings");
   revalidatePath("/admin/settings");
   revalidatePath("/admin");
   revalidatePath("/");
