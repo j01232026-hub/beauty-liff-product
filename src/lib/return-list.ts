@@ -219,7 +219,9 @@ async function loadReturnData(
       .from("return_contacts")
       .select("customer_id")
       .eq("shop_id", shopId)
-      .gte("created_at", thirtyDaysAgoIso),
+      .gte("created_at", thirtyDaysAgoIso)
+      // 只有寄提醒信與略過會讓客人 30 天內不再出現；舊的複製紀錄忽略不計
+      .in("action", ["email", "skip"]),
     supabase
       .from("wallet_ledger")
       .select("customer_id, account, change_amount")

@@ -1,7 +1,9 @@
 .page {
+  width: 100%;
   max-width: 720px;
   margin: 0 auto;
   padding: 20px 16px 48px;
+  box-sizing: border-box;
 }
 
 .header {
@@ -165,8 +167,25 @@
 
 .actions {
   display: flex;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 10px;
   margin-top: 12px;
+}
+
+/* 桌機固定寬度靠左，不撐滿卡片 */
+.actions .primaryButton {
+  flex: 0 0 120px;
+  width: 120px;
+}
+
+.actions .copyButton {
+  flex: 0 0 150px;
+  width: 150px;
+}
+
+.actions .skipButton {
+  flex: 0 0 80px;
+  width: 80px;
 }
 
 .primaryButton,
@@ -328,16 +347,18 @@
   font-size: 15px;
 }
 
-@media (max-width: 380px) {
+@media (max-width: 479px) {
   .actions {
-    flex-wrap: wrap;
+    gap: 8px;
   }
 
-  .actions .primaryButton {
-    flex: 1 1 100%;
-  }
-
-  .actions .secondaryButton {
-    flex: 1 1 calc(50% - 4px);
+  .actions .primaryButton,
+  .actions .copyButton,
+  .actions .skipButton {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding: 0 4px;
+    font-size: 13px;
   }
 }

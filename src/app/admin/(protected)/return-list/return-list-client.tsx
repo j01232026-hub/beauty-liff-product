@@ -46,6 +46,7 @@ export default function ReturnListClient({
   const [filter, setFilter] = useState<FilterKey>("all");
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [emailCard, setEmailCard] = useState<ReturnListCard | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [sendingEmail, setSendingEmail] = useState(false);
@@ -63,8 +64,6 @@ export default function ReturnListClient({
   };
 
   const handleCopyLine = async (card: ReturnListCard) => {
-    if (pendingId) return;
-    setPendingId(card.customerId);
     setNotice(null);
     try {
       if (navigator.clipboard?.writeText) {
@@ -79,24 +78,17 @@ export default function ReturnListClient({
         document.execCommand("copy");
         document.body.removeChild(textarea);
       }
-      const result = await recordReturnContactAction({
-        customerId: card.customerId,
-        reason: card.primaryReason,
-        action: "copy_line",
-      });
-      if (!result.ok) {
-        setNotice({ type: "error", text: result.error });
-        return;
-      }
-      removeCard(card.customerId);
-      setNotice({ type: "success", text: "已複製 LINE 訊息，30 天內不再提醒。" });
+      // 只複製文字與顯示提示，不寫入 return_contacts，卡片保留可重複複製
+      setCopiedId(card.customerId);
+      setNotice({ type: "success", text: "已複製 LINE 訊息。" });
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === card.customerId ? null : prev));
+      }, 1600);
     } catch {
       setNotice({
         type: "error",
         text: "複製失敗，請確認瀏覽器已允許存取剪貼簿。",
       });
-    } finally {
-      setPendingId(null);
     }
   };
 
@@ -228,15 +220,15 @@ export default function ReturnListClient({
                 </button>
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={`${styles.secondaryButton} ${styles.copyButton}`}
                   disabled={pendingId === card.customerId}
                   onClick={() => handleCopyLine(card)}
                 >
-                  複製 LINE 訊息
+                  {copiedId === card.customerId ? "已複製" : "複製 LINE 訊息"}
                 </button>
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={`${styles.secondaryButton} ${styles.skipButton}`}
                   disabled={pendingId === card.customerId}
                   onClick={() => handleSkip(card)}
                 >

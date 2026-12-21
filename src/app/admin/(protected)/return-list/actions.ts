@@ -31,12 +31,12 @@ async function getReturnContext(): Promise<ReturnContext> {
 export async function recordReturnContactAction(input: {
   customerId: string;
   reason: ReturnReason;
-  action: "copy_line" | "skip";
+  action: "skip";
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const ctx = await getReturnContext();
   if (!ctx.ok) return ctx;
   if (!input.customerId) return { ok: false, error: "缺少客人資料。" };
-  if (input.action !== "copy_line" && input.action !== "skip") {
+  if (input.action !== "skip") {
     return { ok: false, error: "不支援的動作。" };
   }
 
@@ -81,6 +81,7 @@ export async function sendReturnReminderAction(input: {
       .eq("shop_id", shop.id)
       .eq("customer_id", input.customerId)
       .gte("created_at", thirtyDaysAgoIso)
+      .in("action", ["email", "skip"])
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
