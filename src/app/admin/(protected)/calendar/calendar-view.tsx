@@ -146,34 +146,52 @@ export default function CalendarView(props: CalendarViewProps) {
       ? props.staff
       : props.staff.filter((member) => member.id === selectedStaffId);
 
+  const defaultStaff = filteredStaff[0] ?? props.staff[0] ?? null;
+  const defaultHourRow = defaultStaff
+    ? findWorkingHour(props.hours, defaultStaff.id, selectedWeekday)
+    : null;
+  const defaultStartMinutes =
+    defaultHourRow && defaultHourRow.isWorking
+      ? (timeToMinutes(defaultHourRow.start) ?? 600)
+      : 600;
+
   const timelineHeight = SLOT_COUNT * SLOT_HEIGHT;
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.dayPage}`}>
       <div className={styles.topRow}>
         <div>
           <h1 className={styles.pageTitle}>行事曆</h1>
           <p className={styles.pageSub}>{selectedLabel}</p>
         </div>
-        {/* 原生連結：確保切換檢視時重新向伺服器取得最新資料 */}
-        {/* 原生連結 */}
-        <a
-          href={`/admin/calendar?view=month&date=${selectedDate}`}
-          className={styles.viewSwitch}
-        >
-          月檢視
-        </a>
+        <div className={styles.topActions}>
+          {/* 原生連結 */}
+          <a
+            href={`/admin/calendar?date=${addDays(weekStart, -7)}`}
+            className={styles.weekArrow}
+            aria-label="上一週"
+          >
+            ‹
+          </a>
+          {/* 原生連結 */}
+          <a
+            href={`/admin/calendar?date=${addDays(weekStart, 7)}`}
+            className={styles.weekArrow}
+            aria-label="下一週"
+          >
+            ›
+          </a>
+          {/* 原生連結 */}
+          <a
+            href={`/admin/calendar?view=month&date=${selectedDate}`}
+            className={styles.viewSwitch}
+          >
+            月檢視
+          </a>
+        </div>
       </div>
 
       <div className={styles.weekStripWrap}>
-        {/* 原生連結 */}
-        <a
-          href={`/admin/calendar?date=${addDays(weekStart, -7)}`}
-          className={styles.navArrow}
-          aria-label="上一週"
-        >
-          ‹
-        </a>
         <div className={styles.weekStrip}>
           {props.weekDays.map((date) => {
             const parsed = parseDateString(date);
@@ -213,32 +231,6 @@ export default function CalendarView(props: CalendarViewProps) {
             );
           })}
         </div>
-        {/* 原生連結 */}
-        <a
-          href={`/admin/calendar?date=${addDays(weekStart, 7)}`}
-          className={styles.navArrow}
-          aria-label="下一週"
-        >
-          ›
-        </a>
-      </div>
-
-      <div className={styles.legend}>
-        <span className={styles.legendItem}>
-          <span
-            className={styles.legendSwatchCustomer}
-            aria-hidden="true"
-          />
-          客人預約
-        </span>
-        <span className={styles.legendItem}>
-          <span className={styles.legendSwatchManual} aria-hidden="true" />
-          手動預約
-        </span>
-        <span className={styles.legendItem}>
-          <span className={styles.legendSwatchBlock} aria-hidden="true" />
-          卡時段
-        </span>
       </div>
 
       {props.staff.length > 1 && (
@@ -284,6 +276,9 @@ export default function CalendarView(props: CalendarViewProps) {
       ) : (
         <>
           <div className={styles.mobileAgenda}>
+            {dayAppointments.length === 0 && (
+              <p className={styles.emptyHint}>今天還沒有預約</p>
+            )}
             {filteredStaff.map((member) => (
               <AgendaSection
                 key={member.id}
@@ -495,6 +490,23 @@ export default function CalendarView(props: CalendarViewProps) {
         </div>
           </div>
         </>
+      )}
+
+      {defaultStaff && (
+        <button
+          type="button"
+          className={styles.fabButton}
+          onClick={() =>
+            setModal({
+              type: "menu",
+              staffId: defaultStaff.id,
+              date: selectedDate,
+              startMinutes: defaultStartMinutes,
+            })
+          }
+        >
+          ＋ 新增預約或卡時段
+        </button>
       )}
 
       {modal?.type === "menu" && (
@@ -714,18 +726,31 @@ function AgendaSection({
         <div className={styles.agendaList}>
           {entries.map((entry) => {
             if (entry.kind === "free") {
+              const durationHours = (entry.end - entry.start) / 60;
+              const hoursLabel = Number.isInteger(durationHours)
+                ? String(durationHours)
+                : durationHours.toFixed(1);
               return (
-                <button
+                <div
                   key={`free-${entry.start}`}
-                  type="button"
-                  className={styles.freeCard}
-                  onClick={() => onOpenFree(member.id, entry.start)}
+                  className={`${styles.agendaRow} ${styles.agendaRowFree}`}
                 >
-                  <span className={styles.freeTitle}>空檔・點此新增</span>
-                  <span className={styles.freeTime}>
-                    {formatMinutes(entry.start)}–{formatMinutes(entry.end)}
+                  <span className={styles.agendaTime}>
+                    {formatMinutes(entry.start)}
                   </span>
-                </button>
+                  <span className={styles.agendaRail} aria-hidden="true">
+                    <span className={styles.agendaDot} />
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.freeCard}
+                    onClick={() => onOpenFree(member.id, entry.start)}
+                  >
+                    <span className={styles.freeTitle}>
+                      空檔 {hoursLabel} 小時・點此新增
+                    </span>
+                  </button>
+                </div>
               );
             }
 
@@ -736,43 +761,63 @@ function AgendaSection({
                   ? `NT$ ${item.priceSnapshot.toLocaleString("zh-TW")}`
                   : "—";
               return (
-                <button
+                <div
                   key={item.id}
-                  type="button"
-                  className={
-                    item.source === "customer"
-                      ? styles.agendaApptCustomer
-                      : styles.agendaApptManual
-                  }
-                  onClick={() => onOpenAppointment(item)}
+                  className={`${styles.agendaRow} ${styles.agendaRowAppointment}`}
                 >
-                  <span className={styles.agendaCardTitle}>
-                    {item.customerName}・{item.serviceName}
+                  <span className={styles.agendaTime}>
+                    {formatMinutes(entry.start)}
                   </span>
-                  <span className={styles.agendaCardMeta}>
-                    {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
-                    {priceText}
+                  <span className={styles.agendaRail} aria-hidden="true">
+                    <span className={styles.agendaDot} />
                   </span>
-                </button>
+                  <button
+                    type="button"
+                    className={
+                      item.source === "customer"
+                        ? styles.agendaApptCustomer
+                        : styles.agendaApptManual
+                    }
+                    onClick={() => onOpenAppointment(item)}
+                  >
+                    <span className={styles.agendaCardTitle}>
+                      {item.customerName}・{item.serviceName}
+                    </span>
+                    <span className={styles.agendaCardMeta}>
+                      {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
+                      {priceText}
+                    </span>
+                  </button>
+                </div>
               );
             }
 
             const block = entry.block;
             return (
-              <button
+              <div
                 key={`${block.id}-${member.id}`}
-                type="button"
-                className={styles.agendaBlockCard}
-                onClick={() => onOpenBlock(block)}
+                className={`${styles.agendaRow} ${styles.agendaRowBlock}`}
               >
-                <span className={styles.agendaCardTitle}>
-                  {block.title}
-                  {block.staffId === null ? "（全店）" : ""}
+                <span className={styles.agendaTime}>
+                  {formatMinutes(entry.start)}
                 </span>
-                <span className={styles.agendaCardMeta}>
-                  {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・卡時段
+                <span className={styles.agendaRail} aria-hidden="true">
+                  <span className={styles.agendaDot} />
                 </span>
-              </button>
+                <button
+                  type="button"
+                  className={styles.agendaBlockCard}
+                  onClick={() => onOpenBlock(block)}
+                >
+                  <span className={styles.agendaCardTitle}>
+                    {block.title}
+                    {block.staffId === null ? "（全店）" : ""}
+                  </span>
+                  <span className={styles.agendaCardMeta}>
+                    {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・卡時段
+                  </span>
+                </button>
+              </div>
             );
           })}
         </div>
