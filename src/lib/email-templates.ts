@@ -70,15 +70,19 @@ function escapeHtml(value: string): string {
 
 type EmailRow = { label: string; value: string };
 
+type EmailButton = { label: string; url: string };
+
 type LayoutOptions = {
+  badge?: string;
   heading: string;
   intro?: string;
   rowsTitle?: string;
   rows?: EmailRow[];
   paragraphsTitle?: string;
   paragraphs?: string[];
-  primaryButton?: { label: string; url: string };
-  link?: { label: string; url: string };
+  primaryButton?: EmailButton;
+  secondaryButton?: EmailButton;
+  link?: EmailButton;
   footerNote?: string;
 };
 
@@ -87,9 +91,10 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
   const ink = shop.themeColor;
   const accent = shop.accentColor;
   const card = "#ffffff";
-  const soft = `${accent}2b`;
+  const soft = `${accent}33`;
+  const line = `${accent}33`;
   const inkSoft = `${ink}b3`;
-  const muted = `${ink}8c`;
+  const muted = `${ink}99`;
   const serif =
     "'Noto Serif TC', 'Songti TC', 'STSong', Georgia, 'Times New Roman', serif";
   const sans =
@@ -100,44 +105,56 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
 
   const sectionTitleHtml = (title?: string) =>
     title
-      ? `<h2 style="margin:0 0 8px;font-family:${serif};font-size:17px;font-weight:600;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(title)}</h2>`
+      ? `<h2 style="margin:0 0 8px;font-family:${serif};font-size:15px;font-weight:700;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(title)}</h2>`
       : "";
 
+  const headerHtml = shop.nameEn
+    ? `<p style="margin:0;text-align:center;font-family:${serif};font-size:20px;font-weight:600;letter-spacing:2px;line-height:1.4;color:${ink};">${escapeHtml(shop.name)}</p>
+<p style="margin:4px 0 18px;text-align:center;font-size:11px;line-height:1.5;letter-spacing:4px;color:${accent};">${escapeHtml(shop.nameEn)}</p>`
+    : `<p style="margin:0 0 18px;text-align:center;font-family:${serif};font-size:20px;font-weight:600;letter-spacing:2px;line-height:1.4;color:${ink};">${escapeHtml(shop.name)}</p>`;
+
+  const badgeHtml = options.badge
+    ? `<div style="margin:0 0 10px;text-align:center;"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:${soft};color:${ink};font-size:13px;font-weight:700;line-height:1.5;">${escapeHtml(options.badge)}</span></div>`
+    : "";
+
   const rowsHtml = options.rows?.length
-    ? `${sectionTitleHtml(options.rowsTitle)}<div class="email-info-box" style="width:100%;box-sizing:border-box;margin:0 0 20px;padding:16px;background:${bg};border-radius:16px;">${options.rows
+    ? `${sectionTitleHtml(options.rowsTitle)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 4px;">${options.rows
         .map(
           (row) =>
-            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:10px 0;font-size:13px;line-height:1.5;color:${inkSoft};white-space:nowrap;vertical-align:top;">${escapeHtml(row.label)}</td><td align="right" style="padding:10px 0 10px 12px;font-size:16px;line-height:1.5;font-weight:600;color:${ink};word-break:break-word;">${
+            `<tr><td style="width:1%;padding:11px 0;border-bottom:1px solid ${line};font-size:14px;line-height:1.5;color:${inkSoft};white-space:nowrap;vertical-align:top;">${escapeHtml(row.label)}</td><td align="right" style="padding:11px 0 11px 12px;border-bottom:1px solid ${line};font-size:15px;line-height:1.5;font-weight:600;color:${ink};text-align:right;word-break:break-word;">${
               row.label === "地址"
                 ? addressLinkHtml(row.value, ink)
                 : escapeHtml(row.value)
-            }</td></tr></table>`,
+            }</td></tr>`,
+        )
+        .join("")}</table>`
+    : "";
+
+  const paragraphsHtml = options.paragraphs?.length
+    ? `<div style="margin:14px 0 0;">${sectionTitleHtml(options.paragraphsTitle)}${options.paragraphs
+        .map(
+          (text) =>
+            `<p style="margin:0 0 10px;font-size:15px;line-height:1.8;color:${ink};white-space:pre-line;">${escapeHtml(text)}</p>`,
         )
         .join("")}</div>`
     : "";
 
-  const paragraphsHtml = options.paragraphs?.length
-    ? `${sectionTitleHtml(options.paragraphsTitle)}${options.paragraphs
-        .map(
-          (text) =>
-            `<p style="margin:0 0 14px;font-size:15px;line-height:1.8;color:${ink};white-space:pre-line;">${escapeHtml(text)}</p>`,
-        )
-        .join("")}`
+  const primaryHtml = options.primaryButton
+    ? `<div style="margin-top:16px;"><a href="${escapeHtml(options.primaryButton.url)}" style="display:block;width:100%;box-sizing:border-box;padding:14px 16px;border-radius:12px;background:${ink};color:#ffffff;font-size:16px;font-weight:700;letter-spacing:0.04em;line-height:20px;text-align:center;text-decoration:none;">${escapeHtml(options.primaryButton.label)}</a></div>`
     : "";
 
-  const buttonHtml = options.primaryButton
-    ? `<div style="margin:20px 0 8px;"><a href="${escapeHtml(options.primaryButton.url)}" style="display:block;width:100%;box-sizing:border-box;min-height:48px;padding:14px 20px;background:${ink};color:#ffffff;font-size:16px;font-weight:600;letter-spacing:0.04em;line-height:20px;text-align:center;text-decoration:none;border-radius:999px;">${escapeHtml(options.primaryButton.label)}</a></div>`
+  const secondaryHtml = options.secondaryButton
+    ? `<div style="margin-top:${options.primaryButton ? 10 : 16}px;"><a href="${escapeHtml(options.secondaryButton.url)}" style="display:block;width:100%;box-sizing:border-box;padding:14px 16px;border-radius:12px;background:${soft};color:${ink};font-size:16px;font-weight:700;letter-spacing:0.04em;line-height:20px;text-align:center;text-decoration:none;">${escapeHtml(options.secondaryButton.label)}</a></div>`
     : "";
 
   const linkHtml = options.link
     ? `<div style="margin:10px 0 0;text-align:center;"><a href="${escapeHtml(options.link.url)}" style="font-size:14px;line-height:1.6;color:${inkSoft};text-decoration:underline;">${escapeHtml(options.link.label)}</a></div>`
     : "";
 
-  const footerInfoParts: string[] = [];
-  if (shop.name) footerInfoParts.push(escapeHtml(shop.name));
-  if (shop.address) footerInfoParts.push(addressLinkHtml(shop.address, muted));
-  if (shop.phone) footerInfoParts.push(escapeHtml(shop.phone));
-  const footerInfoHtml = footerInfoParts.join(" ・ ");
+  const footerNoteHtml = options.footerNote
+    ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.7;color:${inkSoft};">${escapeHtml(options.footerNote)}</p>`
+    : "";
+
   const replyNote = shop.contactEmail?.trim()
     ? "回覆此信即可聯繫店家"
     : "此信件由系統自動寄出，請勿直接回覆";
@@ -148,36 +165,25 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(options.heading)}</title>
-<style>
-@media only screen and (max-width: 620px) {
-  .email-outer { padding: 0 !important; }
-  .email-card { border-radius: 0 !important; }
-}
-</style>
 </head>
 <body style="margin:0;padding:0;background:${bg};font-family:${sans};color:${ink};">
-<table role="presentation" class="email-outer" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};padding:24px;">
-<tr><td align="center">
-<table role="presentation" class="email-card" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${card};border-radius:18px;overflow:hidden;box-shadow:0 2px 10px rgba(74,55,47,0.06);">
-<tr><td class="email-content" style="padding:28px 20px;">
-<div style="margin:0 0 22px;text-align:center;">
-${shop.nameEn ? `<p style="margin:0 0 6px;font-size:13px;line-height:1.5;letter-spacing:0.22em;color:${accent};">${escapeHtml(shop.nameEn)}</p>` : ""}
-<p style="margin:0;font-family:${serif};font-size:24px;font-weight:600;letter-spacing:0.1em;line-height:1.4;color:${ink};">${escapeHtml(shop.name)}</p>
-<div style="width:36px;height:4px;margin:12px auto 0;border-radius:2px;background:${accent};"></div>
-</div>
-<h1 style="margin:0 0 12px;font-family:${serif};font-size:17px;font-weight:600;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(options.heading)}</h1>
-${options.intro ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.8;color:${inkSoft};">${escapeHtml(options.intro)}</p>` : ""}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};">
+<tr><td align="center" style="padding:16px 12px 24px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${card};border-radius:16px;box-shadow:0 2px 10px rgba(74,55,47,0.06);">
+<tr><td style="padding:24px 20px;">
+${headerHtml}
+${badgeHtml}
+<h1 style="margin:0 0 8px;text-align:center;font-family:${serif};font-size:17px;font-weight:700;letter-spacing:0.04em;line-height:1.5;color:${ink};">${escapeHtml(options.heading)}</h1>
+${options.intro ? `<p style="margin:0 0 18px;text-align:center;font-size:14px;line-height:1.6;color:${inkSoft};">${escapeHtml(options.intro)}</p>` : ""}
 ${rowsHtml}
 ${paragraphsHtml}
-${buttonHtml}
+${primaryHtml}
+${secondaryHtml}
 ${linkHtml}
-${options.footerNote ? `<p style="margin:16px 0 0;padding:12px 14px;background:${soft};border-radius:12px;font-size:13px;line-height:1.7;color:${inkSoft};">${escapeHtml(options.footerNote)}</p>` : ""}
-</td></tr>
-<tr><td class="email-footer" width="100%" style="width:100%;box-sizing:border-box;padding:16px 20px;background:${bg};text-align:center;">
-${footerInfoHtml ? `<p style="margin:0 0 4px;font-size:13px;line-height:1.7;color:${muted};">${footerInfoHtml}</p>` : ""}
-<p style="margin:0;font-size:13px;line-height:1.7;color:${muted};">${escapeHtml(replyNote)}</p>
+${footerNoteHtml}
 </td></tr>
 </table>
+<p style="margin:14px 0 0;text-align:center;font-size:12px;line-height:1.6;color:${muted};">${escapeHtml(replyNote)}</p>
 </td></tr>
 </table>
 </body>
@@ -191,6 +197,7 @@ function renderText(
   const lines: string[] = [
     shop.nameEn ? `${shop.name} ${shop.nameEn}` : shop.name,
     "",
+    ...(options.badge ? [`【${options.badge}】`] : []),
     options.heading,
   ];
   if (options.intro) lines.push("", options.intro);
@@ -209,6 +216,9 @@ function renderText(
   }
   if (options.primaryButton) {
     lines.push("", `${options.primaryButton.label}：${options.primaryButton.url}`);
+  }
+  if (options.secondaryButton) {
+    lines.push(`${options.secondaryButton.label}：${options.secondaryButton.url}`);
   }
   if (options.link) {
     lines.push(`${options.link.label}：${options.link.url}`);
@@ -241,25 +251,27 @@ export function renderBookingConfirmationEmail(
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
     { label: "美容師", value: appointment.staffName || "未指定" },
-    { label: "日期", value: `${when.date}（${when.weekday}）` },
-    { label: "時間", value: when.time },
+    {
+      label: "日期時間",
+      value: `${when.date}（${when.weekday}） ${when.time}`,
+    },
   ];
   if (shop.address) rows.push({ label: "地址", value: shop.address });
 
   return buildContent(shop, subject, {
-    heading: "預約確認",
-    intro: `${appointment.customerName} 您好，您的預約已成功建立，期待與您見面。`,
+    heading: "預約已確認",
+    intro: `${appointment.customerName} 您好，期待與您見面`,
     rows,
     primaryButton: {
-      label: "查看或修改預約",
-      url: `${appUrl}/my-bookings`,
-    },
-    link: {
-      label: "加入行事曆（下載 .ics）",
+      label: "加入行事曆",
       url: `${appUrl}/api/bookings/${appointment.id}/ics`,
     },
+    secondaryButton: {
+      label: "查看 / 取消 / 改期",
+      url: `${appUrl}/my-bookings`,
+    },
     footerNote:
-      "需要取消或改期？請從「我的預約」頁面操作，或直接與店家聯繫。",
+      "如需取消或改期，請點上方連結，或直接回覆這封信",
   });
 }
 
@@ -275,29 +287,35 @@ export function renderReminderEmail(
       ? `${shop.name} 明日預約提醒 ${when.date} ${when.time} ${appointment.serviceName}`
       : `${shop.name} 預約提醒 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
-    { label: "服務", value: appointment.serviceName },
     { label: "美容師", value: appointment.staffName || "未指定" },
-    { label: "日期", value: `${when.date}（${when.weekday}）` },
-    { label: "時間", value: when.time },
   ];
   if (shop.address) rows.push({ label: "地址", value: shop.address });
+  rows.push({
+    label: "小提醒",
+    value:
+      timing === "day_before"
+        ? "請預留時間準時出席"
+        : "出門前請確認時間與地點",
+  });
 
   return buildContent(shop, subject, {
-    heading: timing === "day_before" ? "明日預約提醒" : "預約即將開始",
+    badge: timing === "day_before" ? "明天見" : "今天見",
+    heading: `${when.date}（${when.weekday}） ${when.time} ${appointment.serviceName}`,
     intro:
       timing === "day_before"
-        ? `${appointment.customerName} 您好，提醒您明天有一筆預約，請預留時間準時出席。`
-        : `${appointment.customerName} 您好，您的預約將在 2 小時後開始，出門前別忘了確認時間與地點。`,
+        ? `${appointment.customerName} 您好，提醒您明天有一筆預約，請預留時間準時出席`
+        : `${appointment.customerName} 您好，您的預約即將開始`,
     rows,
     primaryButton: {
       label: "查看我的預約",
       url: `${appUrl}/my-bookings`,
     },
-    link: {
-      label: "加入行事曆（下載 .ics）",
+    secondaryButton: {
+      label: "加入行事曆",
       url: `${appUrl}/api/bookings/${appointment.id}/ics`,
     },
-    footerNote: "如需取消或改期，請盡早由「我的預約」頁面操作。",
+    footerNote:
+      "若臨時無法前來，請提前取消或改期，讓時段留給其他客人，謝謝您。",
   });
 }
 
@@ -310,17 +328,24 @@ export function renderCancellationEmail(
   const subject = `${shop.name} 預約已取消 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
-    { label: "原預約日期", value: `${when.date}（${when.weekday}）` },
-    { label: "原預約時間", value: when.time },
+    {
+      label: "原預約時間",
+      value: `${when.date}（${when.weekday}） ${when.time}`,
+    },
   ];
+  if (shop.address) rows.push({ label: "地址", value: shop.address });
 
   return buildContent(shop, subject, {
     heading: "預約已取消",
-    intro: `${appointment.customerName} 您好，您的預約已取消，時段已重新開放。`,
+    intro: `${appointment.customerName} 您好，您的預約已取消，時段已重新開放`,
     rows,
     primaryButton: {
       label: "重新預約",
       url: `${appUrl}/services`,
+    },
+    secondaryButton: {
+      label: "查看我的預約",
+      url: `${appUrl}/my-bookings`,
     },
     footerNote: "若這不是您本人的操作，請盡快與店家聯繫。",
   });
@@ -337,30 +362,30 @@ export function renderRescheduleEmail(
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
     { label: "美容師", value: appointment.staffName || "未指定" },
-    { label: "新日期", value: `${when.date}（${when.weekday}）` },
-    { label: "新時間", value: when.time },
+    {
+      label: "新預約時間",
+      value: `${when.date}（${when.weekday}） ${when.time}`,
+    },
   ];
-  if (shop.address) rows.push({ label: "地址", value: shop.address });
-  const paragraphs: string[] = [];
   if (oldStartsAt) {
     const oldWhen = formatTaipeiDateTime(oldStartsAt);
-    paragraphs.push(`原預約時段：${oldWhen.dateTime}，已為您更新為上方新時段。`);
+    rows.push({ label: "原預約時間", value: oldWhen.dateTime });
   }
+  if (shop.address) rows.push({ label: "地址", value: shop.address });
 
   return buildContent(shop, subject, {
     heading: "預約已改期",
-    intro: `${appointment.customerName} 您好，您的預約時間已更新。`,
+    intro: `${appointment.customerName} 您好，您的預約時間已更新`,
     rows,
-    paragraphs,
     primaryButton: {
       label: "查看我的預約",
       url: `${appUrl}/my-bookings`,
     },
-    link: {
-      label: "加入行事曆（下載 .ics）",
+    secondaryButton: {
+      label: "加入行事曆",
       url: `${appUrl}/api/bookings/${appointment.id}/ics`,
     },
-    footerNote: "如需再次調整，請由「我的預約」頁面操作。",
+    footerNote: "如需再次調整，請點上方連結操作。",
   });
 }
 
@@ -378,7 +403,7 @@ export function renderAftercareEmail(
   const paragraphs = [input.aftercareText];
   return buildContent(shop, subject, {
     heading: "售後照護提醒",
-    intro: `${input.customerName} 您好，感謝您今天選擇「${input.serviceName}」，以下為售後照護說明：`,
+    intro: `${input.customerName} 您好，感謝您今天選擇「${input.serviceName}」`,
     paragraphs,
     rows: input.aftercareDays
       ? [{ label: "建議照護期", value: `${input.aftercareDays} 天內` }]
@@ -442,7 +467,7 @@ export function renderCheckoutEmail(
 
   return buildContent(shop, subject, {
     heading: "結帳完成",
-    intro: `${input.customerName} 您好，感謝您的消費，以下為本次結帳相關資訊。`,
+    intro: `${input.customerName} 您好，感謝您的消費`,
     rowsTitle: hasWallet ? "錢包餘額變化" : undefined,
     rows: hasWallet ? rows : undefined,
     paragraphsTitle: hasAftercare ? "售後照護" : undefined,
@@ -472,14 +497,18 @@ export function renderWalletEmail(
   }));
   return buildContent(shop, subject, {
     heading: "錢包餘額異動",
-    intro: `${input.customerName} 您好，您的會員錢包有以下異動：`,
+    intro: `${input.customerName} 您好，您的會員錢包有以下異動`,
     rows,
-    paragraphs: input.note ? [`說明：${input.note}`] : undefined,
     primaryButton: {
       label: "查看我的預約",
       url: `${appUrl}/my-bookings`,
     },
-    footerNote: "如對餘額異動有疑問，請與店家聯繫確認。",
+    footerNote: [
+      input.note ? `說明：${input.note}` : "",
+      "如對餘額異動有疑問，請與店家聯繫確認。",
+    ]
+      .filter(Boolean)
+      .join(" "),
   });
 }
 
