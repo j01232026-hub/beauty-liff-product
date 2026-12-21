@@ -83,7 +83,12 @@ export function timeMinutesFromPg(value: string): number {
   return timeToMinutes(String(value).slice(0, 5)) ?? 0;
 }
 
+export type WaitlistSlotConflictCheck =
+  | { ok: true; conflict: boolean; reason: string | null }
+  | { ok: false; error: string };
+
 // 認領前檢查時段是否被「其他」預約、卡時段或其他候補保留占用（排除本筆候補自己）
+// 查詢失敗會回傳 ok:false，呼叫端不可把系統錯誤當成時段被占用
 export async function hasWaitlistSlotConflict(
   supabase: SupabaseClient,
   input: {
@@ -94,7 +99,7 @@ export async function hasWaitlistSlotConflict(
     staffId: string;
     excludeWaitlistEntryId?: string | null;
   },
-): Promise<boolean> {
+): Promise<WaitlistSlotConflictCheck> {
   try {
     const [appointmentsRes, blocksRes, offeredRes] = await Promise.all([
       supabase
@@ -124,14 +129,47 @@ export async function hasWaitlistSlotConflict(
         .eq("status", "offered")
         .not("offered_start", "is", null),
     ]);
-    if (appointmentsRes.error || blocksRes.error) return false;
-    if ((appointmentsRes.data ?? []).length > 0) return true;
-    if ((blocksRes.data ?? []).length > 0) return true;
-    if (offeredRes.error) return false;
+    if (appointmentsRes.error) {
+      return {
+        ok: false,
+        error: `appointments 查詢失敗：${appointmentsRes.error.message}`,
+      };
+    }
+    if (blocksRes.error) {
+      return {
+        ok: false,
+        error: `schedule_blocks 查詢失敗：${blocksRes.error.message}`,
+      };
+    }
+    if (offeredRes.error) {
+      return {
+        ok: false,
+        error: `waitlist_entries 查詢失敗：${offeredRes.error.message}`,
+      };
+    }
+
+    const appointmentRows = (appointmentsRes.data ?? []) as { id: string }[];
+    if (appointmentRows.length > 0) {
+      return {
+        ok: true,
+        conflict: true,
+        reason: `appointment:${appointmentRows[0].id}`,
+      };
+    }
+    const blockRows = (blocksRes.data ?? []) as { id: string }[];
+    if (blockRows.length > 0) {
+      return {
+        ok: true,
+        conflict: true,
+        reason: `schedule_block:${blockRows[0].id}`,
+      };
+    }
 
     const startMs = new Date(input.startIso).getTime();
     const endMs = new Date(input.endIso).getTime();
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+      return { ok: false, error: "候補時段時間格式不正確，無法檢查衝突。" };
+    }
 
     const offeredRows = (offeredRes.data ?? []) as {
       id: string;
@@ -164,11 +202,20 @@ export async function hasWaitlistSlotConflict(
         );
         oEnd = oStart + duration * 60_000;
       }
-      if (startMs < oEnd && endMs > oStart) return true;
+      if (startMs < oEnd && endMs > oStart) {
+        return {
+          ok: true,
+          conflict: true,
+          reason: `waitlist_hold:${row.id}`,
+        };
+      }
     }
-    return false;
-  } catch {
-    return false;
+    return { ok: true, conflict: false, reason: null };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -425,6 +472,30 @@ export async function offerNextWaitlistForReleasedSlot(
         desiredStartMs < releasedStartMs ||
         desiredEndMs > releasedEndMs
       ) {
+        continue;
+      }
+
+      // 通知前再次確認該固定時段確實沒有其他有效預約／卡時段／候補保留占用
+      const conflictCheck = await hasWaitlistSlotConflict(supabase, {
+        shopId: input.shopId,
+        date: releaseDate,
+        startIso: desiredStartIso,
+        endIso: desiredEndIso,
+        staffId: offeredStaffId,
+        excludeWaitlistEntryId: raw.id,
+      });
+      if (!conflictCheck.ok) {
+        console.error("[waitlist-offer] 衝突檢查失敗，略過此候補", {
+          entryId: raw.id,
+          error: conflictCheck.error,
+        });
+        continue;
+      }
+      if (conflictCheck.conflict) {
+        console.warn("[waitlist-offer] 候補固定時段仍被占用，略過通知", {
+          entryId: raw.id,
+          reason: conflictCheck.reason,
+        });
         continue;
       }
 

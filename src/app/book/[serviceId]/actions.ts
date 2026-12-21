@@ -20,7 +20,11 @@ export type CreateBookingResult =
       depositRequired?: boolean;
       depositStatus?: string;
     }
-  | { ok: false; error: string; code?: "conflict" };
+  | {
+      ok: false;
+      error: string;
+      code?: "conflict" | "slot_unavailable" | "system_error";
+    };
 
 const CONFLICT_MESSAGE = "剛剛被預約了，請選其他時間";
 
@@ -197,6 +201,8 @@ export async function createBookingAction(input: {
 
   let chosen: (typeof candidates)[number] | null = null;
   let chosenEndsAt: string | null = null;
+  let sawOccupiedConflict = false;
+  let sawScheduleRejection = false;
 
   // 候補認領中（offered）的時段視為占用（認領時排除自己的候補）
   let offeredEntries: {
@@ -229,6 +235,14 @@ export async function createBookingAction(input: {
     ]);
     if (!offeredResult.error) {
       offeredEntries = (offeredResult.data ?? []) as typeof offeredEntries;
+    } else if (
+      offeredResult.error.code !== "42P01" &&
+      offeredResult.error.code !== "PGRST204"
+    ) {
+      console.error("[create-booking] 查詢候補保留占用失敗", {
+        date: input.date,
+        message: offeredResult.error.message,
+      });
     }
     for (const row of (durationResult.data ?? []) as {
       id: string;
@@ -242,15 +256,24 @@ export async function createBookingAction(input: {
 
   for (const candidate of candidates) {
     const hourRow = hoursByStaff.get(candidate.id);
-    if (!hourRow || !hourRow.is_working) continue;
+    if (!hourRow || !hourRow.is_working) {
+      sawScheduleRejection = true;
+      continue;
+    }
     const shiftStartMinutes = timeToMinutes(
       String(hourRow.start_time).slice(0, 5),
     );
     const shiftEndMinutes = timeToMinutes(
       String(hourRow.end_time).slice(0, 5),
     );
-    if (shiftStartMinutes === null || shiftEndMinutes === null) continue;
-    if (shiftEndMinutes <= shiftStartMinutes) continue;
+    if (shiftStartMinutes === null || shiftEndMinutes === null) {
+      sawScheduleRejection = true;
+      continue;
+    }
+    if (shiftEndMinutes <= shiftStartMinutes) {
+      sawScheduleRejection = true;
+      continue;
+    }
 
     const shiftStartMs = new Date(
       taipeiLocalToIso(input.date, formatTime(shiftStartMinutes)),
@@ -260,12 +283,18 @@ export async function createBookingAction(input: {
     ).getTime();
     const endsAtMs = startMs + candidate.durationMinutes * 60_000;
 
-    if (startMs < shiftStartMs || endsAtMs > shiftEndMs) continue;
-    if (shopCloseMs !== null && endsAtMs > shopCloseMs) continue;
+    if (startMs < shiftStartMs || endsAtMs > shiftEndMs) {
+      sawScheduleRejection = true;
+      continue;
+    }
+    if (shopCloseMs !== null && endsAtMs > shopCloseMs) {
+      sawScheduleRejection = true;
+      continue;
+    }
 
     const candidateEndsIso = new Date(endsAtMs).toISOString();
 
-    const [{ data: conflicts }, { data: blockConflicts }] = await Promise.all([
+    const [appointmentsResult, blocksResult] = await Promise.all([
       supabase
         .from("appointments")
         .select("id")
@@ -284,8 +313,26 @@ export async function createBookingAction(input: {
         .gt("ends_at", startsAt)
         .limit(1),
     ]);
+    if (appointmentsResult.error || blocksResult.error) {
+      console.error("[create-booking] 檢查時段衝突失敗", {
+        date: input.date,
+        startTime: input.startTime,
+        staffId: candidate.id,
+        appointmentsError: appointmentsResult.error?.message,
+        blocksError: blocksResult.error?.message,
+      });
+      return {
+        ok: false,
+        code: "system_error",
+        error: "檢查時段時發生錯誤，請稍後再試。",
+      };
+    }
 
-    if ((conflicts ?? []).length > 0 || (blockConflicts ?? []).length > 0) {
+    if (
+      (appointmentsResult.data ?? []).length > 0 ||
+      (blocksResult.data ?? []).length > 0
+    ) {
+      sawOccupiedConflict = true;
       continue;
     }
 
@@ -310,7 +357,10 @@ export async function createBookingAction(input: {
           (offeredDurationById.get(entry.service_id) ?? 60) * 60_000;
       return startMs < oEnd && endsAtMs > oStart;
     });
-    if (offeredConflict) continue;
+    if (offeredConflict) {
+      sawOccupiedConflict = true;
+      continue;
+    }
 
     chosen = candidate;
     chosenEndsAt = candidateEndsIso;
@@ -318,7 +368,21 @@ export async function createBookingAction(input: {
   }
 
   if (!chosen || !chosenEndsAt) {
-    return { ok: false, code: "conflict", error: CONFLICT_MESSAGE };
+    if (sawOccupiedConflict) {
+      return { ok: false, code: "conflict", error: CONFLICT_MESSAGE };
+    }
+    console.error("[create-booking] 無可預約時段（非占用衝突）", {
+      date: input.date,
+      startTime: input.startTime,
+      serviceId: input.serviceId,
+      staffId: input.staffId,
+      sawScheduleRejection,
+    });
+    return {
+      ok: false,
+      code: "slot_unavailable",
+      error: "此時段目前無法預約，請選其他時間。",
+    };
   }
 
   // 以同店＋手機比對，更新或建立客人檔案
@@ -463,7 +527,19 @@ export async function createBookingAction(input: {
     .maybeSingle();
 
   if (insertError || !inserted) {
-    return { ok: false, error: "預約建立失敗，請稍後再試。" };
+    console.error("[create-booking] 建立預約失敗", {
+      date: input.date,
+      startTime: input.startTime,
+      serviceId: input.serviceId,
+      staffId: chosen.id,
+      message: insertError?.message,
+      code: insertError?.code,
+    });
+    return {
+      ok: false,
+      code: "system_error",
+      error: "預約建立失敗，請稍後再試。",
+    };
   }
 
   let depositStatus: string = peakApplies ? "pending" : "none";

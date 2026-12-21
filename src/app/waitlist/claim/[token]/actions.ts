@@ -16,7 +16,7 @@ export type ClaimActionResult =
   | { ok: true; appointmentId?: string; nextEntryId?: string | null }
   | {
       ok: false;
-      code?: "expired" | "invalid" | "slot_taken";
+      code?: "expired" | "invalid" | "slot_taken" | "system_error";
       error: string;
     };
 
@@ -98,7 +98,13 @@ async function handleSlotTaken(
   supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
   entry: WaitlistEntryRow,
   token: string,
+  reason: string | null,
 ): Promise<ClaimActionResult> {
+  console.warn("[waitlist-claim] 時段被其他有效占用，候補將標記 expired", {
+    entryId: entry.id,
+    token,
+    reason,
+  });
   const current = await loadEntryByToken(token);
   if (!current) {
     return { ok: false, code: "invalid", error: "連結無效或已失效。" };
@@ -107,14 +113,25 @@ async function handleSlotTaken(
     return resolveClaimedResult(supabase, current);
   }
   if (current.status === "offered") {
-    const { data: updated } = await supabase
+    const { data: updated, error: updateError } = await supabase
       .from("waitlist_entries")
       .update({ status: "expired", updated_at: new Date().toISOString() })
       .eq("id", current.id)
       .eq("status", "offered")
       .select("id");
-    if (updated && updated.length > 0) {
-      await offerNextAfterEntry(supabase, current);
+    if (updateError) {
+      console.error("[waitlist-claim] 標記候補 expired 失敗", {
+        entryId: current.id,
+        message: updateError.message,
+        code: updateError.code,
+      });
+    } else if (updated && updated.length > 0) {
+      const nextEntryId = await offerNextAfterEntry(supabase, current);
+      console.warn("[waitlist-claim] 已釋出給下一位候補", {
+        entryId: current.id,
+        nextEntryId,
+        reason,
+      });
     }
   }
   revalidatePath("/admin/waitlist");
@@ -174,8 +191,8 @@ export async function claimWaitlistEntryAction(input: {
     ).toISOString();
   }
 
-  // 先檢查是否被「其他」預約、卡時段或其他候補保留占用（排除自己這筆候補）
-  const hasConflict = await hasWaitlistSlotConflict(supabase, {
+  // 先檢查是否被「其他」有效預約、卡時段或其他候補保留占用（排除自己這筆候補）
+  const conflictCheck = await hasWaitlistSlotConflict(supabase, {
     shopId: entry.shop_id,
     date: parts.date,
     startIso: entry.offered_start,
@@ -183,8 +200,21 @@ export async function claimWaitlistEntryAction(input: {
     staffId: entry.offered_staff_id,
     excludeWaitlistEntryId: entry.id,
   });
-  if (hasConflict) {
-    return handleSlotTaken(supabase, entry, token);
+  if (!conflictCheck.ok) {
+    // 查詢／系統錯誤不可當成時段被占用，保留 offered 讓客人重試
+    console.error("[waitlist-claim] 衝突檢查失敗，保留候補 offered", {
+      entryId: entry.id,
+      token,
+      error: conflictCheck.error,
+    });
+    return {
+      ok: false,
+      code: "system_error",
+      error: "系統檢查時段時發生錯誤，候補資格已保留，請稍後再試。",
+    };
+  }
+  if (conflictCheck.conflict) {
+    return handleSlotTaken(supabase, entry, token, conflictCheck.reason);
   }
 
   const { data: customer } = await supabase
@@ -237,31 +267,72 @@ export async function claimWaitlistEntryAction(input: {
       note: "候補認領",
       excludeWaitlistEntryId: entry.id,
     });
-  } catch {
-    bookingResult = { ok: false, error: "建立預約失敗，請稍後再試。" };
+  } catch (error) {
+    console.error("[waitlist-claim] 呼叫建立預約發生未預期例外", {
+      entryId: entry.id,
+      token,
+      error: error instanceof Error ? error.stack ?? error.message : String(error),
+    });
+    bookingResult = {
+      ok: false,
+      code: "system_error",
+      error: "建立預約時發生錯誤，候補資格已保留，請稍後再試。",
+    };
   }
 
   if (!bookingResult.ok) {
     if (bookingResult.code === "conflict") {
       // 真的被其他人約走：候補 expired 並通知下一位
-      await supabase
+      console.warn("[waitlist-claim] 建立預約時偵測到占用衝突", {
+        entryId: entry.id,
+        token,
+        message: bookingResult.error,
+      });
+      const { error: expireError } = await supabase
         .from("waitlist_entries")
         .update({ status: "expired", updated_at: new Date().toISOString() })
         .eq("id", entry.id)
         .eq("status", "claimed");
+      if (expireError) {
+        console.error("[waitlist-claim] 衝突後標記 expired 失敗", {
+          entryId: entry.id,
+          message: expireError.message,
+          code: expireError.code,
+        });
+      }
       await offerNextAfterEntry(supabase, entry);
       revalidatePath("/admin/waitlist");
       revalidatePath("/admin/calendar");
       revalidatePath("/my-bookings");
       return { ok: false, code: "slot_taken", error: SLOT_TAKEN_MESSAGE };
     }
-    // 其他錯誤（例如網路/資料問題）：還原為 offered 讓客人可重試
-    await supabase
+    // 程式／欄位／系統等其他錯誤：還原為 offered 讓客人可重試，並記錄原因
+    console.error("[waitlist-claim] 建立預約失敗（非占用衝突），還原候補 offered", {
+      entryId: entry.id,
+      token,
+      code: bookingResult.code ?? null,
+      message: bookingResult.error,
+    });
+    const { error: restoreError } = await supabase
       .from("waitlist_entries")
       .update({ status: "offered", updated_at: new Date().toISOString() })
       .eq("id", entry.id)
       .eq("status", "claimed");
-    return { ok: false, error: bookingResult.error };
+    if (restoreError) {
+      console.error("[waitlist-claim] 還原候補 offered 失敗", {
+        entryId: entry.id,
+        message: restoreError.message,
+        code: restoreError.code,
+      });
+    }
+    return {
+      ok: false,
+      code: bookingResult.code === "system_error" ? "system_error" : undefined,
+      error:
+        bookingResult.code === "system_error"
+          ? "系統處理預約時發生錯誤，候補資格已保留，請稍後再試。"
+          : bookingResult.error,
+    };
   }
 
   const appointmentId = bookingResult.appointmentId;

@@ -12,15 +12,23 @@ export default function ClaimButtons({ token }: { token: string }) {
   const router = useRouter();
   const [pending, setPending] = useState<"claim" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
 
   const handleClaim = async () => {
-    if (pending) return;
+    if (pending || closed) return;
     setPending("claim");
     setError(null);
     try {
       const result = await claimWaitlistEntryAction({ token });
       if (!result.ok) {
         setError(result.error);
+        if (
+          result.code === "slot_taken" ||
+          result.code === "expired" ||
+          result.code === "invalid"
+        ) {
+          setClosed(true);
+        }
         return;
       }
       if (result.appointmentId) {
@@ -63,7 +71,7 @@ export default function ClaimButtons({ token }: { token: string }) {
       <button
         type="button"
         className={styles.primaryButton}
-        disabled={pending !== null}
+        disabled={pending !== null || closed}
         onClick={handleClaim}
       >
         {pending === "claim" ? "處理中…" : "我要預約這個時段"}
@@ -71,7 +79,7 @@ export default function ClaimButtons({ token }: { token: string }) {
       <button
         type="button"
         className={styles.secondaryButton}
-        disabled={pending !== null}
+        disabled={pending !== null || closed}
         onClick={handleDecline}
       >
         {pending === "decline" ? "處理中…" : "放棄，給下一位"}
