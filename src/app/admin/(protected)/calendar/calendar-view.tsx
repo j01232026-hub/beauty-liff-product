@@ -1449,22 +1449,31 @@ function AppointmentDetailModal({
             </div>
           </div>
         ) : (
-          <div className={styles.buttonRow}>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={onClose}
+          <>
+            {/* 原生連結：前往結帳頁 */}
+            <a
+              href={`/admin/checkout/${appointment.id}`}
+              className={styles.checkoutButton}
             >
-              關閉
-            </button>
-            <button
-              type="button"
-              className={styles.dangerButton}
-              onClick={() => setConfirming(true)}
-            >
-              取消預約
-            </button>
-          </div>
+              結帳
+            </a>
+            <div className={styles.buttonRow}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={onClose}
+              >
+                關閉
+              </button>
+              <button
+                type="button"
+                className={styles.dangerButton}
+                onClick={() => setConfirming(true)}
+              >
+                取消預約
+              </button>
+            </div>
+          </>
         ))}
     </ModalShell>
   );

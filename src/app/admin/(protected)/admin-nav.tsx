@@ -3,12 +3,17 @@
 import { usePathname } from "next/navigation";
 import styles from "./admin.module.css";
 
-const links = [
+const links: { href: string; label: string; match?: string[] }[] = [
   { href: "/admin", label: "首頁" },
   { href: "/admin/calendar", label: "行事曆" },
   { href: "/admin/categories", label: "服務分類" },
   { href: "/admin/services", label: "服務項目" },
   { href: "/admin/staff", label: "人員與班表" },
+  {
+    href: "/admin/reports/daily",
+    label: "結帳/對帳",
+    match: ["/admin/reports", "/admin/checkout"],
+  },
   { href: "/admin/settings", label: "店家設定" },
 ];
 
@@ -21,7 +26,9 @@ export default function AdminNav() {
         const active =
           link.href === "/admin"
             ? pathname === "/admin"
-            : pathname.startsWith(link.href);
+            : link.match
+              ? link.match.some((prefix) => pathname.startsWith(prefix))
+              : pathname.startsWith(link.href);
         // 原生連結：確保切換頁面時重新向伺服器取得最新設定與資料
         return (
           <a

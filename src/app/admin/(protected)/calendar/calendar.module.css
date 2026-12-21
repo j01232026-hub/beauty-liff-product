@@ -1075,6 +1075,27 @@
   margin-top: 16px;
 }
 
+.checkoutButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 0 14px;
+  font-size: 16px;
+  font-weight: 500;
+  color: #ffffff;
+  background: var(--color-cocoa);
+  border: 1px solid var(--color-cocoa);
+  border-radius: 999px;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.checkoutButton:hover {
+  background: var(--brand-hover);
+}
+
 .primaryButton,
 .secondaryButton,
 .dangerButton {

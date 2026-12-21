@@ -1,0 +1,180 @@
+import { connection } from "next/server";
+import { requireAdmin } from "@/lib/admin-auth";
+import { isoToTaipeiParts } from "@/lib/calendar";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import CheckoutForm, { type CheckoutInitialItem } from "../checkout-form";
+import styles from "../checkout.module.css";
+
+export const instant = false;
+export const prefetch = "force-disabled";
+
+type AppointmentCheckoutPageProps = {
+  params: Promise<{ appointmentId: string }>;
+};
+
+function NoticePage({
+  message,
+  primaryHref,
+  primaryLabel,
+  secondaryHref,
+  secondaryLabel,
+}: {
+  message: string;
+  primaryHref: string;
+  primaryLabel: string;
+  secondaryHref?: string;
+  secondaryLabel?: string;
+}) {
+  return (
+    <div className={styles.noticePage}>
+      <section className={styles.noticeCard} role="alert">
+        {message}
+      </section>
+      <div className={styles.noticeActions}>
+        {/* 原生連結 */}
+        <a href={primaryHref} className={styles.noticeLinkPrimary}>
+          {primaryLabel}
+        </a>
+        {secondaryHref && secondaryLabel && (
+          // 原生連結
+          <a href={secondaryHref} className={styles.noticeLink}>
+            {secondaryLabel}
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default async function AppointmentCheckoutPage({
+  params,
+}: AppointmentCheckoutPageProps) {
+  await connection();
+  await requireAdmin();
+
+  const { appointmentId } = await params;
+  const supabase = getSupabaseAdmin();
+  const shop = await getCurrentShopSettings();
+
+  if (!supabase || !shop) {
+    return (
+      <NoticePage
+        message="目前無法載入結帳資料，請確認 Supabase 環境變數與店家資料。"
+        primaryHref="/admin/calendar"
+        primaryLabel="返回行事曆"
+      />
+    );
+  }
+
+  const [appointmentResult, staffResult] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select(
+        "id, staff_id, customer_name, service_id, service_name, price_snapshot, starts_at, ends_at, status",
+      )
+      .eq("id", appointmentId)
+      .eq("shop_id", shop.id)
+      .maybeSingle(),
+    supabase
+      .from("staff_members")
+      .select("id, display_name")
+      .eq("shop_id", shop.id)
+      .order("created_at", { ascending: true }),
+  ]);
+
+  if (appointmentResult.error || staffResult.error) {
+    return (
+      <NoticePage
+        message="讀取預約資料時發生錯誤，請稍後再試。"
+        primaryHref="/admin/calendar"
+        primaryLabel="返回行事曆"
+      />
+    );
+  }
+
+  const appointment = appointmentResult.data as {
+    id: string;
+    staff_id: string;
+    customer_name: string;
+    service_id: string | null;
+    service_name: string;
+    price_snapshot: number | null;
+    starts_at: string;
+    ends_at: string;
+    status: string;
+  } | null;
+
+  if (!appointment) {
+    return (
+      <NoticePage
+        message="找不到這筆預約資料。"
+        primaryHref="/admin/calendar"
+        primaryLabel="返回行事曆"
+      />
+    );
+  }
+
+  if (appointment.status === "completed") {
+    return (
+      <NoticePage
+        message="這筆預約已完成結帳，如需修改請至每日對帳查看。"
+        primaryHref="/admin/reports/daily"
+        primaryLabel="前往每日對帳"
+        secondaryHref="/admin/calendar"
+        secondaryLabel="返回行事曆"
+      />
+    );
+  }
+
+  if (appointment.status !== "confirmed") {
+    return (
+      <NoticePage
+        message="只有已確認的預約可以結帳。"
+        primaryHref="/admin/calendar"
+        primaryLabel="返回行事曆"
+      />
+    );
+  }
+
+  const staffOptions = ((staffResult.data ?? []) as {
+    id: string;
+    display_name: string;
+  }[]).map((row) => ({ id: row.id, name: row.display_name }));
+
+  const staffName =
+    staffOptions.find((member) => member.id === appointment.staff_id)?.name ??
+    "未知人員";
+
+  const start = isoToTaipeiParts(appointment.starts_at);
+  const end = isoToTaipeiParts(appointment.ends_at);
+
+  const initialItems: CheckoutInitialItem[] = [
+    {
+      kind: "service",
+      name: appointment.service_name,
+      unitPrice:
+        appointment.price_snapshot !== null
+          ? String(appointment.price_snapshot)
+          : "",
+      quantity: 1,
+      serviceId: appointment.service_id,
+    },
+  ];
+
+  return (
+    <CheckoutForm
+      mode="appointment"
+      appointment={{
+        id: appointment.id,
+        customerName: appointment.customer_name,
+        serviceName: appointment.service_name,
+        staffName,
+        timeLabel: `${start.date} ${start.time}–${end.time}`,
+      }}
+      staffOptions={staffOptions}
+      initialStaffId={appointment.staff_id}
+      initialItems={initialItems}
+    />
+  );
+}
