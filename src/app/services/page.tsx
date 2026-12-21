@@ -2,9 +2,16 @@ import { connection } from "next/server";
 import {
   buildPublicTree,
   getPublicCatalogCached,
+  type PublicService,
 } from "@/lib/customer-catalog";
+import { formatServicePrice } from "@/lib/price-format";
 import { getCategoryColorVar } from "@/lib/theme";
 import styles from "./page.module.css";
+import ServicesCatalog, {
+  type CatalogPanelGroup,
+  type CatalogPanelService,
+  type CatalogRootCategory,
+} from "./services-catalog-client";
 
 export const instant = false;
 export const prefetch = "force-disabled";
@@ -35,12 +42,16 @@ export default async function CustomerServicesIndexPage() {
   const tree = buildPublicTree(categories);
 
   const directCounts = new Map<string, number>();
+  const servicesByCategory = new Map<string, PublicService[]>();
   for (const service of services) {
     if (!tree.byId.has(service.category_id)) continue;
     directCounts.set(
       service.category_id,
       (directCounts.get(service.category_id) ?? 0) + 1,
     );
+    const list = servicesByCategory.get(service.category_id) ?? [];
+    list.push(service);
+    servicesByCategory.set(service.category_id, list);
   }
 
   const totals = new Map<string, number>();
@@ -55,13 +66,51 @@ export default async function CustomerServicesIndexPage() {
     return total;
   };
 
-  const rootCards = tree.roots.map((category, index) => ({
-    id: category.id,
-    name: category.name,
-    serviceCount: countServices(category.id),
-    color: getCategoryColorVar(index),
-    image_url: category.image_url,
-  }));
+  const colorById = new Map(
+    services.map((service, index) => [service.id, getCategoryColorVar(index)]),
+  );
+  const toPanelService = (service: PublicService): CatalogPanelService => ({
+    id: service.id,
+    name: service.name,
+    imageUrl: service.image_url,
+    placeholderColor: colorById.get(service.id) ?? "var(--cat-1)",
+    priceText: formatServicePrice(service),
+    durationMinutes: service.duration_minutes,
+    consultFirst: service.consult_first,
+  });
+
+  const rootCards: CatalogRootCategory[] = tree.roots.map(
+    (category, index) => {
+      const directServices = (servicesByCategory.get(category.id) ?? []).map(
+        toPanelService,
+      );
+      const groups: CatalogPanelGroup[] = [];
+      const collectGroups = (categoryId: string) => {
+        for (const child of tree.childrenMap.get(categoryId) ?? []) {
+          const childServices = servicesByCategory.get(child.id) ?? [];
+          if (childServices.length > 0) {
+            groups.push({
+              id: child.id,
+              name: child.name,
+              services: childServices.map(toPanelService),
+            });
+          }
+          collectGroups(child.id);
+        }
+      };
+      collectGroups(category.id);
+
+      return {
+        id: category.id,
+        name: category.name,
+        serviceCount: countServices(category.id),
+        color: getCategoryColorVar(index),
+        imageUrl: category.image_url,
+        directServices,
+        groups,
+      };
+    },
+  );
 
   const brandName = [shop.name, shop.name_en].filter(Boolean).join(" ");
 
@@ -82,44 +131,7 @@ export default async function CustomerServicesIndexPage() {
         {rootCards.length === 0 ? (
           <p className={styles.empty}>目前沒有可顯示的服務分類。</p>
         ) : (
-          <div className={styles.categoryGrid}>
-            {rootCards.map((category) => (
-              <a
-                key={category.id}
-                href={`/services/${category.id}`}
-                className={styles.categoryCard}
-              >
-                <div
-                  className={styles.categoryMedia}
-                  style={
-                    category.image_url ? undefined : { background: category.color }
-                  }
-                >
-                  {category.image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={category.image_url}
-                      alt=""
-                      loading="lazy"
-                      className={styles.categoryImage}
-                    />
-                  ) : (
-                    <div className={styles.categoryPlaceholder} aria-hidden="true">
-                      <span className={styles.placeholderInitial}>
-                        {category.name.trim().slice(0, 1) || "服"}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className={styles.categoryBody}>
-                  <span className={styles.categoryName}>{category.name}</span>
-                  <span className={styles.categoryCount}>
-                    {category.serviceCount} 項服務
-                  </span>
-                </div>
-              </a>
-            ))}
-          </div>
+          <ServicesCatalog categories={rootCards} />
         )}
       </div>
     </main>
