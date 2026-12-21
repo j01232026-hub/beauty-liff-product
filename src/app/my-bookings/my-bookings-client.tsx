@@ -1,0 +1,619 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import bookingStyles from "../book/[serviceId]/booking.module.css";
+import {
+  WEEKDAY_LABELS,
+  addDays,
+  formatMinutes,
+  isoToTaipeiParts,
+  parseDateString,
+  timeToMinutes,
+} from "@/lib/calendar";
+import {
+  getSlotMinutes,
+  isDateClosedForStaff,
+  isSlotAvailableForStaff,
+  toBusyRanges,
+} from "@/lib/availability";
+import {
+  cancelMyBookingAction,
+  getRescheduleOptionsAction,
+  lookupMyBookingsAction,
+  rescheduleMyBookingAction,
+  type MyBookingItem,
+  type RescheduleOptions,
+} from "./actions";
+import styles from "./my-bookings.module.css";
+
+const STATUS_LABELS: Record<string, string> = {
+  confirmed: "已確認",
+  cancelled: "已取消",
+  completed: "已完成",
+  no_show: "未到",
+};
+
+function statusLabel(status: string): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
+function statusClass(status: string): string {
+  if (status === "confirmed") return styles.statusConfirmed;
+  if (status === "cancelled") return styles.statusCancelled;
+  if (status === "completed") return styles.statusCompleted;
+  return styles.statusNoShow;
+}
+
+function formatBookingDateTime(startsAt: string, endsAt: string): string {
+  const start = isoToTaipeiParts(startsAt);
+  const end = isoToTaipeiParts(endsAt);
+  const parsed = parseDateString(start.date);
+  const dateLabel = parsed
+    ? `${parsed.year}年${parsed.month}月${parsed.day}日（${WEEKDAY_LABELS[parsed.weekday]}）`
+    : start.date;
+  return `${dateLabel} ${start.time}–${end.time}`;
+}
+
+function formatPrice(price: number | null): string {
+  return price !== null ? `NT$ ${Number(price).toLocaleString("zh-TW")}` : "—";
+}
+
+export default function MyBookingsClient() {
+  const [phone, setPhone] = useState("");
+  const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
+  const [bookings, setBookings] = useState<MyBookingItem[] | null>(null);
+  const [lookupPending, setLookupPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(0);
+
+  const [confirmCancel, setConfirmCancel] = useState<MyBookingItem | null>(
+    null,
+  );
+  const [cancelPending, setCancelPending] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const [rescheduleBooking, setRescheduleBooking] =
+    useState<MyBookingItem | null>(null);
+  const [rescheduleData, setRescheduleData] =
+    useState<RescheduleOptions | null>(null);
+  const [rescheduleLoading, setRescheduleLoading] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
+  const [reschedulePending, setReschedulePending] = useState(false);
+  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedTime, setSelectedTime] = useState<number | null>(null);
+
+  const lookup = async (queryPhone: string): Promise<boolean> => {
+    setError(null);
+    setLookupPending(true);
+    const result = await lookupMyBookingsAction(queryPhone);
+    setLookupPending(false);
+    if (!result.ok) {
+      setError(result.error);
+      return false;
+    }
+    setSearchedPhone(result.phone);
+    setPhone(result.phone);
+    setBookings(result.bookings);
+    setNowMs(Date.now());
+    return true;
+  };
+
+  const handleSearch = async (event: FormEvent) => {
+    event.preventDefault();
+    setNotice(null);
+    await lookup(phone);
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!confirmCancel) return;
+    const activePhone = searchedPhone ?? phone;
+    setCancelPending(true);
+    setCancelError(null);
+    const result = await cancelMyBookingAction({
+      phone: activePhone,
+      appointmentId: confirmCancel.id,
+    });
+    setCancelPending(false);
+    if (!result.ok) {
+      setCancelError(result.error);
+      return;
+    }
+    setConfirmCancel(null);
+    setNotice("已取消預約。");
+    await lookup(activePhone);
+  };
+
+  const findInitialDate = (data: RescheduleOptions): string => {
+    const dates = Array.from({ length: 30 }, (_, index) =>
+      addDays(data.today, index),
+    );
+    const busyRanges = toBusyRanges(data.busy);
+    const slots = getSlotMinutes(data.shop.openTime, data.shop.closeTime);
+    const closeMinutes = timeToMinutes(data.shop.closeTime) ?? 19 * 60;
+    for (const date of dates) {
+      const parsed = parseDateString(date);
+      if (!parsed) continue;
+      const closed = isDateClosedForStaff({
+        dateStr: date,
+        weekday: parsed.weekday,
+        staffId: data.staffId,
+        hours: data.hours,
+        busyRanges,
+        closedWeekdays: data.shop.closedWeekdays,
+      });
+      if (closed) continue;
+      const hasSlots = slots.some((minutes) =>
+        isSlotAvailableForStaff({
+          dateStr: date,
+          weekday: parsed.weekday,
+          startMinutes: minutes,
+          durationMinutes: data.durationMinutes,
+          staffId: data.staffId,
+          hours: data.hours,
+          busyRanges,
+          closedWeekdays: data.shop.closedWeekdays,
+          shopCloseMinutes: closeMinutes,
+          nowMs: Date.now(),
+        }),
+      );
+      if (hasSlots) return date;
+    }
+    return dates[0] ?? data.today;
+  };
+
+  const openReschedule = async (booking: MyBookingItem) => {
+    const activePhone = searchedPhone ?? phone;
+    setRescheduleBooking(booking);
+    setRescheduleData(null);
+    setRescheduleError(null);
+    setSelectedDate("");
+    setSelectedTime(null);
+    setRescheduleLoading(true);
+    const result = await getRescheduleOptionsAction({
+      phone: activePhone,
+      appointmentId: booking.id,
+    });
+    setRescheduleLoading(false);
+    if (!result.ok) {
+      setRescheduleError(result.error);
+      return;
+    }
+    setRescheduleData(result.data);
+    setSelectedDate(findInitialDate(result.data));
+  };
+
+  const handleConfirmReschedule = async () => {
+    if (!rescheduleBooking) return;
+    if (!selectedDate || selectedTime === null) {
+      setRescheduleError("請選擇新的日期與時間。");
+      return;
+    }
+    const activePhone = searchedPhone ?? phone;
+    setReschedulePending(true);
+    setRescheduleError(null);
+    const result = await rescheduleMyBookingAction({
+      phone: activePhone,
+      appointmentId: rescheduleBooking.id,
+      date: selectedDate,
+      startTime: formatMinutes(selectedTime),
+    });
+    setReschedulePending(false);
+    if (!result.ok) {
+      setRescheduleError(result.error);
+      return;
+    }
+    setRescheduleBooking(null);
+    setRescheduleData(null);
+    setNotice("已改期，新的預約時間已更新。");
+    await lookup(activePhone);
+  };
+
+  const sortedBookings = [...(bookings ?? [])].sort(
+    (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+  );
+  const upcomingBookings = sortedBookings.filter(
+    (booking) => new Date(booking.startsAt).getTime() >= nowMs,
+  );
+  const pastBookings = sortedBookings
+    .filter((booking) => new Date(booking.startsAt).getTime() < nowMs)
+    .reverse();
+
+  const rescheduleDates = rescheduleData
+    ? Array.from({ length: 30 }, (_, index) =>
+        addDays(rescheduleData.today, index),
+      )
+    : [];
+  const rescheduleSlots = rescheduleData
+    ? getSlotMinutes(
+        rescheduleData.shop.openTime,
+        rescheduleData.shop.closeTime,
+      )
+    : [];
+  const rescheduleBusyRanges = rescheduleData
+    ? toBusyRanges(rescheduleData.busy)
+    : [];
+  const rescheduleCloseMinutes = rescheduleData
+    ? (timeToMinutes(rescheduleData.shop.closeTime) ?? 19 * 60)
+    : 19 * 60;
+
+  const isRescheduleDateClosed = (dateStr: string): boolean => {
+    if (!rescheduleData) return true;
+    const parsed = parseDateString(dateStr);
+    if (!parsed) return true;
+    return isDateClosedForStaff({
+      dateStr,
+      weekday: parsed.weekday,
+      staffId: rescheduleData.staffId,
+      hours: rescheduleData.hours,
+      busyRanges: rescheduleBusyRanges,
+      closedWeekdays: rescheduleData.shop.closedWeekdays,
+    });
+  };
+
+  const isRescheduleSlotAvailable = (
+    dateStr: string,
+    minutes: number,
+  ): boolean => {
+    if (!rescheduleData) return false;
+    const parsed = parseDateString(dateStr);
+    if (!parsed) return false;
+    return isSlotAvailableForStaff({
+      dateStr,
+      weekday: parsed.weekday,
+      startMinutes: minutes,
+      durationMinutes: rescheduleData.durationMinutes,
+      staffId: rescheduleData.staffId,
+      hours: rescheduleData.hours,
+      busyRanges: rescheduleBusyRanges,
+      closedWeekdays: rescheduleData.shop.closedWeekdays,
+      shopCloseMinutes: rescheduleCloseMinutes,
+      nowMs,
+    });
+  };
+
+  const renderBookingCard = (booking: MyBookingItem) => (
+    <article key={booking.id} className={styles.bookingCard}>
+      <div className={styles.cardHead}>
+        <h3 className={styles.serviceName}>{booking.serviceName}</h3>
+        <span
+          className={`${styles.statusBadge} ${statusClass(booking.status)}`}
+        >
+          {statusLabel(booking.status)}
+        </span>
+      </div>
+      <dl className={styles.metaList}>
+        <div className={styles.metaRow}>
+          <dt>美容師</dt>
+          <dd>{booking.staffName}</dd>
+        </div>
+        <div className={styles.metaRow}>
+          <dt>日期時間</dt>
+          <dd>{formatBookingDateTime(booking.startsAt, booking.endsAt)}</dd>
+        </div>
+        <div className={styles.metaRow}>
+          <dt>金額</dt>
+          <dd>{formatPrice(booking.priceSnapshot)}</dd>
+        </div>
+      </dl>
+      {booking.canModify && (
+        <div className={styles.cardActions}>
+          <button
+            type="button"
+            className={styles.rescheduleButton}
+            onClick={() => openReschedule(booking)}
+          >
+            改期
+          </button>
+          <button
+            type="button"
+            className={styles.cancelButton}
+            onClick={() => {
+              setConfirmCancel(booking);
+              setCancelError(null);
+            }}
+          >
+            取消預約
+          </button>
+        </div>
+      )}
+    </article>
+  );
+
+  return (
+    <div className={styles.content}>
+      {notice && (
+        <p className={styles.noticeSuccess} role="status">
+          {notice}
+        </p>
+      )}
+
+      <form className={styles.searchForm} onSubmit={handleSearch}>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>手機號碼</span>
+          <input
+            className={styles.searchInput}
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="0912345678"
+            maxLength={20}
+            autoComplete="tel"
+          />
+        </label>
+        <button
+          type="submit"
+          className={styles.searchButton}
+          disabled={lookupPending}
+        >
+          {lookupPending ? "查詢中…" : "查詢預約"}
+        </button>
+      </form>
+      <p className={styles.searchHint}>
+        請輸入預約時填寫的手機號碼（之後支援 LINE 登入自動帶出）。
+      </p>
+
+      {error && (
+        <p className={styles.errorBox} role="alert">
+          {error}
+        </p>
+      )}
+
+      {bookings !== null && (
+        <>
+          {bookings.length === 0 ? (
+            <section className={styles.emptyCard}>
+              <p className={styles.emptyTitle}>查無預約紀錄</p>
+              <p className={styles.emptyText}>
+                請確認手機號碼是否與預約時填寫的一致，或直接重新預約。
+              </p>
+            </section>
+          ) : (
+            <>
+              <section className={styles.section}>
+                <h2 className={styles.sectionTitle}>未來預約</h2>
+                {upcomingBookings.length === 0 ? (
+                  <p className={styles.emptySmall}>目前沒有未來預約。</p>
+                ) : (
+                  <div className={styles.bookingList}>
+                    {upcomingBookings.map(renderBookingCard)}
+                  </div>
+                )}
+              </section>
+
+              <section className={styles.section}>
+                <h2 className={styles.sectionTitle}>過去紀錄</h2>
+                {pastBookings.length === 0 ? (
+                  <p className={styles.emptySmall}>目前沒有過去紀錄。</p>
+                ) : (
+                  <div className={styles.bookingList}>
+                    {pastBookings.map(renderBookingCard)}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </>
+      )}
+
+      {confirmCancel && (
+        <div
+          className={styles.overlay}
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !cancelPending) {
+              setConfirmCancel(null);
+            }
+          }}
+        >
+          <div
+            className={styles.modalCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-booking-title"
+          >
+            <h2 id="cancel-booking-title" className={styles.modalTitle}>
+              取消預約
+            </h2>
+            <p className={styles.modalText}>
+              確定要取消「{confirmCancel.serviceName}」
+              {formatBookingDateTime(
+                confirmCancel.startsAt,
+                confirmCancel.endsAt,
+              )}{" "}
+              的預約嗎？取消後時段將立即釋放。
+            </p>
+            {cancelError && (
+              <p className={styles.modalError} role="alert">
+                {cancelError}
+              </p>
+            )}
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => setConfirmCancel(null)}
+                disabled={cancelPending}
+              >
+                再想想
+              </button>
+              <button
+                type="button"
+                className={styles.dangerButton}
+                onClick={handleConfirmCancel}
+                disabled={cancelPending}
+              >
+                {cancelPending ? "取消中…" : "確認取消"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {rescheduleBooking && (
+        <div
+          className={styles.overlay}
+          role="presentation"
+          onClick={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !reschedulePending
+            ) {
+              setRescheduleBooking(null);
+            }
+          }}
+        >
+          <div
+            className={`${styles.modalCard} ${styles.modalCardWide}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reschedule-booking-title"
+          >
+            <div className={styles.modalHead}>
+              <h2 id="reschedule-booking-title" className={styles.modalTitle}>
+                改期預約
+              </h2>
+              <button
+                type="button"
+                className={styles.closeButton}
+                onClick={() => setRescheduleBooking(null)}
+                disabled={reschedulePending}
+                aria-label="關閉"
+              >
+                ×
+              </button>
+            </div>
+            <p className={styles.modalSub}>
+              {rescheduleData?.serviceName ?? rescheduleBooking.serviceName}
+              {rescheduleData ? `・美容師 ${rescheduleData.staffName}` : ""}
+            </p>
+            <p className={styles.modalHint}>
+              目前時間：
+              {formatBookingDateTime(
+                rescheduleBooking.startsAt,
+                rescheduleBooking.endsAt,
+              )}
+            </p>
+
+            {rescheduleLoading && (
+              <p className={styles.loadingText}>載入可預約時段…</p>
+            )}
+            {rescheduleError && (
+              <p className={styles.modalError} role="alert">
+                {rescheduleError}
+              </p>
+            )}
+
+            {rescheduleData && (
+              <>
+                <h3 className={styles.groupLabel}>選擇日期</h3>
+                <div className={bookingStyles.dateStrip}>
+                  {rescheduleDates.map((date) => {
+                    const parsed = parseDateString(date);
+                    if (!parsed) return null;
+                    const closed = isRescheduleDateClosed(date);
+                    const selected = date === selectedDate;
+                    const classes = [
+                      bookingStyles.dateCell,
+                      selected ? bookingStyles.dateCellSelected : "",
+                      date === rescheduleData.today && !selected
+                        ? bookingStyles.dateCellToday
+                        : "",
+                      closed ? bookingStyles.dateCellClosed : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ");
+                    return (
+                      <button
+                        key={date}
+                        type="button"
+                        className={classes}
+                        disabled={closed}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setSelectedDate(date);
+                          setSelectedTime(null);
+                          setRescheduleError(null);
+                        }}
+                      >
+                        <span className={bookingStyles.dateWeek}>
+                          {closed
+                            ? "休"
+                            : WEEKDAY_LABELS[parsed.weekday]}
+                        </span>
+                        <span className={bookingStyles.dateNum}>
+                          {parsed.month}/{parsed.day}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <h3 className={styles.groupLabel}>開始時間</h3>
+                <div className={bookingStyles.timeGrid}>
+                  {rescheduleSlots.map((minutes) => {
+                    const available = isRescheduleSlotAvailable(
+                      selectedDate,
+                      minutes,
+                    );
+                    const selected = selectedTime === minutes;
+                    const classes = [
+                      bookingStyles.timeSlot,
+                      selected
+                        ? bookingStyles.timeSlotSelected
+                        : available
+                          ? ""
+                          : bookingStyles.timeSlotDisabled,
+                    ]
+                      .filter(Boolean)
+                      .join(" ");
+                    return (
+                      <button
+                        key={minutes}
+                        type="button"
+                        className={classes}
+                        disabled={!available}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setSelectedTime(minutes);
+                          setRescheduleError(null);
+                        }}
+                      >
+                        {formatMinutes(minutes)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => setRescheduleBooking(null)}
+                disabled={reschedulePending}
+              >
+                關閉
+              </button>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={handleConfirmReschedule}
+                disabled={
+                  reschedulePending ||
+                  rescheduleLoading ||
+                  !rescheduleData ||
+                  selectedTime === null
+                }
+              >
+                {reschedulePending ? "更新中…" : "確認改期"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

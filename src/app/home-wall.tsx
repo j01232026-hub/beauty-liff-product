@@ -425,11 +425,7 @@ export default function HomeWall({
             <span>預約</span>
           </a>
 
-          <button
-            type="button"
-            className={styles.navItem}
-            onClick={() => showComingSoon("我的預約")}
-          >
+          <a href="/my-bookings" className={styles.navItem}>
             <svg
               viewBox="0 0 24 24"
               width="22"
@@ -445,7 +441,7 @@ export default function HomeWall({
               <path d="M12 7v5l3 2" />
             </svg>
             <span>我的預約</span>
-          </button>
+          </a>
 
           <button
             type="button"

@@ -246,16 +246,69 @@ export async function createBookingAction(input: {
     return { ok: false, error: CONFLICT_MESSAGE };
   }
 
-  const noteParts: string[] = [];
-  if (email) noteParts.push(`Email：${email}`);
-  if (input.note.trim()) noteParts.push(input.note.trim());
+  // 以同店＋手機比對，更新或建立客人檔案
+  const nowIso = new Date().toISOString();
+  const { data: existingCustomer, error: customerLookupError } = await supabase
+    .from("customers")
+    .select("id, email")
+    .eq("shop_id", shop.id)
+    .eq("phone", phone)
+    .maybeSingle();
+  if (customerLookupError) {
+    return { ok: false, error: "預約建立失敗，請稍後再試。" };
+  }
+
+  let customerId: string | null = null;
+  if (existingCustomer) {
+    customerId = existingCustomer.id as string;
+    const { error: customerUpdateError } = await supabase
+      .from("customers")
+      .update({
+        name: customerName,
+        email: email || existingCustomer.email || null,
+        updated_at: nowIso,
+      })
+      .eq("id", customerId)
+      .eq("shop_id", shop.id);
+    if (customerUpdateError) {
+      return { ok: false, error: "預約建立失敗，請稍後再試。" };
+    }
+  } else {
+    const { data: newCustomer, error: customerInsertError } = await supabase
+      .from("customers")
+      .insert({
+        shop_id: shop.id,
+        name: customerName,
+        phone,
+        email: email || null,
+      })
+      .select("id")
+      .maybeSingle();
+    if (customerInsertError || !newCustomer) {
+      // 同時送出造成唯一鍵衝突時，重新查詢既有客人
+      const { data: retryCustomer } = await supabase
+        .from("customers")
+        .select("id")
+        .eq("shop_id", shop.id)
+        .eq("phone", phone)
+        .maybeSingle();
+      if (!retryCustomer) {
+        return { ok: false, error: "預約建立失敗，請稍後再試。" };
+      }
+      customerId = retryCustomer.id as string;
+    } else {
+      customerId = newCustomer.id as string;
+    }
+  }
+
+  const trimmedNote = input.note.trim();
 
   const { data: inserted, error: insertError } = await supabase
     .from("appointments")
     .insert({
       shop_id: shop.id,
       staff_id: chosen.id,
-      customer_id: null,
+      customer_id: customerId,
       service_id: service.id,
       customer_name: customerName,
       customer_phone: phone,
@@ -266,7 +319,7 @@ export async function createBookingAction(input: {
       ends_at: chosenEndsAt,
       status: "confirmed",
       source: "customer",
-      note: noteParts.length > 0 ? noteParts.join("\n") : null,
+      note: trimmedNote || null,
     })
     .select("id")
     .maybeSingle();
