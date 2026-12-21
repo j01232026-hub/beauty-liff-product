@@ -1,0 +1,342 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
+import {
+  isoToTaipeiParts,
+  parseDateString,
+  taipeiLocalToIso,
+  timeToMinutes,
+} from "@/lib/calendar";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+
+export type CalendarActionResult =
+  | { ok: true }
+  | { ok: false; error: string; conflicts?: string[] };
+
+async function requireAdminOrRedirect() {
+  if (!(await isAdminAuthenticated())) {
+    redirect("/admin/login");
+  }
+}
+
+async function getCurrentShopId(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from("shops")
+    .select("id")
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  return data?.id ?? null;
+}
+
+function conflictTimeRange(startsAt: string, endsAt: string): string {
+  return `${isoToTaipeiParts(startsAt).time}–${isoToTaipeiParts(endsAt).time}`;
+}
+
+export async function createAppointmentAction(input: {
+  staffId: string;
+  serviceId: string;
+  date: string;
+  startTime: string;
+  customerName: string;
+  customerPhone: string;
+  note: string;
+}): Promise<CalendarActionResult> {
+  await requireAdminOrRedirect();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+
+  const shopId = await getCurrentShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  if (!parseDateString(input.date)) {
+    return { ok: false, error: "日期格式不正確。" };
+  }
+  const startMinutes = timeToMinutes(input.startTime);
+  if (startMinutes === null) {
+    return { ok: false, error: "開始時間格式不正確。" };
+  }
+  const customerName = input.customerName.trim();
+  if (!customerName) return { ok: false, error: "請填寫客人姓名。" };
+  if (!input.serviceId) return { ok: false, error: "請選擇服務項目。" };
+
+  const [{ data: staff }, { data: service }, { data: override }] =
+    await Promise.all([
+      supabase
+        .from("staff_members")
+        .select("id")
+        .eq("id", input.staffId)
+        .eq("shop_id", shopId)
+        .maybeSingle(),
+      supabase
+        .from("services")
+        .select("id, name, duration_minutes, price, trial_price")
+        .eq("id", input.serviceId)
+        .eq("shop_id", shopId)
+        .eq("is_active", true)
+        .maybeSingle(),
+      supabase
+        .from("staff_services")
+        .select("duration_minutes")
+        .eq("shop_id", shopId)
+        .eq("staff_id", input.staffId)
+        .eq("service_id", input.serviceId)
+        .maybeSingle(),
+    ]);
+
+  if (!staff) return { ok: false, error: "找不到指定的美容師。" };
+  if (!service) return { ok: false, error: "找不到指定的服務項目。" };
+
+  const durationMinutes =
+    override?.duration_minutes ?? service.duration_minutes;
+  if (
+    !durationMinutes ||
+    durationMinutes <= 0 ||
+    durationMinutes % 30 !== 0
+  ) {
+    return { ok: false, error: "服務時長設定不正確。" };
+  }
+
+  const startsAt = taipeiLocalToIso(input.date, input.startTime);
+  const endsAt = new Date(
+    new Date(startsAt).getTime() + durationMinutes * 60_000,
+  ).toISOString();
+
+  // 衝突檢查：同美容師既有預約 + 同美容師或全店卡時段
+  const [{ data: conflictAppointments }, { data: conflictBlocks }] =
+    await Promise.all([
+      supabase
+        .from("appointments")
+        .select("customer_name, service_name, starts_at, ends_at")
+        .eq("shop_id", shopId)
+        .eq("staff_id", input.staffId)
+        .neq("status", "cancelled")
+        .lt("starts_at", endsAt)
+        .gt("ends_at", startsAt),
+      supabase
+        .from("schedule_blocks")
+        .select("title, staff_id, starts_at, ends_at")
+        .eq("shop_id", shopId)
+        .or(`staff_id.eq.${input.staffId},staff_id.is.null`)
+        .lt("starts_at", endsAt)
+        .gt("ends_at", startsAt),
+    ]);
+
+  const conflicts: string[] = [
+    ...(conflictAppointments ?? []).map(
+      (item) =>
+        `${conflictTimeRange(item.starts_at, item.ends_at)} 已有預約：${item.customer_name}（${item.service_name}）`,
+    ),
+    ...(conflictBlocks ?? []).map(
+      (item) =>
+        `${conflictTimeRange(item.starts_at, item.ends_at)} 已卡時段：${item.title}${item.staff_id === null ? "（全店）" : ""}`,
+    ),
+  ];
+
+  if (conflicts.length > 0) {
+    return { ok: false, error: "此時段與既有占用衝突。", conflicts };
+  }
+
+  const priceSnapshot =
+    service.price ?? service.trial_price ?? null;
+
+  const { error } = await supabase.from("appointments").insert({
+    shop_id: shopId,
+    staff_id: input.staffId,
+    customer_id: null,
+    service_id: input.serviceId,
+    customer_name: customerName,
+    customer_phone: input.customerPhone.trim() || null,
+    service_name: service.name,
+    price_snapshot: priceSnapshot,
+    duration_minutes: durationMinutes,
+    starts_at: startsAt,
+    ends_at: endsAt,
+    status: "confirmed",
+    source: "manual",
+    note: input.note.trim() || null,
+  });
+
+  if (error) {
+    return { ok: false, error: "新增預約失敗，請稍後再試。" };
+  }
+
+  revalidatePath("/admin/calendar");
+  return { ok: true };
+}
+
+export async function cancelAppointmentAction(input: {
+  appointmentId: string;
+}): Promise<CalendarActionResult> {
+  await requireAdminOrRedirect();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+
+  const shopId = await getCurrentShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  const { data: appointment } = await supabase
+    .from("appointments")
+    .select("id, status")
+    .eq("id", input.appointmentId)
+    .eq("shop_id", shopId)
+    .maybeSingle();
+
+  if (!appointment) return { ok: false, error: "找不到這筆預約。" };
+  if (appointment.status !== "confirmed") {
+    return { ok: false, error: "只有已確認的預約可以取消。" };
+  }
+
+  const { error } = await supabase
+    .from("appointments")
+    .update({ status: "cancelled", updated_at: new Date().toISOString() })
+    .eq("id", appointment.id)
+    .eq("shop_id", shopId);
+
+  if (error) {
+    return { ok: false, error: "取消預約失敗，請稍後再試。" };
+  }
+
+  revalidatePath("/admin/calendar");
+  return { ok: true };
+}
+
+export async function createBlockAction(input: {
+  staffId: string | null;
+  date: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+}): Promise<CalendarActionResult> {
+  await requireAdminOrRedirect();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+
+  const shopId = await getCurrentShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  if (!parseDateString(input.date)) {
+    return { ok: false, error: "日期格式不正確。" };
+  }
+  const title = input.title.trim();
+  if (!title) return { ok: false, error: "請填寫時段標題。" };
+
+  const startMinutes = timeToMinutes(input.startTime);
+  const endMinutes = timeToMinutes(input.endTime);
+  if (startMinutes === null || endMinutes === null) {
+    return { ok: false, error: "時間格式不正確。" };
+  }
+  if (endMinutes <= startMinutes) {
+    return { ok: false, error: "結束時間需晚於開始時間。" };
+  }
+
+  if (input.staffId) {
+    const { data: staff } = await supabase
+      .from("staff_members")
+      .select("id")
+      .eq("id", input.staffId)
+      .eq("shop_id", shopId)
+      .maybeSingle();
+    if (!staff) return { ok: false, error: "找不到指定的美容師。" };
+  }
+
+  const startsAt = taipeiLocalToIso(input.date, input.startTime);
+  const endsAt = taipeiLocalToIso(input.date, input.endTime);
+
+  let appointmentQuery = supabase
+    .from("appointments")
+    .select("customer_name, service_name, starts_at, ends_at")
+    .eq("shop_id", shopId)
+    .neq("status", "cancelled")
+    .lt("starts_at", endsAt)
+    .gt("ends_at", startsAt);
+
+  let blockQuery = supabase
+    .from("schedule_blocks")
+    .select("title, staff_id, starts_at, ends_at")
+    .eq("shop_id", shopId)
+    .lt("starts_at", endsAt)
+    .gt("ends_at", startsAt);
+
+  if (input.staffId) {
+    appointmentQuery = appointmentQuery.eq("staff_id", input.staffId);
+    blockQuery = blockQuery.or(
+      `staff_id.eq.${input.staffId},staff_id.is.null`,
+    );
+  }
+
+  const [{ data: conflictAppointments }, { data: conflictBlocks }] =
+    await Promise.all([appointmentQuery, blockQuery]);
+
+  const conflicts: string[] = [
+    ...(conflictAppointments ?? []).map(
+      (item) =>
+        `${conflictTimeRange(item.starts_at, item.ends_at)} 已有預約：${item.customer_name}（${item.service_name}）`,
+    ),
+    ...(conflictBlocks ?? []).map(
+      (item) =>
+        `${conflictTimeRange(item.starts_at, item.ends_at)} 已卡時段：${item.title}${item.staff_id === null ? "（全店）" : ""}`,
+    ),
+  ];
+
+  if (conflicts.length > 0) {
+    return { ok: false, error: "此時段與既有占用衝突。", conflicts };
+  }
+
+  const { error } = await supabase.from("schedule_blocks").insert({
+    shop_id: shopId,
+    staff_id: input.staffId || null,
+    title,
+    starts_at: startsAt,
+    ends_at: endsAt,
+  });
+
+  if (error) {
+    return { ok: false, error: "新增卡時段失敗，請稍後再試。" };
+  }
+
+  revalidatePath("/admin/calendar");
+  return { ok: true };
+}
+
+export async function deleteBlockAction(input: {
+  blockId: string;
+}): Promise<CalendarActionResult> {
+  await requireAdminOrRedirect();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+
+  const shopId = await getCurrentShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  const { data: block } = await supabase
+    .from("schedule_blocks")
+    .select("id")
+    .eq("id", input.blockId)
+    .eq("shop_id", shopId)
+    .maybeSingle();
+
+  if (!block) return { ok: false, error: "找不到這個卡時段。" };
+
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .delete()
+    .eq("id", block.id)
+    .eq("shop_id", shopId);
+
+  if (error) {
+    return { ok: false, error: "刪除卡時段失敗，請稍後再試。" };
+  }
+
+  revalidatePath("/admin/calendar");
+  return { ok: true };
+}
