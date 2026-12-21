@@ -123,12 +123,20 @@
   line-height: 1.3;
 }
 
+.dayDots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 5px;
+  margin-top: 1px;
+}
+
 .dayDot,
 .dayDotHidden {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  margin-top: 1px;
 }
 
 .dayDot {
@@ -184,7 +192,216 @@
   border: 1px solid #d8d2cc;
 }
 
-/* 日檢視時間軸 */
+/* 人員切換膠囊 */
+.staffSwitch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.staffSwitch::-webkit-scrollbar {
+  display: none;
+}
+
+.staffPill,
+.staffPillActive {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-family: inherit;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.staffPill {
+  color: var(--color-cocoa);
+  background: #ffffff;
+  border: 1px solid var(--color-blush);
+}
+
+.staffPill:hover {
+  background: var(--color-latte);
+}
+
+.staffPillActive {
+  color: #ffffff;
+  background: var(--color-cocoa);
+  border: 1px solid var(--color-cocoa);
+  font-weight: 500;
+}
+
+/* 手機日檢視：議程卡片清單 */
+.mobileAgenda {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.desktopTimeline {
+  display: none;
+}
+
+.agendaSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agendaStaffHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.agendaBadge {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.agendaStaffName {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+}
+
+.agendaShift {
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.4;
+}
+
+.outsideHours {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+  padding: 2px 4px;
+}
+
+.agendaOff {
+  padding: 18px 16px;
+  font-size: 15px;
+  color: var(--color-cocoa-soft);
+  background: var(--color-cream);
+  border: 1px dashed var(--color-blush);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.agendaList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.freeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 16px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--color-cocoa-soft);
+  background: var(--surface);
+  border: 1.5px dashed var(--color-blush);
+  border-radius: 16px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.freeCard:hover {
+  background: var(--surface-hover);
+}
+
+.freeTitle {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.freeTime {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
+.agendaApptCustomer,
+.agendaApptManual,
+.agendaBlockCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 16px;
+  font-family: inherit;
+  text-align: left;
+  border-radius: 16px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.agendaApptCustomer,
+.agendaApptManual {
+  color: #ffffff;
+  border: none;
+}
+
+.agendaApptCustomer {
+  background: var(--brand);
+}
+
+.agendaApptManual {
+  background: var(--brand-soft);
+}
+
+.agendaBlockCard {
+  color: var(--color-cocoa);
+  border: 1px solid #d8d2cc;
+  background: repeating-linear-gradient(
+    135deg,
+    #e7e2dd 0,
+    #e7e2dd 8px,
+    #f4f1ee 8px,
+    #f4f1ee 16px
+  );
+}
+
+.agendaCardTitle {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.agendaCardMeta {
+  font-size: 15px;
+  line-height: 1.5;
+  opacity: 0.9;
+  word-break: break-word;
+}
+
+/* 日檢視時間軸（桌機） */
 .timelineCard {
   background: #ffffff;
   border: 1px solid var(--color-latte);
@@ -467,6 +684,7 @@
   border-bottom: 1px solid var(--color-latte);
   box-sizing: border-box;
   min-width: 0;
+  transition: background 0.15s ease;
 }
 
 .monthCell:nth-child(7n) {
@@ -481,8 +699,45 @@
   opacity: 0.4;
 }
 
-.monthCellToday {
-  box-shadow: inset 0 0 0 2px var(--color-cocoa);
+/* 公休灰底 */
+.monthCellRest {
+  background: color-mix(in srgb, var(--ink-soft) 10%, var(--surface));
+}
+
+.monthCellRest:hover {
+  background: color-mix(in srgb, var(--ink-soft) 15%, var(--surface));
+}
+
+/* 滿：淡紅底 */
+.monthCellFull {
+  background: color-mix(in srgb, var(--brand-soft) 26%, var(--surface));
+}
+
+.monthCellFull:hover {
+  background: color-mix(in srgb, var(--brand-soft) 34%, var(--surface));
+}
+
+/* 今天：深色底白字（放在最後覆蓋滿／休底色） */
+.monthCellToday,
+.monthCellToday:hover {
+  background: var(--color-cocoa);
+  color: #ffffff;
+}
+
+.monthCellToday .monthDay,
+.monthCellToday .monthCount {
+  color: #ffffff;
+}
+
+.monthCellToday .monthBadgeRest {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+  border-color: transparent;
+}
+
+.monthCellToday .monthBadgeFull {
+  color: var(--color-cocoa);
+  background: #ffffff;
 }
 
 .monthDay {
@@ -522,7 +777,7 @@
 
 .monthBadgeFull {
   color: #ffffff;
-  background: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 72%, var(--brand));
 }
 
 .monthCount {
@@ -794,6 +1049,16 @@
 
 .confirmBox .buttonRow {
   margin-top: 12px;
+}
+
+@media (min-width: 768px) {
+  .mobileAgenda {
+    display: none;
+  }
+
+  .desktopTimeline {
+    display: block;
+  }
 }
 
 @media (min-width: 600px) {

@@ -10,6 +10,7 @@ import {
   WEEKDAY_LABELS,
   addDays,
   addMonths,
+  findWorkingHour,
   formatMinutes,
   formatMonthLabel,
   getDayStatus,
@@ -20,6 +21,7 @@ import {
   shiftLabel,
   shiftSlotIsWorking,
   taipeiDayRange,
+  timeToMinutes,
   type AppointmentItem,
   type AssignedServicesMap,
   type BlockItem,
@@ -96,6 +98,7 @@ function staffNameOf(staff: StaffOption[], staffId: string | null): string {
 export default function CalendarView(props: CalendarViewProps) {
   const [selectedDate, setSelectedDate] = useState(props.selectedDate);
   const [modal, setModal] = useState<ModalState>(null);
+  const [selectedStaffId, setSelectedStaffId] = useState<string>("all");
 
   const weekStart = props.weekDays[0] ?? props.selectedDate;
 
@@ -138,6 +141,10 @@ export default function CalendarView(props: CalendarViewProps) {
     (item) =>
       item.startsAt < dayRange.endIso && item.endsAt > dayRange.startIso,
   );
+  const filteredStaff =
+    selectedStaffId === "all"
+      ? props.staff
+      : props.staff.filter((member) => member.id === selectedStaffId);
 
   const timelineHeight = SLOT_COUNT * SLOT_HEIGHT;
 
@@ -192,10 +199,16 @@ export default function CalendarView(props: CalendarViewProps) {
                   {WEEKDAY_LABELS[parsed.weekday]}
                 </span>
                 <span className={styles.dayNum}>{parsed.day}</span>
-                <span
-                  className={count > 0 ? styles.dayDot : styles.dayDotHidden}
-                  aria-hidden="true"
-                />
+                <span className={styles.dayDots} aria-hidden="true">
+                  {[0, 1, 2].map((index) => (
+                    <span
+                      key={index}
+                      className={
+                        index < count ? styles.dayDot : styles.dayDotHidden
+                      }
+                    />
+                  ))}
+                </span>
               </button>
             );
           })}
@@ -228,27 +241,93 @@ export default function CalendarView(props: CalendarViewProps) {
         </span>
       </div>
 
+      {props.staff.length > 1 && (
+        <div
+          className={styles.staffSwitch}
+          role="group"
+          aria-label="人員切換"
+        >
+          <button
+            type="button"
+            aria-pressed={selectedStaffId === "all"}
+            className={
+              selectedStaffId === "all"
+                ? styles.staffPillActive
+                : styles.staffPill
+            }
+            onClick={() => setSelectedStaffId("all")}
+          >
+            全部
+          </button>
+          {props.staff.map((member) => (
+            <button
+              key={member.id}
+              type="button"
+              aria-pressed={selectedStaffId === member.id}
+              className={
+                selectedStaffId === member.id
+                  ? styles.staffPillActive
+                  : styles.staffPill
+              }
+              onClick={() => setSelectedStaffId(member.id)}
+            >
+              {member.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {props.staff.length === 0 ? (
         <p className={styles.empty}>
           目前沒有接客中的美容師，請先確認人員資料。
         </p>
       ) : (
+        <>
+          <div className={styles.mobileAgenda}>
+            {filteredStaff.map((member) => (
+              <AgendaSection
+                key={member.id}
+                member={member}
+                date={selectedDate}
+                weekday={selectedWeekday}
+                hours={props.hours}
+                appointments={dayAppointments}
+                blocks={dayBlocks}
+                onOpenFree={(staffId, startMinutes) =>
+                  setModal({
+                    type: "menu",
+                    staffId,
+                    date: selectedDate,
+                    startMinutes,
+                  })
+                }
+                onOpenAppointment={(appointment) =>
+                  setModal({ type: "appointmentDetail", appointment })
+                }
+                onOpenBlock={(block) =>
+                  setModal({ type: "blockDetail", block })
+                }
+              />
+            ))}
+          </div>
+
+          <div className={styles.desktopTimeline}>
         <div className={styles.timelineCard}>
           <div className={styles.dayScroll}>
             <div
               className={styles.dayInner}
               style={{
-                minWidth: 68 + props.staff.length * 168,
+                minWidth: 68 + filteredStaff.length * 168,
               }}
             >
               <div
                 className={styles.dayHeader}
                 style={{
-                  gridTemplateColumns: `68px repeat(${props.staff.length}, minmax(168px, 1fr))`,
+                  gridTemplateColumns: `68px repeat(${filteredStaff.length}, minmax(168px, 1fr))`,
                 }}
               >
                 <div className={styles.timeHead}>時間</div>
-                {props.staff.map((member) => (
+                {filteredStaff.map((member) => (
                   <div key={member.id} className={styles.staffHead}>
                     <p className={styles.staffHeadName}>{member.name}</p>
                     <p className={styles.staffHeadShift}>
@@ -261,7 +340,7 @@ export default function CalendarView(props: CalendarViewProps) {
               <div
                 className={styles.dayBody}
                 style={{
-                  gridTemplateColumns: `68px repeat(${props.staff.length}, minmax(168px, 1fr))`,
+                  gridTemplateColumns: `68px repeat(${filteredStaff.length}, minmax(168px, 1fr))`,
                 }}
               >
                 <div className={styles.timeCol}>
@@ -276,7 +355,7 @@ export default function CalendarView(props: CalendarViewProps) {
                   ))}
                 </div>
 
-                {props.staff.map((member) => (
+                {filteredStaff.map((member) => (
                   <div
                     key={member.id}
                     className={styles.staffCol}
@@ -414,6 +493,8 @@ export default function CalendarView(props: CalendarViewProps) {
             </div>
           </div>
         </div>
+          </div>
+        </>
       )}
 
       {modal?.type === "menu" && (
@@ -500,6 +581,215 @@ export default function CalendarView(props: CalendarViewProps) {
   );
 }
 
+type AgendaEntry =
+  | { kind: "free"; start: number; end: number }
+  | { kind: "appointment"; start: number; end: number; item: AppointmentItem }
+  | { kind: "block"; start: number; end: number; block: BlockItem };
+
+function AgendaSection({
+  member,
+  date,
+  weekday,
+  hours,
+  appointments,
+  blocks,
+  onOpenFree,
+  onOpenAppointment,
+  onOpenBlock,
+}: {
+  member: StaffOption;
+  date: string;
+  weekday: number;
+  hours: WorkingHourRow[];
+  appointments: AppointmentItem[];
+  blocks: BlockItem[];
+  onOpenFree: (staffId: string, startMinutes: number) => void;
+  onOpenAppointment: (appointment: AppointmentItem) => void;
+  onOpenBlock: (block: BlockItem) => void;
+}) {
+  const hourRow = findWorkingHour(hours, member.id, weekday);
+  const shiftStart =
+    hourRow && hourRow.isWorking ? timeToMinutes(hourRow.start) : null;
+  const shiftEnd =
+    hourRow && hourRow.isWorking ? timeToMinutes(hourRow.end) : null;
+  const shift =
+    shiftStart !== null && shiftEnd !== null && shiftEnd > shiftStart
+      ? { start: shiftStart, end: shiftEnd }
+      : null;
+
+  const entries: AgendaEntry[] = [];
+  if (shift) {
+    type Occupancy =
+      | { type: "appointment"; start: number; end: number; item: AppointmentItem }
+      | { type: "block"; start: number; end: number; block: BlockItem };
+
+    const toMinutes = (startsAt: string, endsAt: string) => {
+      const startParts = isoToTaipeiParts(startsAt);
+      const endParts = isoToTaipeiParts(endsAt);
+      const startMin =
+        startParts.date === date ? startParts.minutes : DAY_START_MINUTES;
+      const endMin =
+        endParts.date === date ? endParts.minutes : DAY_END_MINUTES;
+      return { startMin, endMin };
+    };
+
+    const occupancy: Occupancy[] = [
+      ...appointments
+        .filter((item) => item.staffId === member.id)
+        .map((item) => {
+          const { startMin, endMin } = toMinutes(item.startsAt, item.endsAt);
+          return {
+            type: "appointment" as const,
+            start: startMin,
+            end: endMin,
+            item,
+          };
+        }),
+      ...blocks
+        .filter(
+          (block) => block.staffId === null || block.staffId === member.id,
+        )
+        .map((block) => {
+          const { startMin, endMin } = toMinutes(block.startsAt, block.endsAt);
+          return {
+            type: "block" as const,
+            start: startMin,
+            end: endMin,
+            block,
+          };
+        }),
+    ]
+      .map((entry) => ({
+        ...entry,
+        start: Math.max(entry.start, shift.start),
+        end: Math.min(entry.end, shift.end),
+      }))
+      .filter((entry) => entry.end > entry.start)
+      .sort((a, b) => a.start - b.start || a.end - b.end);
+
+    let cursor = shift.start;
+    for (const entry of occupancy) {
+      if (entry.end <= cursor) continue;
+      const start = Math.max(entry.start, cursor);
+      if (start > cursor) {
+        entries.push({ kind: "free", start: cursor, end: start });
+      }
+      entries.push(
+        entry.type === "appointment"
+          ? {
+              kind: "appointment",
+              start,
+              end: entry.end,
+              item: entry.item,
+            }
+          : { kind: "block", start, end: entry.end, block: entry.block },
+      );
+      cursor = entry.end;
+    }
+    if (cursor < shift.end) {
+      entries.push({ kind: "free", start: cursor, end: shift.end });
+    }
+  }
+
+  return (
+    <section className={styles.agendaSection}>
+      <div className={styles.agendaStaffHeader}>
+        <span className={styles.agendaBadge} aria-hidden="true">
+          {Array.from(member.name)[0] ?? "美"}
+        </span>
+        <span className={styles.agendaStaffName}>{member.name}</span>
+        <span className={styles.agendaShift}>
+          {shiftLabel(hours, member.id, weekday)}
+        </span>
+      </div>
+
+      {shift && shift.start > DAY_START_MINUTES && (
+        <p className={styles.outsideHours}>
+          營業時間外（{formatMinutes(DAY_START_MINUTES)}–
+          {formatMinutes(shift.start)}）
+        </p>
+      )}
+
+      {shift ? (
+        <div className={styles.agendaList}>
+          {entries.map((entry) => {
+            if (entry.kind === "free") {
+              return (
+                <button
+                  key={`free-${entry.start}`}
+                  type="button"
+                  className={styles.freeCard}
+                  onClick={() => onOpenFree(member.id, entry.start)}
+                >
+                  <span className={styles.freeTitle}>空檔・點此新增</span>
+                  <span className={styles.freeTime}>
+                    {formatMinutes(entry.start)}–{formatMinutes(entry.end)}
+                  </span>
+                </button>
+              );
+            }
+
+            if (entry.kind === "appointment") {
+              const item = entry.item;
+              const priceText =
+                item.priceSnapshot !== null
+                  ? `NT$ ${item.priceSnapshot.toLocaleString("zh-TW")}`
+                  : "—";
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={
+                    item.source === "customer"
+                      ? styles.agendaApptCustomer
+                      : styles.agendaApptManual
+                  }
+                  onClick={() => onOpenAppointment(item)}
+                >
+                  <span className={styles.agendaCardTitle}>
+                    {item.customerName}・{item.serviceName}
+                  </span>
+                  <span className={styles.agendaCardMeta}>
+                    {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
+                    {priceText}
+                  </span>
+                </button>
+              );
+            }
+
+            const block = entry.block;
+            return (
+              <button
+                key={`${block.id}-${member.id}`}
+                type="button"
+                className={styles.agendaBlockCard}
+                onClick={() => onOpenBlock(block)}
+              >
+                <span className={styles.agendaCardTitle}>
+                  {block.title}
+                  {block.staffId === null ? "（全店）" : ""}
+                </span>
+                <span className={styles.agendaCardMeta}>
+                  {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・卡時段
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className={styles.agendaOff}>今日未排班</p>
+      )}
+
+      {shift && shift.end < DAY_END_MINUTES && (
+        <p className={styles.outsideHours}>
+          營業時間外（{formatMinutes(shift.end)}–
+          {formatMinutes(DAY_END_MINUTES)}）
+        </p>
+      )}
+    </section>
+  );
+}
+
 function MonthView(props: CalendarViewProps) {
   const grid = getMonthGrid(props.monthDate);
   const prevMonth = addMonths(props.monthDate, -1);
@@ -570,6 +860,11 @@ function MonthView(props: CalendarViewProps) {
             const classes = [
               styles.monthCell,
               !cell.inMonth ? styles.monthCellOutside : "",
+              status?.closed
+                ? styles.monthCellRest
+                : status?.full
+                  ? styles.monthCellFull
+                  : "",
               isToday ? styles.monthCellToday : "",
             ]
               .filter(Boolean)
