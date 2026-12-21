@@ -22,14 +22,57 @@ export type WaitlistEntryRow = {
   date: string;
   earliest_start: string;
   latest_start: string;
+  desired_start?: string | null;
+  desired_end?: string | null;
   status: string;
   offered_start: string | null;
   offered_ends_at: string | null;
+  offered_released_start?: string | null;
+  offered_released_end?: string | null;
   offered_staff_id: string | null;
   claim_deadline: string | null;
   claim_token: string | null;
   created_at: string;
 };
+
+export const WAITLIST_ENTRY_SELECT =
+  "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, desired_start, desired_end, status, offered_start, offered_ends_at, offered_released_start, offered_released_end, offered_staff_id, claim_deadline, claim_token, created_at";
+
+// 候補的固定時段（開始～結束分鐘）；舊資料沒有 desired_* 時以 earliest_start + 服務時長回退
+async function resolveDesiredWindow(
+  supabase: SupabaseClient,
+  entry: Pick<
+    WaitlistEntryRow,
+    | "shop_id"
+    | "service_id"
+    | "staff_id"
+    | "earliest_start"
+    | "desired_start"
+    | "desired_end"
+  >,
+  staffId: string | null,
+): Promise<{ startMinutes: number; endMinutes: number } | null> {
+  const startRaw = String(
+    entry.desired_start ?? entry.earliest_start ?? "",
+  ).slice(0, 5);
+  const startMinutes = timeToMinutes(startRaw);
+  if (startMinutes === null) return null;
+  let endMinutes: number | null = null;
+  if (entry.desired_end) {
+    endMinutes = timeToMinutes(String(entry.desired_end).slice(0, 5));
+  }
+  if (endMinutes === null) {
+    const duration = await getServiceDurationMinutes(
+      supabase,
+      entry.shop_id,
+      entry.service_id,
+      staffId ?? entry.staff_id,
+    );
+    endMinutes = startMinutes + duration;
+  }
+  if (endMinutes <= startMinutes || endMinutes >= 1440) return null;
+  return { startMinutes, endMinutes };
+}
 
 export function generateClaimToken(): string {
   return randomBytes(24).toString("hex");
@@ -246,17 +289,14 @@ export async function offerNextWaitlistForReleasedSlot(
     }
     const parts = isoToTaipeiParts(input.startsAtIso);
     const releaseDate = parts.date;
-    const releaseMinutes = timeToMinutes(parts.time);
-    if (releaseMinutes === null) return null;
+    if (!parseDateString(releaseDate)) return null;
 
     const claimHours = await getClaimHours(supabase, input.shopId);
     const nowMs = Date.now();
 
     const { data: entries, error } = await supabase
       .from("waitlist_entries")
-      .select(
-        "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at",
-      )
+      .select(WAITLIST_ENTRY_SELECT)
       .eq("shop_id", input.shopId)
       .eq("date", releaseDate)
       .eq("status", "waiting")
@@ -276,22 +316,30 @@ export async function offerNextWaitlistForReleasedSlot(
         offeredStaffId = raw.staff_id;
       }
 
-      // 釋出開始時間需落在可接受範圍
-      const earliest = timeMinutesFromPg(raw.earliest_start);
-      const latest = timeMinutesFromPg(raw.latest_start);
-      if (releaseMinutes < earliest || releaseMinutes > latest) continue;
-
-      // 服務時長需放得進釋出區間
-      const durationMinutes = await getServiceDurationMinutes(
-        supabase,
-        input.shopId,
-        raw.service_id,
-        offeredStaffId,
+      // 固定時段：釋出空檔必須完整涵蓋 desired_start–desired_end，只涵蓋一部分不通知
+      const window = await resolveDesiredWindow(supabase, raw, offeredStaffId);
+      if (!window) continue;
+      const desiredStartIso = taipeiLocalToIso(
+        releaseDate,
+        formatMinutes(window.startMinutes),
       );
-      if (durationMinutes * 60_000 > releasedEndMs - releasedStartMs) continue;
+      const desiredEndIso = taipeiLocalToIso(
+        releaseDate,
+        formatMinutes(window.endMinutes),
+      );
+      const desiredStartMs = new Date(desiredStartIso).getTime();
+      const desiredEndMs = new Date(desiredEndIso).getTime();
+      if (
+        !Number.isFinite(desiredStartMs) ||
+        !Number.isFinite(desiredEndMs) ||
+        desiredStartMs < releasedStartMs ||
+        desiredEndMs > releasedEndMs
+      ) {
+        continue;
+      }
 
-      // 認領期限：現在 + 店家設定小時，但不得晚於開始前 30 分鐘；已不足 30 分鐘標 expired 跳過
-      const latestAllowedMs = releasedStartMs - 30 * 60_000;
+      // 認領期限：現在 + 店家設定小時，但不得晚於候補時段開始前 30 分鐘；已不足 30 分鐘標 expired 跳過
+      const latestAllowedMs = desiredStartMs - 30 * 60_000;
       const deadlineMs = Math.min(
         nowMs + claimHours * 3_600_000,
         latestAllowedMs,
@@ -305,9 +353,8 @@ export async function offerNextWaitlistForReleasedSlot(
         continue;
       }
 
-      const offeredStartIso = new Date(releasedStartMs).toISOString();
-      // 保留完整釋出區間，認領期間視為占用；放棄/逾時後下一位可用同一區間
-      const offeredEndIso = new Date(releasedEndMs).toISOString();
+      // offered_start–offered_ends_at 為客人認領的固定時段（占用範圍）
+      // offered_released_* 保留原始釋出空檔，放棄/逾時後下一位可用同一空檔比對
       const deadlineIso = new Date(deadlineMs).toISOString();
       const token = generateClaimToken();
 
@@ -315,8 +362,10 @@ export async function offerNextWaitlistForReleasedSlot(
         .from("waitlist_entries")
         .update({
           status: "offered",
-          offered_start: offeredStartIso,
-          offered_ends_at: offeredEndIso,
+          offered_start: desiredStartIso,
+          offered_ends_at: desiredEndIso,
+          offered_released_start: new Date(releasedStartMs).toISOString(),
+          offered_released_end: new Date(releasedEndMs).toISOString(),
           offered_staff_id: offeredStaffId,
           claim_deadline: deadlineIso,
           claim_token: token,
@@ -333,7 +382,7 @@ export async function offerNextWaitlistForReleasedSlot(
         customerId: raw.customer_id,
         serviceId: raw.service_id,
         staffId: offeredStaffId,
-        offeredStart: offeredStartIso,
+        offeredStart: desiredStartIso,
         claimDeadline: deadlineIso,
         claimToken: token,
       });
@@ -355,11 +404,14 @@ export async function offerNextAfterEntry(
     | "staff_id"
     | "offered_start"
     | "offered_ends_at"
+    | "offered_released_start"
+    | "offered_released_end"
     | "offered_staff_id"
   >,
 ): Promise<string | null> {
-  if (!entry.offered_start) return null;
-  let endsAt = entry.offered_ends_at;
+  const startsAt = entry.offered_released_start ?? entry.offered_start;
+  if (!startsAt) return null;
+  let endsAt = entry.offered_released_end ?? entry.offered_ends_at;
   if (!endsAt) {
     const duration = await getServiceDurationMinutes(
       supabase,
@@ -368,12 +420,12 @@ export async function offerNextAfterEntry(
       entry.offered_staff_id ?? entry.staff_id,
     );
     endsAt = new Date(
-      new Date(entry.offered_start).getTime() + duration * 60_000,
+      new Date(startsAt).getTime() + duration * 60_000,
     ).toISOString();
   }
   return offerNextWaitlistForReleasedSlot(supabase, {
     shopId: entry.shop_id,
-    startsAtIso: entry.offered_start,
+    startsAtIso: startsAt,
     endsAtIso: endsAt,
     staffId: entry.offered_staff_id ?? entry.staff_id,
   });
@@ -398,7 +450,7 @@ export async function closeOfferedWaitlistEntry(
   return { closed: true, nextEntryId };
 }
 
-// 手動通知／檢查有無符合空位：找 entry 日期可接受範圍內最早可用時段
+// 手動通知／檢查有無符合空位：檢查候補的固定時段（desired_start–desired_end）是否有空
 export async function findFreeSlotForWaitlistEntry(
   supabase: SupabaseClient,
   entry: WaitlistEntryRow,
@@ -417,11 +469,11 @@ export async function findFreeSlotForWaitlistEntry(
 
     const openMinutes = timeToMinutes(shop.openTime) ?? 10 * 60;
     const closeMinutes = timeToMinutes(shop.closeTime) ?? 19 * 60;
-    const earliest = Math.max(
-      timeMinutesFromPg(entry.earliest_start),
-      openMinutes,
+    const startMinutes = timeToMinutes(
+      String(entry.desired_start ?? entry.earliest_start ?? "").slice(0, 5),
     );
-    const latest = Math.min(timeMinutesFromPg(entry.latest_start), closeMinutes);
+    if (startMinutes === null) return null;
+    if (startMinutes < openMinutes || startMinutes >= closeMinutes) return null;
 
     const candidateStaffIds: string[] = [];
     if (entry.staff_id) {
@@ -469,7 +521,7 @@ export async function findFreeSlotForWaitlistEntry(
         .gt("ends_at", dayRange.startIso),
       supabase
         .from("waitlist_entries")
-        .select("offered_staff_id, offered_start, offered_ends_at, service_id")
+        .select("offered_staff_id, offered_start, offered_ends_at")
         .eq("shop_id", shop.id)
         .eq("date", entry.date)
         .eq("status", "offered")
@@ -478,6 +530,21 @@ export async function findFreeSlotForWaitlistEntry(
 
     const nowMs = Date.now();
     for (const staffId of candidateStaffIds) {
+      let endMinutes = entry.desired_end
+        ? timeToMinutes(String(entry.desired_end).slice(0, 5))
+        : null;
+      if (endMinutes === null) {
+        const durationMinutes = await getServiceDurationMinutes(
+          supabase,
+          shop.id,
+          entry.service_id,
+          staffId,
+        );
+        endMinutes = startMinutes + durationMinutes;
+      }
+      if (endMinutes <= startMinutes || endMinutes >= 1440) continue;
+      if (endMinutes > closeMinutes) continue;
+
       const { data: workingRows } = await supabase
         .from("staff_working_hours")
         .select("start_time, end_time, is_working")
@@ -493,13 +560,17 @@ export async function findFreeSlotForWaitlistEntry(
       const shiftStart = timeToMinutes(activeHours.start_time.slice(0, 5));
       const shiftEnd = timeToMinutes(activeHours.end_time.slice(0, 5));
       if (shiftStart === null || shiftEnd === null) continue;
+      if (startMinutes < shiftStart || endMinutes > shiftEnd) continue;
 
-      const durationMinutes = await getServiceDurationMinutes(
-        supabase,
-        shop.id,
-        entry.service_id,
-        staffId,
+      const startIso = taipeiLocalToIso(
+        entry.date,
+        formatMinutes(startMinutes),
       );
+      const endIso = taipeiLocalToIso(entry.date, formatMinutes(endMinutes));
+      const startMs = new Date(startIso).getTime();
+      const endMs = new Date(endIso).getTime();
+      // 需至少距開始 30 分鐘以上，認領期限才來得及
+      if (startMs - 30 * 60_000 <= nowMs) continue;
 
       const busy: { startMs: number; endMs: number; staffId: string | null }[] =
         [];
@@ -531,36 +602,24 @@ export async function findFreeSlotForWaitlistEntry(
         offered_staff_id: string | null;
         offered_start: string;
         offered_ends_at: string | null;
-        service_id: string;
       }[]) {
         if (row.offered_staff_id && row.offered_staff_id !== staffId) continue;
-        const startMs = new Date(row.offered_start).getTime();
-        const endMs = row.offered_ends_at
+        const offeredStartMs = new Date(row.offered_start).getTime();
+        const offeredEndMs = row.offered_ends_at
           ? new Date(row.offered_ends_at).getTime()
-          : startMs + 60 * 60_000;
-        busy.push({ startMs, endMs, staffId: row.offered_staff_id });
+          : offeredStartMs + 60 * 60_000;
+        busy.push({
+          startMs: offeredStartMs,
+          endMs: offeredEndMs,
+          staffId: row.offered_staff_id,
+        });
       }
 
-      const startFrom = Math.ceil(earliest / 30) * 30;
-      for (let minute = startFrom; minute <= latest; minute += 30) {
-        if (minute < shiftStart || minute + durationMinutes > shiftEnd) {
-          continue;
-        }
-        const startIso = taipeiLocalToIso(entry.date, formatMinutes(minute));
-        const startMs = new Date(startIso).getTime();
-        const endMs = startMs + durationMinutes * 60_000;
-        // 需至少距開始 30 分鐘以上，認領期限才來得及
-        if (startMs - 30 * 60_000 <= nowMs) continue;
-        const conflict = busy.some(
-          (item) => startMs < item.endMs && endMs > item.startMs,
-        );
-        if (conflict) continue;
-        return {
-          startIso,
-          endIso: new Date(endMs).toISOString(),
-          staffId,
-        };
-      }
+      const conflict = busy.some(
+        (item) => startMs < item.endMs && endMs > item.startMs,
+      );
+      if (conflict) continue;
+      return { startIso, endIso, staffId };
     }
   } catch {
     // ignore
@@ -602,6 +661,8 @@ export async function manualOfferWaitlistEntry(
       status: "offered",
       offered_start: slot.startIso,
       offered_ends_at: slot.endIso,
+      offered_released_start: slot.startIso,
+      offered_released_end: slot.endIso,
       offered_staff_id: slot.staffId,
       claim_deadline: deadlineIso,
       claim_token: token,
@@ -643,9 +704,7 @@ export async function expireOverdueWaitlistEntries(
 
     const { data: overdue } = await supabase
       .from("waitlist_entries")
-      .select(
-        "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at",
-      )
+      .select(WAITLIST_ENTRY_SELECT)
       .eq("status", "offered")
       .not("claim_deadline", "is", null)
       .lt("claim_deadline", nowIso)

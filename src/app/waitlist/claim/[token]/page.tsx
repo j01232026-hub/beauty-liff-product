@@ -7,6 +7,7 @@ import { isOverdue } from "@/lib/deposit-server";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
+  WAITLIST_ENTRY_SELECT,
   closeOfferedWaitlistEntry,
   type WaitlistEntryRow,
 } from "@/lib/waitlist-server";
@@ -72,9 +73,7 @@ export default async function WaitlistClaimPage({ params }: ClaimPageProps) {
 
   const { data } = await supabase
     .from("waitlist_entries")
-    .select(
-      "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at",
-    )
+    .select(WAITLIST_ENTRY_SELECT)
     .eq("claim_token", token)
     .maybeSingle();
 

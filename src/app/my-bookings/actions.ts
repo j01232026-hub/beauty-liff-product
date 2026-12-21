@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import {
   addDays,
+  formatMinutes,
   parseDateString,
   taipeiLocalToIso,
   timeToMinutes,
@@ -23,6 +24,7 @@ import {
   handleAppointmentRescheduled,
 } from "@/lib/notifications";
 import {
+  WAITLIST_ENTRY_SELECT,
   offerNextAfterEntry,
   offerNextWaitlistForReleasedSlot,
   type WaitlistEntryRow,
@@ -48,8 +50,9 @@ export type MyWaitlistItem = {
   serviceName: string;
   staffName: string;
   date: string;
-  earliestStart: string;
-  latestStart: string;
+  desiredStart: string;
+  desiredEnd: string;
+  durationMinutes: number;
   status: "waiting" | "offered";
   rank: number | null;
   claimDeadline: string | null;
@@ -87,6 +90,12 @@ export type RescheduleOptions = {
 export type RescheduleOptionsResult =
   | { ok: true; data: RescheduleOptions }
   | { ok: false; error: string };
+
+function minutesBetween(start: string, end: string): number {
+  const s = timeToMinutes(start);
+  const e = timeToMinutes(end);
+  return s !== null && e !== null && e > s ? e - s : 0;
+}
 
 function normalizePhone(value: string): string {
   return value.replace(/[\s-]/g, "");
@@ -246,9 +255,7 @@ export async function lookupMyBookingsAction(
     if (customerIds.length > 0) {
       const { data: entryRows, error: waitlistError } = await supabase
         .from("waitlist_entries")
-        .select(
-          "id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at",
-        )
+        .select(WAITLIST_ENTRY_SELECT)
         .eq("shop_id", shop.id)
         .in("customer_id", customerIds)
         .in("status", ["waiting", "offered"])
@@ -270,7 +277,7 @@ export async function lookupMyBookingsAction(
           serviceIds.length > 0
             ? supabase
                 .from("services")
-                .select("id, name")
+                .select("id, name, duration_minutes")
                 .in("id", serviceIds)
             : Promise.resolve({ data: [], error: null }),
           staffIds.length > 0
@@ -281,9 +288,11 @@ export async function lookupMyBookingsAction(
             : Promise.resolve({ data: [], error: null }),
         ]);
         const serviceMap = new Map(
-          ((serviceRes.data ?? []) as { id: string; name: string }[]).map(
-            (row) => [row.id, row.name],
-          ),
+          ((serviceRes.data ?? []) as {
+            id: string;
+            name: string;
+            duration_minutes: number | null;
+          }[]).map((row) => [row.id, row]),
         );
         const staffMap = new Map(
           ((staffRes.data ?? []) as {
@@ -293,7 +302,8 @@ export async function lookupMyBookingsAction(
         );
         const rankCache = new Map<string, number>();
         for (const row of rows) {
-          const serviceName = serviceMap.get(row.service_id) ?? "服務";
+          const serviceRow = serviceMap.get(row.service_id);
+          const serviceName = serviceRow?.name ?? "服務";
           const staffId = row.offered_staff_id ?? row.staff_id;
           let rank: number | null = null;
           if (row.status === "waiting") {
@@ -311,13 +321,32 @@ export async function lookupMyBookingsAction(
             }
             rank = rankCache.get(rankKey) ?? 1;
           }
+          const desiredStartRaw = String(
+            row.desired_start ?? row.earliest_start ?? "",
+          ).slice(0, 5);
+          const fallbackDuration = Number(serviceRow?.duration_minutes ?? 60) || 60;
+          let durationMinutes = row.desired_end
+            ? minutesBetween(
+                desiredStartRaw,
+                String(row.desired_end).slice(0, 5),
+              )
+            : 0;
+          if (durationMinutes <= 0) durationMinutes = fallbackDuration;
+          const startMin = timeToMinutes(desiredStartRaw);
+          const desiredEndRaw =
+            row.desired_end && durationMinutes
+              ? String(row.desired_end).slice(0, 5)
+              : startMin !== null
+                ? formatMinutes(startMin + durationMinutes)
+                : "";
           waitlist.push({
             id: row.id,
             serviceName,
             staffName: staffId ? staffMap.get(staffId) ?? "未指定" : "未指定",
             date: row.date,
-            earliestStart: String(row.earliest_start).slice(0, 5),
-            latestStart: String(row.latest_start).slice(0, 5),
+            desiredStart: desiredStartRaw,
+            desiredEnd: desiredEndRaw,
+            durationMinutes,
             status: row.status === "offered" ? "offered" : "waiting",
             rank,
             claimDeadline: row.claim_deadline,
@@ -366,9 +395,7 @@ export async function cancelMyWaitlistEntryAction(input: {
 
   const { data: entryData } = await supabase
     .from("waitlist_entries")
-    .select(
-      "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at",
-    )
+    .select(WAITLIST_ENTRY_SELECT)
     .eq("id", input.entryId)
     .eq("shop_id", shop.id)
     .in("customer_id", customerIds)

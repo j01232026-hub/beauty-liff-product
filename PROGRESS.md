@@ -1,0 +1,40 @@
+# 專案進度（beauty-liff-product）
+
+> 每次完成階段性需求時同步更新此檔。
+
+## 已完成里程碑
+
+### M6 作品集
+- 作品上傳、作品牆瀑布流（JS 兩欄交錯分配）、心中山/店家作品展示。
+
+### M7 通知與行銷功能
+- **第一步：Email 通知**
+  - Resend 寄信、`notifications` 通知表、Cron 排程、店家通知開關。
+  - Email 範本改為示範版共用外殼（`renderLayout`）。
+- **第二步：回客清單**
+  - 回客名單、聯絡紀錄、權益到期提醒。
+  - 修正桌機按鈕與複製行為。
+- **第三步：旺季模式訂金**
+  - 店家旺季日期設定、訂金制度與訂金核對頁。
+  - 預約成功頁訂金版、末五碼回填、我的預約訂金狀態與取消規則。
+  - 旺季訂金通知信、行事曆訂金標籤、逾時 Cron、結帳訂金折抵與作廢保留。
+- **第四步：候補名單**
+  - `waitlist_entries`、店家候補認領期限設定（`shops.waitlist_claim_hours`）。
+  - 預約頁額滿時段「候補」入口、候補登記頁、我的候補區塊。
+  - 取消／後台取消／訂金逾時／刪除卡位時自動釋出並通知第一位候補。
+  - 認領保留占用時段（預約頁不可約走、行事曆顯示「候補認領中」）。
+  - 認領頁、認領建立正式預約（旺季沿用訂金流程）、候補通知信（不受安靜時段限制）。
+  - 後台 `/admin/waitlist` 候補名單、卡片操作與導覽數量標籤。
+  - Cron 逾時掃描：offered 逾期轉 expired 並釋出下一位、waiting 過期轉 expired。
+  - **修正：候補改為鎖定固定時段**
+    - 候補頁移除「最早可開始／最晚可開始」下拉，改為顯示固定時段（所選開始時間＋服務時長）。
+    - `waitlist_entries` 新增 `desired_start` / `desired_end`（另保留 `offered_released_start` / `offered_released_end` 記錄原始釋出空檔）；舊資料透過 migration 回填，舊版頁面傳來的 `earliestStart` / `latestStart` 參數仍相容處理。
+    - 釋出比對改為空檔必須「完整涵蓋」候補的 `desired_start–desired_end`；部分涵蓋不通知。
+    - 認領成功建立的預約即為該固定時段，旺季接既有訂金流程。
+
+## Migration 清單（最新）
+- `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
+- `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
+
+## 目前狀態
+- 候補固定時段調整已完成並通過 `npm run lint`、`npm run build`。

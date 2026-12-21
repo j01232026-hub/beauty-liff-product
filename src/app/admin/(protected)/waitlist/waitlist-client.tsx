@@ -16,8 +16,9 @@ export type AdminWaitlistItem = {
   phone: string;
   serviceName: string;
   date: string;
-  earliestStart: string;
-  latestStart: string;
+  desiredStart: string;
+  desiredEnd: string;
+  durationMinutes: number;
   status: "waiting" | "offered";
   rank: number | null;
   claimDeadline: string | null;
@@ -124,7 +125,8 @@ export default function WaitlistClient({
                   {item.serviceName}・{item.date}
                 </p>
                 <p className={styles.line}>
-                  可接受 {item.earliestStart}–{item.latestStart}
+                  固定時段 {item.desiredStart}–{item.desiredEnd}（
+                  {item.durationMinutes}分鐘）
                 </p>
                 {item.status === "offered" ? (
                   <p className={styles.highlight}>

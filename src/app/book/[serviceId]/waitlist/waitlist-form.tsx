@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { formatMinutes, timeToMinutes } from "@/lib/calendar";
 import {
   lookupWaitlistCustomerAction,
@@ -8,7 +8,7 @@ import {
 } from "./actions";
 import styles from "../booking.module.css";
 
-type StaffItem = { id: string; name: string };
+type StaffItem = { id: string; name: string; durationMinutes: number | null };
 
 export default function WaitlistForm({
   service,
@@ -16,8 +16,6 @@ export default function WaitlistForm({
   initialDate,
   initialStart,
   initialStaffId,
-  openTime,
-  closeTime,
 }: {
   service: {
     id: string;
@@ -29,32 +27,16 @@ export default function WaitlistForm({
   initialDate: string;
   initialStart: string;
   initialStaffId: string;
-  openTime: string;
-  closeTime: string;
 }) {
-  const timeOptions = useMemo(() => {
-    const open = timeToMinutes(openTime) ?? 600;
-    const close = timeToMinutes(closeTime) ?? 1140;
-    const options: string[] = [];
-    for (let minute = open; minute <= close; minute += 30) {
-      options.push(formatMinutes(minute));
-    }
-    return options;
-  }, [openTime, closeTime]);
-
-  const startMinutes = timeToMinutes(initialStart) ?? (timeToMinutes(openTime) ?? 600);
-  const open = timeToMinutes(openTime) ?? 600;
-  const close = timeToMinutes(closeTime) ?? 1140;
-  const defaultEarliest = formatMinutes(
-    Math.max(open, Math.min(startMinutes - 120, close)),
-  );
-  const defaultLatest = formatMinutes(
-    Math.min(close, Math.max(startMinutes + 120, open)),
-  );
-
   const [staffId, setStaffId] = useState(initialStaffId || "any");
-  const [earliest, setEarliest] = useState(defaultEarliest);
-  const [latest, setLatest] = useState(defaultLatest);
+  const selectedStaff = staff.find((member) => member.id === staffId);
+  const durationMinutes =
+    selectedStaff?.durationMinutes && selectedStaff.durationMinutes > 0
+      ? selectedStaff.durationMinutes
+      : service.durationMinutes;
+  const startMinutes = timeToMinutes(initialStart) ?? 600;
+  const endMinutes = startMinutes + durationMinutes;
+  const fixedRangeText = `${initialDate} ${initialStart}–${formatMinutes(endMinutes)}（${durationMinutes}分鐘）`;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -89,24 +71,13 @@ export default function WaitlistForm({
       setError("請填寫正確的 10 碼手機號碼。");
       return;
     }
-    const earliestMinutes = timeToMinutes(earliest);
-    const latestMinutes = timeToMinutes(latest);
-    if (
-      earliestMinutes === null ||
-      latestMinutes === null ||
-      earliestMinutes > latestMinutes
-    ) {
-      setError("可接受開始時間的最早時間不可晚於最晚時間。");
-      return;
-    }
     setPending(true);
     try {
       const result = await registerWaitlistAction({
         serviceId: service.id,
         staffId: staffId === "any" ? "" : staffId,
         date: initialDate,
-        earliestStart: earliest,
-        latestStart: latest,
+        desiredStart: initialStart,
         customerName: name,
         phone: digits,
         email,
@@ -180,35 +151,12 @@ export default function WaitlistForm({
           </select>
         </label>
 
-        <div className={styles.waitlistRangeRow}>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>最早可開始</span>
-            <select
-              className={styles.input}
-              value={earliest}
-              onChange={(event) => setEarliest(event.target.value)}
-            >
-              {timeOptions.map((time) => (
-                <option key={time} value={time}>
-                  {time}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>最晚可開始</span>
-            <select
-              className={styles.input}
-              value={latest}
-              onChange={(event) => setLatest(event.target.value)}
-            >
-              {timeOptions.map((time) => (
-                <option key={time} value={time}>
-                  {time}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className={styles.waitlistFixedSlot}>
+          <span className={styles.fieldLabel}>候補時段（固定）</span>
+          <p className={styles.waitlistFixedTime}>{fixedRangeText}</p>
+          <p className={styles.waitlistFixedHint}>
+            有空位完整涵蓋此時段時，會依登記順序通知你認領。
+          </p>
         </div>
 
         <label className={styles.field}>

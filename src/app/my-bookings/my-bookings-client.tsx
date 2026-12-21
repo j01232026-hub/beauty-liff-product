@@ -446,7 +446,8 @@ export default function MyBookingsClient() {
                       </span>
                     </div>
                     <p className={styles.waitlistLine}>
-                      {item.date}・可接受 {item.earliestStart}–{item.latestStart}
+                      固定時段 {item.date} {item.desiredStart}–{item.desiredEnd}
+                      （{item.durationMinutes}分鐘）
                     </p>
                     <p className={styles.waitlistLine}>
                       美容師：{item.staffName}

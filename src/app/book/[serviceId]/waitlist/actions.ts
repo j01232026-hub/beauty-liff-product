@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   addDays,
+  formatMinutes,
   parseDateString,
   timeToMinutes,
   todayInTaipei,
@@ -54,6 +55,9 @@ export async function registerWaitlistAction(input: {
   serviceId?: unknown;
   staffId?: unknown;
   date?: unknown;
+  desiredStart?: unknown;
+  start?: unknown;
+  // 舊版頁面相容欄位：有 earliestStart 時視為所選開始時間，latestStart 忽略
   earliestStart?: unknown;
   latestStart?: unknown;
   customerName?: unknown;
@@ -89,20 +93,14 @@ export async function registerWaitlistAction(input: {
     return { ok: false, error: "僅開放在未來 30 天內登記候補。" };
   }
 
-  const earliestStart = String(input?.earliestStart ?? "").trim().slice(0, 5);
-  const latestStart = String(input?.latestStart ?? "").trim().slice(0, 5);
-  const earliestMinutes = timeToMinutes(earliestStart);
-  const latestMinutes = timeToMinutes(latestStart);
-  if (
-    earliestMinutes === null ||
-    latestMinutes === null ||
-    earliestMinutes % 30 !== 0 ||
-    latestMinutes % 30 !== 0
-  ) {
-    return { ok: false, error: "可接受時間格式不正確。" };
-  }
-  if (earliestMinutes > latestMinutes) {
-    return { ok: false, error: "可接受開始時間的最早時間不可晚於最晚時間。" };
+  const desiredStartRaw = String(
+    input?.desiredStart ?? input?.start ?? input?.earliestStart ?? "",
+  )
+    .trim()
+    .slice(0, 5);
+  const desiredStartMinutes = timeToMinutes(desiredStartRaw);
+  if (desiredStartMinutes === null || desiredStartMinutes % 30 !== 0) {
+    return { ok: false, error: "候補時段格式不正確。" };
   }
 
   const staffIdRaw = String(input?.staffId ?? "").trim();
@@ -118,6 +116,36 @@ export async function registerWaitlistAction(input: {
     if (!staff) return { ok: false, error: "找不到指定的美容師。" };
     staffId = staffIdRaw;
   }
+
+  let durationMinutes = Number(service.duration_minutes ?? 60);
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+    durationMinutes = 60;
+  }
+  if (staffId) {
+    const { data: staffService } = await supabase
+      .from("staff_services")
+      .select("duration_minutes")
+      .eq("staff_id", staffId)
+      .eq("service_id", serviceId)
+      .maybeSingle();
+    const override = Number(
+      (staffService as { duration_minutes?: number | null } | null)
+        ?.duration_minutes,
+    );
+    if (Number.isFinite(override) && override > 0) durationMinutes = override;
+  }
+  const desiredEndMinutes = desiredStartMinutes + durationMinutes;
+  const openMinutes = timeToMinutes(shop.openTime || "10:00") ?? 600;
+  const closeMinutes = timeToMinutes(shop.closeTime || "19:00") ?? 1140;
+  if (
+    desiredEndMinutes >= 1440 ||
+    desiredStartMinutes < openMinutes ||
+    desiredEndMinutes > closeMinutes
+  ) {
+    return { ok: false, error: "所選時段不在營業時間內。" };
+  }
+  const desiredStart = formatMinutes(desiredStartMinutes);
+  const desiredEnd = formatMinutes(desiredEndMinutes);
 
   const customerName = String(input?.customerName ?? "").trim();
   if (!customerName) return { ok: false, error: "請填寫姓名。" };
@@ -197,8 +225,10 @@ export async function registerWaitlistAction(input: {
       service_id: serviceId,
       staff_id: staffId,
       date,
-      earliest_start: `${earliestStart}:00`,
-      latest_start: `${latestStart}:00`,
+      desired_start: `${desiredStart}:00`,
+      desired_end: `${desiredEnd}:00`,
+      earliest_start: `${desiredStart}:00`,
+      latest_start: `${desiredStart}:00`,
       status: "waiting",
     })
     .select("id")
@@ -212,7 +242,7 @@ export async function registerWaitlistAction(input: {
     ) {
       return {
         ok: false,
-        error: "候補功能尚未完成設定，請先執行 migration 20261221_0014_waitlist.sql。",
+        error: "候補功能尚未完成設定，請先執行 migration 20261221_0014_waitlist.sql 與 20261221_0015_waitlist_fixed_slot.sql。",
       };
     }
     return { ok: false, error: "登記候補失敗，請稍後再試。" };

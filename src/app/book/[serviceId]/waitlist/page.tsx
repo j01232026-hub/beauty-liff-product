@@ -1,5 +1,9 @@
 import { connection } from "next/server";
-import { parseDateString, todayInTaipei } from "@/lib/calendar";
+import {
+  parseDateString,
+  timeToMinutes,
+  todayInTaipei,
+} from "@/lib/calendar";
 import { formatServicePrice } from "@/lib/price-format";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -74,18 +78,33 @@ export default async function WaitlistPage({
     display_name: string;
   }[])
     .filter((member) => linkByStaff.has(member.id))
-    .map((member) => ({ id: member.id, name: member.display_name }));
+    .map((member) => ({
+      id: member.id,
+      name: member.display_name,
+      durationMinutes: linkByStaff.get(member.id) ?? null,
+    }));
 
   const today = todayInTaipei();
   const rawDate = Array.isArray(query.date) ? query.date[0] : query.date;
   const rawStart = Array.isArray(query.start) ? query.start[0] : query.start;
+  const rawEarliest = Array.isArray(query.earliest)
+    ? query.earliest[0]
+    : query.earliest;
   const rawStaff = Array.isArray(query.staff) ? query.staff[0] : query.staff;
 
   const initialDate =
     rawDate && parseDateString(rawDate) && rawDate >= today ? rawDate : today;
   const openTime = shop.openTime || "10:00";
-  const closeTime = shop.closeTime || "19:00";
-  const initialStart = rawStart && /^\d{2}:\d{2}$/.test(rawStart) ? rawStart : "10:00";
+  // 舊版連結可能帶 start，或以 earliest 參數表示開始時間；皆相容處理
+  const rawStartCandidate = rawStart || rawEarliest;
+  const parsedStart =
+    rawStartCandidate && /^\d{2}:\d{2}$/.test(rawStartCandidate)
+      ? timeToMinutes(rawStartCandidate)
+      : null;
+  const initialStart =
+    rawStartCandidate && parsedStart !== null && parsedStart % 30 === 0
+      ? rawStartCandidate
+      : openTime;
   const initialStaffId =
     rawStaff && staff.some((member) => member.id === rawStaff)
       ? rawStaff
@@ -103,7 +122,7 @@ export default async function WaitlistPage({
             登記候補
           </h1>
           <p className={styles.waitlistSubtitle}>
-            此時段目前額滿，留下可接受時間範圍，有空位釋出時會通知你。
+            此時段目前額滿，登記固定時段，有空位完整釋出時會通知你認領。
           </p>
         </header>
         <WaitlistForm
@@ -123,8 +142,6 @@ export default async function WaitlistPage({
           initialDate={initialDate}
           initialStart={initialStart}
           initialStaffId={initialStaffId}
-          openTime={openTime}
-          closeTime={closeTime}
         />
       </div>
     </main>

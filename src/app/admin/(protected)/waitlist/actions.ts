@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
+  WAITLIST_ENTRY_SELECT,
   closeOfferedWaitlistEntry,
   manualOfferWaitlistEntry,
   type WaitlistEntryRow,
@@ -14,8 +15,7 @@ export type WaitlistActionResult =
   | { ok: true; message: string }
   | { ok: false; error: string };
 
-const ENTRY_SELECT =
-  "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at";
+const ENTRY_SELECT = WAITLIST_ENTRY_SELECT;
 
 async function loadContext() {
   await requireAdmin();

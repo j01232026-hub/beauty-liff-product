@@ -2,7 +2,9 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { formatMinutes, timeToMinutes } from "@/lib/calendar";
 import {
+  WAITLIST_ENTRY_SELECT,
   findFreeSlotForWaitlistEntry,
   type WaitlistEntryRow,
 } from "@/lib/waitlist-server";
@@ -12,8 +14,7 @@ import styles from "./waitlist.module.css";
 export const instant = false;
 export const prefetch = "force-disabled";
 
-const ENTRY_SELECT =
-  "id, shop_id, customer_id, service_id, staff_id, date, earliest_start, latest_start, status, offered_start, offered_ends_at, offered_staff_id, claim_deadline, claim_token, created_at";
+const ENTRY_SELECT = WAITLIST_ENTRY_SELECT;
 
 export default async function AdminWaitlistPage() {
   await connection();
@@ -55,7 +56,8 @@ export default async function AdminWaitlistPage() {
           <p className={styles.emptyTitle}>尚未套用候補 migration</p>
           <p className={styles.emptyText}>
             請先在 Supabase SQL Editor 執行
-            supabase/migrations/20261221_0014_waitlist.sql。
+            supabase/migrations/20261221_0014_waitlist.sql 與
+            20261221_0015_waitlist_fixed_slot.sql。
           </p>
         </div>
       </div>
@@ -85,7 +87,10 @@ export default async function AdminWaitlistPage() {
           .in("id", customerIds)
       : Promise.resolve({ data: [], error: null }),
     serviceIds.length > 0
-      ? supabase.from("services").select("id, name").in("id", serviceIds)
+      ? supabase
+          .from("services")
+          .select("id, name, duration_minutes")
+          .in("id", serviceIds)
       : Promise.resolve({ data: [], error: null }),
     staffIds.length > 0
       ? supabase
@@ -103,9 +108,11 @@ export default async function AdminWaitlistPage() {
     }[]).map((row) => [row.id, row]),
   );
   const serviceMap = new Map(
-    ((servicesResult.data ?? []) as { id: string; name: string }[]).map(
-      (row) => [row.id, row.name],
-    ),
+    ((servicesResult.data ?? []) as {
+      id: string;
+      name: string;
+      duration_minutes: number | null;
+    }[]).map((row) => [row.id, row]),
   );
   const staffMap = new Map(
     ((staffResult.data ?? []) as {
@@ -143,15 +150,36 @@ export default async function AdminWaitlistPage() {
           )
         : false;
 
+    const serviceRow = serviceMap.get(entry.service_id);
+    const desiredStart = String(
+      entry.desired_start ?? entry.earliest_start ?? "",
+    ).slice(0, 5);
+    const startMinutes = timeToMinutes(desiredStart);
+    const fallbackDuration = Number(serviceRow?.duration_minutes ?? 60) || 60;
+    let durationMinutes = 0;
+    if (entry.desired_end) {
+      const endMinutes = timeToMinutes(String(entry.desired_end).slice(0, 5));
+      if (endMinutes !== null && startMinutes !== null && endMinutes > startMinutes) {
+        durationMinutes = endMinutes - startMinutes;
+      }
+    }
+    if (durationMinutes <= 0) durationMinutes = fallbackDuration;
+    const desiredEnd = entry.desired_end
+      ? String(entry.desired_end).slice(0, 5)
+      : startMinutes !== null
+        ? formatMinutes(startMinutes + durationMinutes)
+        : "";
+
     items.push({
       id: entry.id,
       customerName: name,
       avatarInitial: Array.from(name.trim())[0] ?? "客",
       phone: customer?.phone ?? "",
-      serviceName: serviceMap.get(entry.service_id) ?? "服務",
+      serviceName: serviceRow?.name ?? "服務",
       date: entry.date,
-      earliestStart: String(entry.earliest_start).slice(0, 5),
-      latestStart: String(entry.latest_start).slice(0, 5),
+      desiredStart,
+      desiredEnd,
+      durationMinutes,
       status: entry.status === "offered" ? "offered" : "waiting",
       rank: entry.status === "waiting" ? rankIndex + 1 : null,
       claimDeadline: entry.claim_deadline,

@@ -717,3 +717,26 @@
   flex: 1 1 0;
   min-width: 0;
 }
+
+.waitlistFixedSlot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+
+.waitlistFixedTime {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.waitlistFixedHint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+}
