@@ -3,7 +3,7 @@ import {
   isoToTaipeiParts,
   parseDateString,
 } from "./calendar";
-import { getAppUrl } from "./email";
+import { getEmailLinks } from "./email-links";
 import type { ShopSettings } from "./shop-settings";
 import {
   WALLET_ACCOUNT_LABELS,
@@ -100,8 +100,10 @@ function renderLayout(shop: EmailShop, options: LayoutOptions): string {
   const sans =
     "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 
-  const addressLinkHtml = (address: string, color: string) =>
-    `<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer" style="color:${color};text-decoration:none;">${escapeHtml(address)}</a>`;
+  const addressLinkHtml = (address: string, color: string) => {
+    const mapsUrl = getEmailLinks().googleMaps(address);
+    return `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" style="color:${color};text-decoration:none;">${escapeHtml(address)}</a>`;
+  };
 
   const sectionTitleHtml = (title?: string) =>
     title
@@ -246,7 +248,7 @@ export function renderBookingConfirmationEmail(
   appointment: AppointmentEmailData,
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const subject = `${shop.name} 預約確認 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
@@ -264,11 +266,11 @@ export function renderBookingConfirmationEmail(
     rows,
     primaryButton: {
       label: "加入行事曆",
-      url: `${appUrl}/api/bookings/${appointment.id}/ics`,
+      url: links.bookingIcs(appointment.id),
     },
     secondaryButton: {
       label: "查看 / 取消 / 改期",
-      url: `${appUrl}/my-bookings`,
+      url: links.myBookings,
     },
     footerNote:
       "如需取消或改期，請點上方連結，或直接回覆這封信",
@@ -281,7 +283,7 @@ export function renderReminderEmail(
   timing: "day_before" | "2h",
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const subject =
     timing === "day_before"
       ? `${shop.name} 明日預約提醒 ${when.date} ${when.time} ${appointment.serviceName}`
@@ -308,11 +310,11 @@ export function renderReminderEmail(
     rows,
     primaryButton: {
       label: "查看我的預約",
-      url: `${appUrl}/my-bookings`,
+      url: links.myBookings,
     },
     secondaryButton: {
       label: "加入行事曆",
-      url: `${appUrl}/api/bookings/${appointment.id}/ics`,
+      url: links.bookingIcs(appointment.id),
     },
     footerNote:
       "若臨時無法前來，請提前取消或改期，讓時段留給其他客人，謝謝您。",
@@ -324,7 +326,7 @@ export function renderCancellationEmail(
   appointment: AppointmentEmailData,
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const subject = `${shop.name} 預約已取消 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
@@ -341,11 +343,11 @@ export function renderCancellationEmail(
     rows,
     primaryButton: {
       label: "重新預約",
-      url: `${appUrl}/services`,
+      url: links.services,
     },
     secondaryButton: {
       label: "查看我的預約",
-      url: `${appUrl}/my-bookings`,
+      url: links.myBookings,
     },
     footerNote: "若這不是您本人的操作，請盡快與店家聯繫。",
   });
@@ -357,7 +359,7 @@ export function renderRescheduleEmail(
   oldStartsAt: string | null,
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const subject = `${shop.name} 預約已改期 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
@@ -379,11 +381,11 @@ export function renderRescheduleEmail(
     rows,
     primaryButton: {
       label: "查看我的預約",
-      url: `${appUrl}/my-bookings`,
+      url: links.myBookings,
     },
     secondaryButton: {
       label: "加入行事曆",
-      url: `${appUrl}/api/bookings/${appointment.id}/ics`,
+      url: links.bookingIcs(appointment.id),
     },
     footerNote: "如需再次調整，請點上方連結操作。",
   });
@@ -398,7 +400,7 @@ export function renderAftercareEmail(
     aftercareDays: number | null;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const subject = `${shop.name} 售後照護提醒`;
   const paragraphs = [input.aftercareText];
   return buildContent(shop, subject, {
@@ -410,7 +412,7 @@ export function renderAftercareEmail(
       : undefined,
     primaryButton: {
       label: "查看服務項目",
-      url: `${appUrl}/services`,
+      url: links.services,
     },
     footerNote:
       "若出現異常紅腫、不適或對照護方式有疑問，請盡快與店家聯繫。",
@@ -441,7 +443,7 @@ export function renderCheckoutEmail(
   const hasWallet = input.walletChanges.length > 0;
   if (!hasAftercare && !hasWallet) return null;
 
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const subject = `${shop.name} 結帳完成通知`;
 
   const rows: EmailRow[] = hasWallet
@@ -474,7 +476,7 @@ export function renderCheckoutEmail(
     paragraphs: paragraphs.length > 0 ? paragraphs : undefined,
     primaryButton: {
       label: "查看服務項目",
-      url: `${appUrl}/services`,
+      url: links.services,
     },
     footerNote:
       "若對結帳內容、售後照護或錢包餘額有疑問，請盡快與店家聯繫。",
@@ -499,7 +501,7 @@ export function renderEntitlementExpiryEmail(
     expiresAt: string;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const expiresLabel = formatExpiryDate(input.expiresAt);
   const subject = `${shop.name} ${input.entitlementTitle}到 ${expiresLabel} 到期`;
   return buildContent(shop, subject, {
@@ -512,7 +514,7 @@ export function renderEntitlementExpiryEmail(
     ],
     primaryButton: {
       label: "立即預約",
-      url: `${appUrl}/services`,
+      url: links.services,
     },
     footerNote: "請於到期日前預約使用，逾期恕無法使用。",
   });
@@ -527,7 +529,7 @@ export function renderReturnReminderEmail(
     entitlement: { title: string; expiresAt: string } | null;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const entitlement = input.entitlement;
   const expiresLabel = entitlement
     ? formatExpiryDate(entitlement.expiresAt)
@@ -554,7 +556,7 @@ export function renderReturnReminderEmail(
     paragraphs,
     primaryButton: {
       label: "線上預約",
-      url: `${appUrl}/services`,
+      url: links.services,
     },
     footerNote: "如需協助安排時段，歡迎直接回覆此信與店家聯繫。",
   });
@@ -569,7 +571,7 @@ export function renderDepositConfirmedEmail(
     depositAmount: number;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const when = formatTaipeiDateTime(input.startsAt);
   return buildContent(shop, `${shop.name} 旺季訂金已確認`, {
     heading: "訂金已確認",
@@ -582,7 +584,7 @@ export function renderDepositConfirmedEmail(
         value: `NT$ ${input.depositAmount.toLocaleString("zh-TW")}`,
       },
     ],
-    primaryButton: { label: "查看我的預約", url: `${appUrl}/my-bookings` },
+    primaryButton: { label: "查看我的預約", url: links.myBookings },
     footerNote: "訂金將於到店結帳時全額折抵，期待與您見面。",
   });
 }
@@ -596,7 +598,7 @@ export function renderDepositWaivedEmail(
     depositAmount: number;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const when = formatTaipeiDateTime(input.startsAt);
   return buildContent(shop, `${shop.name} 店家已為您免收訂金，預約成立`, {
     heading: "訂金已免收，預約成立",
@@ -610,7 +612,7 @@ export function renderDepositWaivedEmail(
       },
     ],
     paragraphs: ["您的預約已保留，不需再匯款訂金，請準時到店。"],
-    primaryButton: { label: "查看我的預約", url: `${appUrl}/my-bookings` },
+    primaryButton: { label: "查看我的預約", url: links.myBookings },
     footerNote: "期待與您見面，如有疑問歡迎直接回覆此信。",
   });
 }
@@ -625,7 +627,7 @@ export function renderDepositRejectedEmail(
     appointmentId: string;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const when = formatTaipeiDateTime(input.startsAt);
   const due = formatTaipeiDateTime(input.newDueAt);
   return buildContent(shop, `${shop.name} 訂金末五碼核對未成功，請重新確認`, {
@@ -639,7 +641,7 @@ export function renderDepositRejectedEmail(
     paragraphs: ["請確認匯款帳號末五碼是否正確，並重新送出核對。"],
     primaryButton: {
       label: "重新填寫末五碼",
-      url: `${appUrl}/book/success/${input.appointmentId}`,
+      url: links.bookingSuccess(input.appointmentId),
     },
     footerNote: "請於新期限內完成確認，逾時預約將自動取消。",
   });
@@ -654,7 +656,7 @@ export function renderDepositExpiredEmail(
     depositAmount: number;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const when = formatTaipeiDateTime(input.startsAt);
   return buildContent(shop, `${shop.name} 旺季訂金逾期，預約已自動取消`, {
     heading: "預約已自動取消",
@@ -668,7 +670,7 @@ export function renderDepositExpiredEmail(
       },
     ],
     paragraphs: ["原時段已釋放，歡迎重新預約其他時間。"],
-    primaryButton: { label: "重新預約", url: `${appUrl}/services` },
+    primaryButton: { label: "重新預約", url: links.services },
     footerNote: "造成不便敬請見諒，如有疑問歡迎直接回覆此信。",
   });
 }
@@ -681,9 +683,10 @@ export function renderWaitlistOfferEmail(
     offeredStart: string;
     staffName: string;
     claimDeadline: string;
-    claimUrl: string;
+    claimToken: string;
   },
 ): EmailContent {
+  const links = getEmailLinks();
   const when = formatTaipeiDateTime(input.offeredStart);
   const deadline = formatTaipeiDateTime(input.claimDeadline);
   return buildContent(
@@ -699,7 +702,10 @@ export function renderWaitlistOfferEmail(
         { label: "認領期限", value: deadline.dateTime },
       ],
       paragraphs: ["請於期限內點擊下方按鈕確認，逾時將自動釋出給下一位候補。"],
-      primaryButton: { label: "我要預約這個時段", url: input.claimUrl },
+      primaryButton: {
+        label: "我要預約這個時段",
+        url: links.waitlistClaim(input.claimToken),
+      },
       footerNote: "旺季期間認領後需依訂金流程完成訂金。",
     },
   );
@@ -713,7 +719,7 @@ export function renderWalletEmail(
     note: string;
   },
 ): EmailContent {
-  const appUrl = getAppUrl();
+  const links = getEmailLinks();
   const subject = `${shop.name} 錢包餘額異動通知`;
   const rows: EmailRow[] = input.changes.map((change) => ({
     label: WALLET_ACCOUNT_LABELS[change.account] ?? change.account,
@@ -725,7 +731,7 @@ export function renderWalletEmail(
     rows,
     primaryButton: {
       label: "查看我的預約",
-      url: `${appUrl}/my-bookings`,
+      url: links.myBookings,
     },
     footerNote: [
       input.note ? `說明：${input.note}` : "",

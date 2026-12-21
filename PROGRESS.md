@@ -130,6 +130,13 @@
 - 管理者可於旺季結帳頁逐筆勾選手動覆寫，覆寫紀錄寫入 `checkouts.peak_override*`（操作者、時間、內容）；送單前後皆檢查，舊版參數相容。
 - 已實際驗證：待核對訂金按免收→waived＋通知建立；帶圈存待付訂金按免收→退回儲值金流水「訂金免收退回」；三開關關閉後旺季預約不圈存、結帳頁反灰註記；非旺季預約結帳不受影響；手動覆寫成功並留下紀錄；皆以測試資料驗證後清除，三開關已還原全開；`npm run lint`、`npm run build` 通過。
 
+### M13 信件連結統一與 localhost 防護
+- **根因**：`waitlist-server.ts` 在建立候補通知時就先以 `getAppUrl()` 組好 `claimUrl` 存進 `notifications.payload`；在沒有正式環境變數的本機開發建立的候補通知會把 `http://localhost:3000/waitlist/claim/...` 寫進 payload，之後由正式環境 Cron 直接寄出這份舊 payload。其他確認／提醒／取消／改期／售後／結帳／錢包／回客／訂金信是在寄送當下才組連結，正式環境剛好有 `VERCEL_URL` 才拿到正式網址；原 `getAppUrl()` 也在沒設定時默默退回 localhost。
+- **共用連結模組**：新增 `src/lib/email-links.ts`，所有信件連結（我的預約、服務價目、加入行事曆、預約成功、候補認領、Google Maps 地址）統一由 `getEmailLinks()` 組裝，網址唯一來源為 `NEXT_PUBLIC_APP_URL`；不再使用 `VERCEL_URL`、不寫死正式網域。只有 `NODE_ENV=development` 且未設定時才明確使用 `http://localhost:3000`；正式／預覽未設定、格式錯誤或指向 localhost 時回傳錯誤，不寄出壞連結。
+- **候補通知**：`notifications.payload` 改存 `claimToken`，寄送當下才以共用函式組正式認領 URL；相容舊版只存 `claimUrl` 的 pending 通知（抽出 token 重建，不再沿用舊 localhost 網址）。
+- **缺設定防護**：正式環境缺 `NEXT_PUBLIC_APP_URL`（或設成 localhost）時，共用 `dispatchNotificationRow` 將通知維持 `pending` 並寫入 `error` 讓 Cron 重試；候補直接寄送路徑同樣保留 `pending` 與錯誤紀錄、不呼叫寄信。回客清單的信件預覽在缺設定時安全略過預覽、不讓頁面失敗。
+- **稽核與驗證**：確認確認信、提醒信、候補信、取消／改期、售後、結帳摘要、錢包異動、回客提醒、訂金信所有按鈕皆走共用函式，無寫死連結。以正式網址環境實際觸發預約確認信與候補通知信，按鈕連結皆為 `https://beauty-liff-product.vercel.app/...` 且無 localhost；模擬正式環境缺少 `NEXT_PUBLIC_APP_URL` 時兩條路徑皆未寄出、通知保留 `pending` 並記錄錯誤；設成 localhost 亦被拒絕。測試資料已清除；`npm run lint`、`npm run build` 通過；本回合無新增 migration（Vercel Production 需確認 `NEXT_PUBLIC_APP_URL` 已設定）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -139,4 +146,4 @@
 - `supabase/migrations/20261221_0019_peak_payment_rules.sql`：店家旺季三個付款開關、`appointments.deposit_waived_at/by`、`checkouts.peak_override*` 稽核欄位與 `deposit_waived` 通知類型（可重複執行）。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關完成；通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護完成；通過 `npm run lint`、`npm run build`。

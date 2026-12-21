@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isoToTaipeiParts, todayInTaipei } from "./calendar";
+import { isEmailLinkConfigError } from "./email-links";
 import { renderReturnReminderEmail } from "./email-templates";
 import type { ShopSettings } from "./shop-settings";
 import {
@@ -460,17 +461,23 @@ export async function loadReturnCards(
     if (card) {
       card.lineMessage = buildReturnLineMessage(shop.name, card);
       if (card.hasEmail) {
-        const content = renderReturnReminderEmail(shop, {
-          customerName: card.name,
-          summaryLines: card.summaryText ? [card.summaryText] : [],
-          entitlement: card.entitlement
-            ? {
-                title: card.entitlement.title,
-                expiresAt: card.entitlement.expiresAt,
-              }
-            : null,
-        });
-        card.emailPreview = { subject: content.subject, text: content.text };
+        try {
+          const content = renderReturnReminderEmail(shop, {
+            customerName: card.name,
+            summaryLines: card.summaryText ? [card.summaryText] : [],
+            entitlement: card.entitlement
+              ? {
+                  title: card.entitlement.title,
+                  expiresAt: card.entitlement.expiresAt,
+                }
+              : null,
+          });
+          card.emailPreview = { subject: content.subject, text: content.text };
+        } catch (error) {
+          // 正式環境缺 NEXT_PUBLIC_APP_URL 時不產生含壞連結的信件預覽
+          if (!isEmailLinkConfigError(error)) throw error;
+          card.emailPreview = null;
+        }
       }
       cards.push(card);
     }

@@ -7,6 +7,10 @@ import {
 } from "./calendar";
 import { isEmailConfigured, sendEmail } from "./email";
 import {
+  extractWaitlistClaimToken,
+  resolveAppBaseUrl,
+} from "./email-links";
+import {
   renderAftercareEmail,
   renderBookingConfirmationEmail,
   renderCancellationEmail,
@@ -162,6 +166,24 @@ async function markCancelled(
     .update({
       status: "cancelled",
       error: reason,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .eq("status", "sending");
+}
+
+// 設定缺漏（例如正式環境沒有 NEXT_PUBLIC_APP_URL）時不寄出壞連結，
+// 也不計入失敗次數，保留 pending 並記錄原因讓 Cron 之後重試。
+async function markRetryPending(
+  supabase: SupabaseClient,
+  id: string,
+  reason: string,
+): Promise<void> {
+  await supabase
+    .from("notifications")
+    .update({
+      status: "pending",
+      error: reason.slice(0, 500),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
@@ -391,6 +413,17 @@ async function dispatchNotificationRow(
     return "cancelled";
   }
 
+  const appUrl = resolveAppBaseUrl();
+  if (!appUrl.ok) {
+    await markRetryPending(supabase, row.id, appUrl.error);
+    console.error("[notifications] 未寄出通知，保留 pending 待網站網址設定修正", {
+      notificationId: row.id,
+      kind,
+      error: appUrl.error,
+    });
+    return "postponed";
+  }
+
   const payload = (row.payload ?? {}) as Record<string, unknown>;
   let content: EmailContent | null = null;
 
@@ -578,8 +611,10 @@ async function dispatchNotificationRow(
     const serviceName = String(payload.serviceName ?? "預約服務");
     const offeredStart = String(payload.offeredStart ?? "");
     const claimDeadline = String(payload.claimDeadline ?? "");
-    const claimUrl = String(payload.claimUrl ?? "");
-    if (!offeredStart || !claimDeadline || !claimUrl) {
+    const claimToken =
+      String(payload.claimToken ?? "").trim() ||
+      extractWaitlistClaimToken(String(payload.claimUrl ?? ""));
+    if (!offeredStart || !claimDeadline || !claimToken) {
       await markCancelled(supabase, row.id, "缺少候補認領資料");
       return "cancelled";
     }
@@ -589,7 +624,7 @@ async function dispatchNotificationRow(
       offeredStart,
       staffName: String(payload.staffName ?? "") || "未指定",
       claimDeadline,
-      claimUrl,
+      claimToken,
     });
   }
 

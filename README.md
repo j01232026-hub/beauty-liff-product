@@ -53,7 +53,7 @@ Email 通知（預約確認信、前一天／前 2 小時提醒信、取消／�
 - `RESEND_API_KEY`：Resend API 金鑰（未設定時通知仍會排入並維持 `pending`，端點回報「未設定寄信」，設定後下一次排程會自動補寄未過期的通知）
 - `EMAIL_FROM`：寄件地址（例如 `noreply@your-domain.com` 或 `帑娜美學 <noreply@your-domain.com>`）；寄件者顯示名稱會自動使用各店家的 `shops.name`，地址取自此變數，方便多店共用同一寄信網域
 - `CRON_SECRET`：呼叫 `/api/cron/notifications` 的驗證密鑰（Header：`Authorization: Bearer <CRON_SECRET>`）
-- `NEXT_PUBLIC_APP_URL`：網站對外網址，用於信件內的連結
+- `NEXT_PUBLIC_APP_URL`：網站對外網址（例如 `https://beauty-liff-product.vercel.app`），信件內所有連結的唯一來源；**正式／預覽環境必須設定**，未設定或設成 localhost 時通知會保留 `pending` 並在 `error` 記錄原因，不寄出壞連結。只有本機 `development` 未設定時才會使用 `http://localhost:3000`
 - 店家設定中的「聯絡 Email」會作為信件 `Reply-To`（留空則不設定）
 
 ### 3. Supabase Dashboard → Integrations → Cron 設定步驟

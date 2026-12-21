@@ -19,18 +19,6 @@ export function isEmailConfigured(): boolean {
   );
 }
 
-// 信件內連結使用的網站網址：優先 NEXT_PUBLIC_APP_URL，其次 Vercel 網址，最後本機
-export function getAppUrl(): string {
-  const configured =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    process.env.APP_URL?.trim() ||
-    "";
-  if (configured) return configured.replace(/\/+$/, "");
-  const vercelUrl = process.env.VERCEL_URL?.trim();
-  if (vercelUrl) return `https://${vercelUrl.replace(/\/+$/, "")}`;
-  return "http://localhost:3000";
-}
-
 // EMAIL_FROM 可填純地址或「名稱 <地址>」，寄件地址一律取其中的 Email 部分
 export function resolveFromAddress(rawFrom: string): string {
   const trimmed = rawFrom.trim();

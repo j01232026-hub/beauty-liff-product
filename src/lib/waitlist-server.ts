@@ -9,7 +9,8 @@ import {
   timeToMinutes,
   todayInTaipei,
 } from "./calendar";
-import { getAppUrl, isEmailConfigured, sendEmail } from "./email";
+import { isEmailConfigured, sendEmail } from "./email";
+import { resolveAppBaseUrl } from "./email-links";
 import { renderWaitlistOfferEmail } from "./email-templates";
 import { loadShopSettings } from "./shop-settings";
 
@@ -328,13 +329,13 @@ async function sendWaitlistOfferEmail(
       );
     }
 
-    const claimUrl = `${getAppUrl()}/waitlist/claim/${input.claimToken}`;
+    // 只存 token，不預先組 claimUrl；實際連結在寄送當下用共用函式與正式網址組裝
     const payload = {
       serviceName,
       offeredStart: input.offeredStart,
       staffName,
       claimDeadline: input.claimDeadline,
-      claimUrl,
+      claimToken: input.claimToken,
     };
     const nowIso = new Date().toISOString();
 
@@ -364,6 +365,22 @@ async function sendWaitlistOfferEmail(
     if (insertError || !notification) return;
     const notificationId = (notification as { id: string }).id;
 
+    const appUrl = resolveAppBaseUrl();
+    if (!appUrl.ok) {
+      await supabase
+        .from("notifications")
+        .update({
+          error: appUrl.error.slice(0, 500),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", notificationId);
+      console.error("[waitlist] 未寄出候補通知，保留 pending 待網站網址設定修正", {
+        notificationId,
+        error: appUrl.error,
+      });
+      return;
+    }
+
     if (!isEmailConfigured()) return;
 
     const content = renderWaitlistOfferEmail(shop, {
@@ -372,7 +389,7 @@ async function sendWaitlistOfferEmail(
       offeredStart: input.offeredStart,
       staffName: staffName || "未指定",
       claimDeadline: input.claimDeadline,
-      claimUrl,
+      claimToken: input.claimToken,
     });
     const result = await sendEmail({
       to: email,
