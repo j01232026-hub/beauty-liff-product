@@ -14,6 +14,7 @@ export default function VoidCheckoutButton({
   const [error, setError] = useState<string | null>(null);
 
   const handleVoid = async () => {
+    if (pending) return;
     setPending(true);
     setError(null);
     const result = await voidCheckoutAction({ checkoutId });

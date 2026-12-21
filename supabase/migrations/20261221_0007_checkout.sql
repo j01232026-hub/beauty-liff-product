@@ -32,6 +32,11 @@ create index if not exists idx_checkouts_shop_created_at
 create index if not exists idx_checkouts_appointment_id
   on public.checkouts (appointment_id);
 
+-- 同一筆預約只能有一筆 completed 結帳；作廢（voided）後才可重新結帳
+create unique index if not exists uq_checkouts_completed_appointment
+  on public.checkouts (appointment_id)
+  where status = 'completed' and appointment_id is not null;
+
 -- 2. 結帳項目
 create table if not exists public.checkout_items (
   id uuid primary key default gen_random_uuid(),

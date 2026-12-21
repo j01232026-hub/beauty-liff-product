@@ -78,6 +78,7 @@ export default function CheckoutForm({
 
   const itemKeyRef = useRef(initialItems.length);
   const paymentKeyRef = useRef(1);
+  const submittingRef = useRef(false);
 
   const subtotal = items.reduce(
     (sum, item) => sum + parseAmount(item.unitPrice) * item.quantity,
@@ -143,6 +144,7 @@ export default function CheckoutForm({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
 
     if (mode === "walkin" && !staffId) {
@@ -184,24 +186,37 @@ export default function CheckoutForm({
       0,
     );
     if (paidSum !== total) {
+      const diff = total - paidSum;
       setError(
-        `付款合計 ${formatMoney(paidSum)} 與應付 ${formatMoney(total)} 不符，請調整付款金額。`,
+        diff > 0
+          ? `付款合計 ${formatMoney(paidSum)}，尚差 ${formatMoney(diff)}（應付 ${formatMoney(total)}）。`
+          : `付款合計 ${formatMoney(paidSum)}，超出應付 ${formatMoney(-diff)}（應付 ${formatMoney(total)}）。`,
       );
       return;
     }
 
+    submittingRef.current = true;
     setPending(true);
-    const result = await createCheckoutAction({
-      appointmentId: mode === "appointment" ? appointment?.id ?? null : null,
-      staffId: mode === "walkin" ? staffId : null,
-      items: itemPayload,
-      discount: discountValue,
-      payments: paymentPayload,
-      note: note.trim(),
-    });
+    let result;
+    try {
+      result = await createCheckoutAction({
+        appointmentId: mode === "appointment" ? appointment?.id ?? null : null,
+        staffId: mode === "walkin" ? staffId : null,
+        items: itemPayload,
+        discount: discountValue,
+        payments: paymentPayload,
+        note: note.trim(),
+      });
+    } catch {
+      submittingRef.current = false;
+      setPending(false);
+      setError("送出失敗，請檢查網路後再試。");
+      return;
+    }
     setPending(false);
 
     if (!result.ok) {
+      submittingRef.current = false;
       setError(result.error);
       return;
     }

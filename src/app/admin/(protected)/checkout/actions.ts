@@ -125,9 +125,11 @@ function validatePayments(
     if (!PAYMENT_METHODS.includes(raw.method)) {
       return { ok: false, error: "付款方式不正確。" };
     }
-    if (!isPositiveInt(raw.amount)) {
-      return { ok: false, error: "付款金額需為大於 0 的整數。" };
+    if (!isNonNegativeInt(raw.amount)) {
+      return { ok: false, error: "付款金額需為 0 以上的整數。" };
     }
+    // 金額 0 的付款列視為未填；應付 0 元時允許完全沒有付款方式
+    if (raw.amount === 0) continue;
     payments.push({ method: raw.method, amount: raw.amount });
   }
 
@@ -137,9 +139,13 @@ function validatePayments(
 
   const paid = payments.reduce((sum, payment) => sum + payment.amount, 0);
   if (paid !== total) {
+    const diff = total - paid;
     return {
       ok: false,
-      error: `付款合計 NT$ ${paid.toLocaleString("zh-TW")} 與應付 NT$ ${total.toLocaleString("zh-TW")} 不符。`,
+      error:
+        diff > 0
+          ? `付款合計 NT$ ${paid.toLocaleString("zh-TW")}，尚差 NT$ ${diff.toLocaleString("zh-TW")}（應付 NT$ ${total.toLocaleString("zh-TW")}）。`
+          : `付款合計 NT$ ${paid.toLocaleString("zh-TW")}，超出應付 NT$ ${(-diff).toLocaleString("zh-TW")}（應付 NT$ ${total.toLocaleString("zh-TW")}）。`,
     };
   }
 
@@ -221,11 +227,37 @@ export async function createCheckoutAction(
       return { ok: false, error: "找不到這筆預約。" };
     }
     if (appointment.status === "completed") {
-      return { ok: false, error: "這筆預約已完成結帳。" };
+      return { ok: false, error: "這筆已結帳，不可重複結帳。" };
     }
     if (appointment.status !== "confirmed") {
       return { ok: false, error: "只有已確認的預約可以結帳。" };
     }
+
+    // 伺服器端再確認一次：預約就算被改回 confirmed，只要已有 completed 結帳就擋下
+    const { data: existingCheckout, error: existingCheckoutError } =
+      await supabase
+        .from("checkouts")
+        .select("id")
+        .eq("shop_id", shop.id)
+        .eq("appointment_id", appointmentId)
+        .eq("status", "completed")
+        .limit(1)
+        .maybeSingle();
+
+    if (existingCheckoutError) {
+      if (isMissingCheckoutTable(existingCheckoutError)) {
+        return {
+          ok: false,
+          error:
+            "資料庫尚未套用結帳 migration，請先執行 supabase/migrations/20261221_0007_checkout.sql。",
+        };
+      }
+      return { ok: false, error: "讀取結帳紀錄失敗，請稍後再試。" };
+    }
+    if (existingCheckout) {
+      return { ok: false, error: "這筆已結帳，不可重複結帳。" };
+    }
+
     staffId = appointment.staff_id;
     customerId = appointment.customer_id ?? null;
   } else {
@@ -296,6 +328,9 @@ export async function createCheckoutAction(
         error:
           "資料庫尚未套用結帳 migration，請先執行 supabase/migrations/20261221_0007_checkout.sql。",
       };
+    }
+    if (checkoutError?.code === "23505") {
+      return { ok: false, error: "這筆已結帳，不可重複結帳。" };
     }
     return { ok: false, error: "建立結帳紀錄失敗，請稍後再試。" };
   }
