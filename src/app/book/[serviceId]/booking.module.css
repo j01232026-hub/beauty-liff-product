@@ -48,11 +48,11 @@
 .flow {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
 }
 
 .summaryCard {
-  padding: 18px;
+  padding: 16px;
   background: var(--surface);
   border: 1px solid var(--color-latte);
   border-radius: 18px;
@@ -109,6 +109,22 @@
   font-weight: 600;
   line-height: 1.4;
   color: var(--ink);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionDuration {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-cocoa-soft);
+  white-space: nowrap;
 }
 
 .staffPills {
@@ -204,27 +220,58 @@
 .timeGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  column-gap: 8px;
+  row-gap: 10px;
 }
 
 .timeSlot {
-  height: 48px;
-  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 54px;
+  min-height: 54px;
   padding: 0 4px;
   font-family: inherit;
   font-size: 16px;
+  line-height: 1.2;
   color: var(--ink);
-  background: #ffffff;
-  border: 1.5px solid var(--color-blush);
+  background: var(--surface);
+  border: 1px solid var(--color-blush);
   border-radius: 12px;
+  box-sizing: border-box;
   cursor: pointer;
 }
 
 .timeSlotSelected {
-  color: #ffffff;
+  color: var(--surface);
   background: var(--brand);
   border-color: var(--brand);
+  font-weight: 700;
+}
+
+.timeSlotConnected {
+  color: var(--surface);
+  background: color-mix(in srgb, var(--brand) 65%, var(--surface));
+  border-color: color-mix(in srgb, var(--brand) 65%, var(--surface));
   font-weight: 500;
+}
+
+.startBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--brand);
+  background: var(--surface);
+  border-radius: 12px;
+  white-space: nowrap;
 }
 
 .timeSlotDisabled {
@@ -311,15 +358,25 @@
   bottom: 0;
   z-index: 30;
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  background: var(--surface);
+  background: var(--bg);
   border-top: 1px solid var(--color-latte);
-  box-shadow: 0 -3px 14px rgba(74, 55, 47, 0.07);
+  box-shadow: 0 -3px 14px color-mix(in srgb, var(--brand) 8%, transparent);
 }
 
 .submitBarInner {
   width: 100%;
   max-width: 576px;
   margin: 0 auto;
+}
+
+.selectionSummary {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  text-align: center;
+  color: var(--ink);
 }
 
 .submitButton {
@@ -630,26 +687,29 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-height: 52px;
-  padding: 6px 4px;
+  gap: 1px;
+  height: 54px;
+  min-height: 54px;
+  padding: 4px;
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--ink);
   background: var(--color-blush);
   border-radius: 12px;
+  box-sizing: border-box;
   text-decoration: none;
 }
 
 .waitlistBadge {
   display: inline-block;
-  padding: 1px 6px;
-  font-size: 11px;
+  padding: 0 6px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.35;
   color: #b4473c;
   background: #fbe9e6;
-  border-radius: 999px;
+  border-radius: 12px;
 }
 
 .waitlistHeader {

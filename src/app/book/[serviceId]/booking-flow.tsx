@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -34,6 +34,8 @@ export type BookingBusyItem = {
   startsAt: string;
   endsAt: string;
 };
+
+const WAITLIST_RETURN_KEY = "booking-selection-after-waitlist";
 
 export type BookingFlowProps = {
   shop: {
@@ -209,6 +211,104 @@ export default function BookingFlow(props: BookingFlowProps) {
   const displayDuration = selectedStaff
     ? selectedStaff.durationMinutes
     : props.service.durationMinutes;
+
+  // 目前選取必須在現有日期／美容師條件下仍可預約，避免留下假選取
+  const effectiveSelectedTime =
+    selectedTime !== null &&
+    slotAvailableForList(selectedDate, selectedTime, currentStaffList)
+      ? selectedTime
+      : null;
+  const coveredSlotMinutes = new Set<number>();
+  if (effectiveSelectedTime !== null) {
+    for (let offset = 0; offset < displayDuration; offset += 30) {
+      const covered = effectiveSelectedTime + offset;
+      if (slotMinutesList.includes(covered)) {
+        coveredSlotMinutes.add(covered);
+      }
+    }
+  }
+  const selectedDateParts =
+    effectiveSelectedTime !== null
+      ? parseDateString(selectedDate)
+      : null;
+  const selectionSummary =
+    effectiveSelectedTime !== null && selectedDateParts
+      ? `已選 ${selectedDateParts.month}/${selectedDateParts.day}（${WEEKDAY_LABELS[selectedDateParts.weekday]}）${formatMinutes(effectiveSelectedTime)}–${formatMinutes(effectiveSelectedTime + displayDuration)} · 共 ${displayDuration} 分鐘`
+      : null;
+
+  // 從候補登記頁返回時，還原原本選取（只在首次載入執行）
+  useEffect(() => {
+    let restored: {
+      staffKey: string;
+      date: string;
+      time: number;
+    } | null = null;
+    try {
+      const raw = window.sessionStorage.getItem(WAITLIST_RETURN_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        serviceId?: string;
+        date?: string;
+        staffKey?: string;
+        time?: number | null;
+      };
+      if (saved.serviceId !== props.service.id) return;
+      if (typeof saved.time !== "number") return;
+      const restoredStaffKey =
+        saved.staffKey &&
+        (saved.staffKey === "any" ||
+          props.staff.some((member) => member.id === saved.staffKey))
+          ? saved.staffKey
+          : "any";
+      const restoredDate =
+        saved.date && dates.includes(saved.date) ? saved.date : null;
+      if (!restoredDate) return;
+      const restoredList = staffListFor(restoredStaffKey);
+      if (
+        dateClosedForList(restoredDate, restoredList) ||
+        !slotAvailableForList(restoredDate, saved.time, restoredList)
+      ) {
+        return;
+      }
+      restored = {
+        staffKey: restoredStaffKey,
+        date: restoredDate,
+        time: saved.time,
+      };
+    } catch {
+      restored = null;
+    }
+    if (!restored) {
+      window.sessionStorage.removeItem(WAITLIST_RETURN_KEY);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      window.sessionStorage.removeItem(WAITLIST_RETURN_KEY);
+      setStaffKey(restored.staffKey);
+      setSelectedDate(restored.date);
+      setSelectedTime(restored.time);
+      setError(null);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rememberSelectionForWaitlist = () => {
+    try {
+      window.sessionStorage.setItem(
+        WAITLIST_RETURN_KEY,
+        JSON.stringify({
+          serviceId: props.service.id,
+          staffKey,
+          date: selectedDate,
+          time: effectiveSelectedTime,
+        }),
+      );
+    } catch {
+      // ignore
+    }
+  };
+
   const slotIsPast = (dateStr: string, minutes: number): boolean =>
     new Date(taipeiLocalToIso(dateStr, formatMinutes(minutes))).getTime() <=
     renderNowMs;
@@ -384,7 +484,10 @@ export default function BookingFlow(props: BookingFlowProps) {
       </section>
 
       <section className={styles.sectionBlock}>
-        <h2 className={styles.sectionTitle}>開始時間</h2>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionTitle}>開始時間</h2>
+          <span className={styles.sectionDuration}>{displayDuration} 分鐘</span>
+        </div>
         {slotMinutesList.length === 0 ? (
           <p className={styles.emptyText}>目前沒有可預約的時段。</p>
         ) : (
@@ -400,7 +503,9 @@ export default function BookingFlow(props: BookingFlowProps) {
                   minutes,
                   currentStaffList,
                 );
-                const selected = selectedTime === minutes;
+                const isStart = effectiveSelectedTime === minutes;
+                const isConnected =
+                  !isStart && coveredSlotMinutes.has(minutes) && available;
                 const dateClosed = dateClosedForList(
                   selectedDate,
                   currentStaffList,
@@ -414,6 +519,7 @@ export default function BookingFlow(props: BookingFlowProps) {
                       href={waitlistHref}
                       className={styles.waitlistSlot}
                       aria-label={`${formatMinutes(minutes)} 額滿，登記候補`}
+                      onClick={rememberSelectionForWaitlist}
                     >
                       <span>{formatMinutes(minutes)}</span>
                       <span className={styles.waitlistBadge}>候補</span>
@@ -422,11 +528,12 @@ export default function BookingFlow(props: BookingFlowProps) {
                 }
                 const classes = [
                   styles.timeSlot,
-                  selected
+                  isStart
                     ? styles.timeSlotSelected
-                    : available
-                      ? ""
-                      : styles.timeSlotDisabled,
+                    : isConnected
+                      ? styles.timeSlotConnected
+                      : "",
+                  !available ? styles.timeSlotDisabled : "",
                 ]
                   .filter(Boolean)
                   .join(" ");
@@ -436,13 +543,23 @@ export default function BookingFlow(props: BookingFlowProps) {
                     type="button"
                     className={classes}
                     disabled={!available}
-                    aria-pressed={selected}
+                    aria-pressed={isStart}
+                    aria-label={
+                      isConnected
+                        ? `${formatMinutes(minutes)}（連帶時段，點此改從此時段開始）`
+                        : undefined
+                    }
                     onClick={() => {
+                      // 再點已選開始格：維持選取，不取消
+                      if (effectiveSelectedTime === minutes) return;
                       setSelectedTime(minutes);
                       setError(null);
                     }}
                   >
-                    {formatMinutes(minutes)}
+                    <span>{formatMinutes(minutes)}</span>
+                    {isStart && (
+                      <span className={styles.startBadge}>開始</span>
+                    )}
                   </button>
                 );
               })}
@@ -525,6 +642,9 @@ export default function BookingFlow(props: BookingFlowProps) {
 
       <div className={styles.submitBar}>
         <div className={styles.submitBarInner}>
+          {selectionSummary && (
+            <p className={styles.selectionSummary}>{selectionSummary}</p>
+          )}
           <button
             type="submit"
             className={styles.submitButton}
