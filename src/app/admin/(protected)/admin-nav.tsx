@@ -6,6 +6,7 @@ import styles from "./admin.module.css";
 const links: { href: string; label: string; match?: string[] }[] = [
   { href: "/admin", label: "首頁" },
   { href: "/admin/calendar", label: "行事曆" },
+  { href: "/admin/customers", label: "客人" },
   { href: "/admin/categories", label: "服務分類" },
   { href: "/admin/services", label: "服務項目" },
   { href: "/admin/staff", label: "人員與班表" },

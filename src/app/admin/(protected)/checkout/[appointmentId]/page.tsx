@@ -3,6 +3,11 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { isoToTaipeiParts } from "@/lib/calendar";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import {
+  emptyWalletBalances,
+  getWalletBalances,
+  type WalletBalances,
+} from "@/lib/wallet";
 import CheckoutForm, { type CheckoutInitialItem } from "../checkout-form";
 import styles from "../checkout.module.css";
 
@@ -71,7 +76,7 @@ export default async function AppointmentCheckoutPage({
     supabase
       .from("appointments")
       .select(
-        "id, staff_id, customer_name, service_id, service_name, price_snapshot, starts_at, ends_at, status",
+        "id, staff_id, customer_id, customer_name, service_id, service_name, price_snapshot, starts_at, ends_at, status",
       )
       .eq("id", appointmentId)
       .eq("shop_id", shop.id)
@@ -96,6 +101,7 @@ export default async function AppointmentCheckoutPage({
   const appointment = appointmentResult.data as {
     id: string;
     staff_id: string;
+    customer_id: string | null;
     customer_name: string;
     service_id: string | null;
     service_name: string;
@@ -162,6 +168,43 @@ export default async function AppointmentCheckoutPage({
     },
   ];
 
+  const customerId = appointment.customer_id;
+  let wallet: { balances: WalletBalances; error: string | null } | null = null;
+  let aftercareDays: number | null = null;
+
+  if (customerId || appointment.service_id) {
+    const [balancesResult, serviceResult] = await Promise.all([
+      customerId
+        ? getWalletBalances(supabase, shop.id, customerId)
+        : Promise.resolve(null),
+      appointment.service_id
+        ? supabase
+            .from("services")
+            .select("aftercare_days")
+            .eq("id", appointment.service_id)
+            .eq("shop_id", shop.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    if (customerId) {
+      if (balancesResult && balancesResult.ok) {
+        wallet = { balances: balancesResult.balances, error: null };
+      } else {
+        wallet = {
+          balances: emptyWalletBalances(),
+          error:
+            balancesResult?.error ?? "讀取錢包餘額失敗，請稍後再試。",
+        };
+      }
+    }
+
+    const serviceRow = serviceResult.data as {
+      aftercare_days: number | null;
+    } | null;
+    aftercareDays = serviceRow?.aftercare_days ?? null;
+  }
+
   return (
     <CheckoutForm
       mode="appointment"
@@ -175,6 +218,8 @@ export default async function AppointmentCheckoutPage({
       staffOptions={staffOptions}
       initialStaffId={appointment.staff_id}
       initialItems={initialItems}
+      wallet={wallet}
+      aftercareDays={aftercareDays}
     />
   );
 }

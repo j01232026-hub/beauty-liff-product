@@ -42,6 +42,11 @@ export type CreateCheckoutInput = {
   discount: number;
   payments: CheckoutPaymentInput[];
   note?: string;
+  storedValueDeduction?: number;
+  voucherDeduction?: number;
+  voucherAllowService?: boolean;
+  courseSessionDeduction?: boolean;
+  includeAftercare?: boolean;
 };
 
 export type CheckoutActionResult =

@@ -1,6 +1,13 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import {
+  WALLET_ACCOUNTS,
+  WALLET_ACCOUNT_LABELS,
+  emptyWalletBalances,
+  formatTwd,
+  type WalletBalances,
+} from "@/lib/wallet";
 import { createCheckoutAction } from "./actions";
 import {
   PAYMENT_METHODS,
@@ -42,6 +49,8 @@ type CheckoutFormProps = {
   initialStaffId: string;
   initialItems: CheckoutInitialItem[];
   initialNote?: string;
+  wallet?: { balances: WalletBalances; error: string | null } | null;
+  aftercareDays?: number | null;
 };
 
 function digitsOnly(value: string): string {
@@ -65,6 +74,8 @@ export default function CheckoutForm({
   initialStaffId,
   initialItems,
   initialNote = "",
+  wallet = null,
+  aftercareDays = null,
 }: CheckoutFormProps) {
   const [staffId, setStaffId] = useState(initialStaffId);
   const [items, setItems] = useState<EditableItem[]>(() =>
@@ -75,6 +86,13 @@ export default function CheckoutForm({
     { key: "pay-0", method: "cash", amount: "", manual: false },
   ]);
   const [note, setNote] = useState(initialNote);
+  const [storedDeduction, setStoredDeduction] = useState("");
+  const [voucherDeduction, setVoucherDeduction] = useState("");
+  const [voucherAllowService, setVoucherAllowService] = useState(false);
+  const [courseDeduction, setCourseDeduction] = useState(false);
+  const [aftercareChoice, setAftercareChoice] = useState<
+    "include" | "exclude"
+  >("include");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,13 +100,61 @@ export default function CheckoutForm({
   const paymentKeyRef = useRef(1);
   const submittingRef = useRef(false);
 
+  const balances = wallet?.balances ?? emptyWalletBalances();
+  const walletReady = Boolean(wallet && !wallet.error);
+  const showAftercare =
+    mode === "appointment" &&
+    walletReady &&
+    typeof aftercareDays === "number" &&
+    aftercareDays > 0;
+
   const subtotal = items.reduce(
     (sum, item) => sum + parseAmount(item.unitPrice) * item.quantity,
     0,
   );
   const discountValue = parseAmount(discount);
   const discountExceeds = discountValue > subtotal;
-  const total = Math.max(0, subtotal - discountValue);
+  const afterDiscount = Math.max(0, subtotal - discountValue);
+
+  const serviceSubtotal = items
+    .filter((item) => item.kind === "service")
+    .reduce((sum, item) => sum + parseAmount(item.unitPrice) * item.quantity, 0);
+  const productSubtotal = subtotal - serviceSubtotal;
+  const voucherEligible = voucherAllowService ? subtotal : productSubtotal;
+
+  const storedInputValue = parseAmount(storedDeduction);
+  const storedUsed = walletReady
+    ? Math.min(
+        storedInputValue,
+        Math.max(0, balances.stored_value),
+        afterDiscount,
+      )
+    : 0;
+  const remainingAfterStored = afterDiscount - storedUsed;
+
+  const voucherInputValue = parseAmount(voucherDeduction);
+  const voucherUsed = walletReady
+    ? Math.min(
+        voucherInputValue,
+        Math.max(0, balances.product_voucher),
+        Math.max(0, voucherEligible),
+        remainingAfterStored,
+      )
+    : 0;
+  const remainingAfterVoucher = remainingAfterStored - voucherUsed;
+
+  const firstServiceItem = items.find((item) => item.kind === "service") ?? null;
+  const serviceItemAmount = firstServiceItem
+    ? parseAmount(firstServiceItem.unitPrice) * firstServiceItem.quantity
+    : 0;
+  const courseCoverage =
+    walletReady &&
+    courseDeduction &&
+    firstServiceItem &&
+    balances.course_sessions >= 1
+      ? Math.min(serviceItemAmount, Math.max(0, remainingAfterVoucher))
+      : 0;
+  const total = Math.max(0, remainingAfterVoucher - courseCoverage);
 
   // 未手動改過金額的付款列自動跟隨：第一筆帶入應付總額，新增付款列帶入尚差金額
   const manualPaid = payments.reduce(
@@ -190,6 +256,55 @@ export default function CheckoutForm({
       return;
     }
 
+    if (walletReady) {
+      if (storedInputValue > balances.stored_value) {
+        setError(`儲值金餘額不足（可用 ${formatTwd(balances.stored_value)}）。`);
+        return;
+      }
+      if (storedInputValue > afterDiscount) {
+        setError("儲值金扣抵不可超過應付金額。");
+        return;
+      }
+      if (voucherInputValue > balances.product_voucher) {
+        setError(
+          `商品券餘額不足（可用 ${formatTwd(balances.product_voucher)}）。`,
+        );
+        return;
+      }
+      if (voucherInputValue > voucherEligible) {
+        setError(
+          voucherAllowService
+            ? `商品券扣抵不可超過項目合計（可扣 ${formatTwd(voucherEligible)}）。`
+            : `商品券預設僅能扣抵產品項目（可扣 ${formatTwd(voucherEligible)}）；如需扣服務請勾選例外。`,
+        );
+        return;
+      }
+      if (voucherInputValue > remainingAfterStored) {
+        setError("商品券扣抵不可超過剩餘應付金額。");
+        return;
+      }
+      if (courseDeduction) {
+        if (!firstServiceItem) {
+          setError("沒有可扣堂的服務項目。");
+          return;
+        }
+        if (balances.course_sessions < 1) {
+          setError(
+            `課程堂數不足（目前 ${balances.course_sessions} 堂）。`,
+          );
+          return;
+        }
+        if (remainingAfterVoucher <= 0) {
+          setError("應付金額已為 0，不需扣課程堂數。");
+          return;
+        }
+        if (serviceItemAmount <= 0) {
+          setError("此服務金額為 0，不需扣課程堂數。");
+          return;
+        }
+      }
+    }
+
     const itemPayload: CheckoutItemInput[] = items.map((item) => ({
       kind: item.kind,
       name: item.name.trim(),
@@ -225,6 +340,11 @@ export default function CheckoutForm({
         discount: discountValue,
         payments: paymentPayload,
         note: note.trim(),
+        storedValueDeduction: walletReady ? storedInputValue : 0,
+        voucherDeduction: walletReady ? voucherInputValue : 0,
+        voucherAllowService: walletReady ? voucherAllowService : false,
+        courseSessionDeduction: walletReady ? courseDeduction : false,
+        includeAftercare: showAftercare && aftercareChoice === "include",
       });
     } catch {
       submittingRef.current = false;
@@ -300,6 +420,32 @@ export default function CheckoutForm({
         </label>
       )}
 
+      {wallet && (
+        <section className={styles.section} aria-label="客人錢包">
+          <h2 className={styles.sectionTitle}>客人錢包</h2>
+          <div className={styles.walletGrid}>
+            {WALLET_ACCOUNTS.map((account) => (
+              <div key={account} className={styles.walletCard}>
+                <p className={styles.walletCardLabel}>
+                  {WALLET_ACCOUNT_LABELS[account]}
+                </p>
+                <p className={styles.walletCardNumber}>
+                  {wallet.balances[account].toLocaleString("zh-TW")}
+                </p>
+                <p className={styles.walletCardUnit}>
+                  {account === "course_sessions" ? "堂" : "NT$"}
+                </p>
+              </div>
+            ))}
+          </div>
+          {wallet.error && (
+            <p className={styles.walletError} role="alert">
+              {wallet.error}
+            </p>
+          )}
+        </section>
+      )}
+
       <section className={styles.section} aria-label="結帳項目">
         <h2 className={styles.sectionTitle}>項目</h2>
         <div className={styles.itemList}>
@@ -365,6 +511,86 @@ export default function CheckoutForm({
             />
           </div>
         </div>
+        {walletReady && (
+          <>
+            <div className={styles.summaryRow}>
+              <span>
+                儲值金扣抵
+                <span className={styles.walletHint}>
+                  餘額 {formatTwd(balances.stored_value)}
+                </span>
+              </span>
+              <div className={styles.discountWrap}>
+                <span className={styles.currency}>NT$</span>
+                <input
+                  id="checkout-stored"
+                  className={styles.discountInput}
+                  value={storedDeduction}
+                  onChange={(event) =>
+                    setStoredDeduction(digitsOnly(event.target.value))
+                  }
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="0"
+                  aria-label="儲值金扣抵"
+                />
+              </div>
+            </div>
+            <div className={styles.summaryRow}>
+              <span>
+                商品券扣抵
+                <span className={styles.walletHint}>
+                  餘額 {formatTwd(balances.product_voucher)}
+                </span>
+              </span>
+              <div className={styles.discountWrap}>
+                <span className={styles.currency}>NT$</span>
+                <input
+                  id="checkout-voucher"
+                  className={styles.discountInput}
+                  value={voucherDeduction}
+                  onChange={(event) =>
+                    setVoucherDeduction(digitsOnly(event.target.value))
+                  }
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="0"
+                  aria-label="商品券扣抵"
+                />
+              </div>
+            </div>
+            {serviceSubtotal > 0 && (
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  className={styles.checkbox}
+                  checked={voucherAllowService}
+                  onChange={(event) =>
+                    setVoucherAllowService(event.target.checked)
+                  }
+                />
+                <span>例外：商品券可扣服務項目（預設僅扣產品）</span>
+              </label>
+            )}
+            {firstServiceItem && (
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  className={styles.checkbox}
+                  checked={courseDeduction}
+                  onChange={(event) => setCourseDeduction(event.target.checked)}
+                />
+                <span>
+                  扣課程 1 堂（餘額 {balances.course_sessions} 堂
+                  {courseCoverage > 0
+                    ? `，折抵 ${formatTwd(courseCoverage)}`
+                    : ""}
+                  ）
+                </span>
+              </label>
+            )}
+          </>
+        )}
         <div className={styles.totalRow}>
           <span>應付合計</span>
           <span className={styles.totalAmount}>{formatMoney(total)}</span>
@@ -451,6 +677,47 @@ export default function CheckoutForm({
               : `・超出應付 ${formatMoney(-diff)}`}
         </p>
       </section>
+
+      {showAftercare && (
+        <section className={styles.section} aria-label="售後服務">
+          <h2 className={styles.sectionTitle}>售後服務</h2>
+          <div className={styles.aftercareCard}>
+            <p className={styles.aftercareText}>
+              此服務含 {aftercareDays} 天售後（免費補色），是否提供給客人？
+            </p>
+            <div
+              className={styles.choicePills}
+              role="group"
+              aria-label="是否含免費補"
+            >
+              <button
+                type="button"
+                aria-pressed={aftercareChoice === "include"}
+                className={
+                  aftercareChoice === "include"
+                    ? styles.choicePillActive
+                    : styles.choicePill
+                }
+                onClick={() => setAftercareChoice("include")}
+              >
+                含免費補
+              </button>
+              <button
+                type="button"
+                aria-pressed={aftercareChoice === "exclude"}
+                className={
+                  aftercareChoice === "exclude"
+                    ? styles.choicePillActive
+                    : styles.choicePill
+                }
+                onClick={() => setAftercareChoice("exclude")}
+              >
+                不含
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <label className={styles.field}>
         <span className={styles.fieldLabel}>備註</span>

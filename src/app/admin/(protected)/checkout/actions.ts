@@ -4,9 +4,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { todayInTaipei } from "@/lib/calendar";
+import { addDays, todayInTaipei } from "@/lib/calendar";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import {
+  WALLET_ACCOUNT_LABELS,
+  WALLET_MIGRATION_HINT,
+  formatTwd,
+  getWalletBalances,
+  isMissingWalletTable,
+  type WalletAccount,
+  type WalletBalances,
+} from "@/lib/wallet";
 import {
   PAYMENT_METHODS,
   type CheckoutActionResult,
@@ -211,11 +220,12 @@ export async function createCheckoutAction(
 
   let staffId: string;
   let customerId: string | null = null;
+  let appointmentServiceId: string | null = null;
 
   if (appointmentId) {
     const { data: appointment, error: appointmentError } = await supabase
       .from("appointments")
-      .select("id, staff_id, customer_id, status")
+      .select("id, staff_id, customer_id, service_id, status")
       .eq("id", appointmentId)
       .eq("shop_id", shop.id)
       .maybeSingle();
@@ -260,6 +270,7 @@ export async function createCheckoutAction(
 
     staffId = appointment.staff_id;
     customerId = appointment.customer_id ?? null;
+    appointmentServiceId = appointment.service_id ?? null;
   } else {
     staffId = typeof input.staffId === "string" ? input.staffId.trim() : "";
     if (!staffId) {
@@ -297,11 +308,157 @@ export async function createCheckoutAction(
   if (discount > subtotal) {
     return { ok: false, error: "折扣金額不可超過小計。" };
   }
-  const total = subtotal - discount;
+  const afterDiscount = subtotal - discount;
+
+  const storedInput = input.storedValueDeduction ?? 0;
+  const voucherInput = input.voucherDeduction ?? 0;
+  const voucherAllowService = Boolean(input.voucherAllowService);
+  const courseRequested = Boolean(input.courseSessionDeduction);
+  const includeAftercare = Boolean(input.includeAftercare);
+
+  if (!isNonNegativeInt(storedInput)) {
+    return { ok: false, error: "儲值金扣抵需為 0 以上的整數。" };
+  }
+  if (!isNonNegativeInt(voucherInput)) {
+    return { ok: false, error: "商品券扣抵需為 0 以上的整數。" };
+  }
+  if (includeAftercare && !appointmentId) {
+    return { ok: false, error: "只有預約結帳可以建立售後權益。" };
+  }
+
+  const walletRequested =
+    storedInput > 0 || voucherInput > 0 || courseRequested;
+  if ((walletRequested || includeAftercare) && !customerId) {
+    return {
+      ok: false,
+      error: "此結帳沒有客人資料，無法使用錢包扣抵或售後權益。",
+    };
+  }
+
+  let balances: WalletBalances | null = null;
+  if (walletRequested && customerId) {
+    const balancesResult = await getWalletBalances(
+      supabase,
+      shop.id,
+      customerId,
+    );
+    if (!balancesResult.ok) {
+      return { ok: false, error: balancesResult.error };
+    }
+    balances = balancesResult.balances;
+  }
+
+  let storedUsed = 0;
+  let voucherUsed = 0;
+  let courseCoverage = 0;
+  let courseDeducted = false;
+  if (walletRequested && balances) {
+    if (storedInput > 0) {
+      if (storedInput > balances.stored_value) {
+        return {
+          ok: false,
+          error: `儲值金餘額不足（可用 ${formatTwd(balances.stored_value)}）。`,
+        };
+      }
+      if (storedInput > afterDiscount) {
+        return { ok: false, error: "儲值金扣抵不可超過應付金額。" };
+      }
+      storedUsed = storedInput;
+    }
+
+    const serviceAmount = items
+      .filter((item) => item.kind === "service")
+      .reduce((sum, item) => sum + item.amount, 0);
+    const nonServiceAmount = subtotal - serviceAmount;
+    const voucherEligible = voucherAllowService ? subtotal : nonServiceAmount;
+
+    if (voucherInput > 0) {
+      if (voucherInput > balances.product_voucher) {
+        return {
+          ok: false,
+          error: `商品券餘額不足（可用 ${formatTwd(balances.product_voucher)}）。`,
+        };
+      }
+      if (voucherInput > voucherEligible) {
+        return {
+          ok: false,
+          error: voucherAllowService
+            ? `商品券扣抵不可超過項目合計（可扣 ${formatTwd(voucherEligible)}）。`
+            : `商品券預設僅能扣抵產品項目（可扣 ${formatTwd(voucherEligible)}）；如需扣服務請勾選例外。`,
+        };
+      }
+      if (voucherInput > afterDiscount - storedUsed) {
+        return { ok: false, error: "商品券扣抵不可超過剩餘應付金額。" };
+      }
+      voucherUsed = voucherInput;
+    }
+
+    if (courseRequested) {
+      const firstServiceItem = items.find((item) => item.kind === "service");
+      if (!firstServiceItem) {
+        return { ok: false, error: "沒有可扣堂的服務項目。" };
+      }
+      if (balances.course_sessions < 1) {
+        return {
+          ok: false,
+          error: `課程堂數不足（目前 ${balances.course_sessions} 堂）。`,
+        };
+      }
+      const remainingAfterVoucher =
+        afterDiscount - storedUsed - voucherUsed;
+      if (remainingAfterVoucher <= 0) {
+        return { ok: false, error: "應付金額已為 0，不需扣課程堂數。" };
+      }
+      if (firstServiceItem.amount <= 0) {
+        return { ok: false, error: "此服務金額為 0，不需扣課程堂數。" };
+      }
+      courseCoverage = Math.min(
+        firstServiceItem.amount,
+        remainingAfterVoucher,
+      );
+      courseDeducted = true;
+    }
+  }
+
+  const total = afterDiscount - storedUsed - voucherUsed - courseCoverage;
+  // checkouts 限制 total = subtotal - discount，錢包扣抵合併計入 discount 以維持對帳一致
+  const recordDiscount =
+    discount + storedUsed + voucherUsed + courseCoverage;
 
   const validatedPayments = validatePayments(input.payments, total);
   if (!validatedPayments.ok) return validatedPayments;
   const payments = validatedPayments.payments;
+
+  let aftercareService: { name: string; aftercareDays: number } | null = null;
+  if (includeAftercare) {
+    if (!appointmentServiceId) {
+      return { ok: false, error: "此預約沒有可使用的術後服務。" };
+    }
+    const { data: serviceRow, error: serviceError } = await supabase
+      .from("services")
+      .select("name, aftercare_days")
+      .eq("id", appointmentServiceId)
+      .eq("shop_id", shop.id)
+      .maybeSingle();
+    if (serviceError) {
+      return { ok: false, error: "讀取服務售後資料失敗，請稍後再試。" };
+    }
+    const aftercareDays = Number(
+      (serviceRow as { aftercare_days?: number | null } | null)
+        ?.aftercare_days ?? 0,
+    );
+    if (
+      !serviceRow ||
+      !Number.isSafeInteger(aftercareDays) ||
+      aftercareDays <= 0
+    ) {
+      return { ok: false, error: "此服務沒有提供售後權益。" };
+    }
+    aftercareService = {
+      name: String((serviceRow as { name: string }).name),
+      aftercareDays,
+    };
+  }
 
   const note = String(input.note ?? "").trim().slice(0, 500) || null;
 
@@ -313,7 +470,7 @@ export async function createCheckoutAction(
       customer_id: customerId,
       staff_id: staffId,
       subtotal,
-      discount,
+      discount: recordDiscount,
       total,
       status: "completed",
       note,
@@ -338,10 +495,18 @@ export async function createCheckoutAction(
   const checkoutId = String(checkoutRow.id);
 
   const rollback = async () => {
+    await supabase
+      .from("wallet_ledger")
+      .delete()
+      .eq("checkout_id", checkoutId);
+    await supabase.from("entitlements").delete().eq("checkout_id", checkoutId);
     await supabase.from("checkouts").delete().eq("id", checkoutId);
   };
 
-  const insertTasks = [
+  const insertTasks: PromiseLike<{
+    error: { code?: string; message?: string } | null;
+  }>[] = [];
+  insertTasks.push(
     supabase.from("checkout_items").insert(
       items.map((item) => ({
         checkout_id: checkoutId,
@@ -354,7 +519,7 @@ export async function createCheckoutAction(
         service_id: item.service_id,
       })),
     ),
-  ];
+  );
   if (payments.length > 0) {
     insertTasks.push(
       supabase.from("checkout_payments").insert(
@@ -367,13 +532,79 @@ export async function createCheckoutAction(
       ),
     );
   }
+  if (storedUsed > 0 && customerId && balances) {
+    insertTasks.push(
+      supabase.from("wallet_ledger").insert({
+        shop_id: shop.id,
+        customer_id: customerId,
+        account: "stored_value",
+        change_amount: -storedUsed,
+        balance_after: balances.stored_value - storedUsed,
+        kind: "deduct",
+        note: "結帳扣抵儲值金",
+        checkout_id: checkoutId,
+        operator_staff_id: staffId,
+      }),
+    );
+  }
+  if (voucherUsed > 0 && customerId && balances) {
+    insertTasks.push(
+      supabase.from("wallet_ledger").insert({
+        shop_id: shop.id,
+        customer_id: customerId,
+        account: "product_voucher",
+        change_amount: -voucherUsed,
+        balance_after: balances.product_voucher - voucherUsed,
+        kind: "deduct",
+        note: "結帳扣抵商品券",
+        checkout_id: checkoutId,
+        operator_staff_id: staffId,
+      }),
+    );
+  }
+  if (courseDeducted && customerId && balances) {
+    insertTasks.push(
+      supabase.from("wallet_ledger").insert({
+        shop_id: shop.id,
+        customer_id: customerId,
+        account: "course_sessions",
+        change_amount: -1,
+        balance_after: balances.course_sessions - 1,
+        kind: "deduct",
+        note: "結帳扣課程 1 堂",
+        checkout_id: checkoutId,
+        operator_staff_id: staffId,
+      }),
+    );
+  }
+  if (
+    includeAftercare &&
+    customerId &&
+    aftercareService &&
+    appointmentServiceId
+  ) {
+    insertTasks.push(
+      supabase.from("entitlements").insert({
+        shop_id: shop.id,
+        customer_id: customerId,
+        service_id: appointmentServiceId,
+        title: `${aftercareService.name}・免費補色`,
+        kind: "free_touchup",
+        expires_at: addDays(todayInTaipei(), aftercareService.aftercareDays),
+        status: "active",
+        checkout_id: checkoutId,
+      }),
+    );
+  }
 
   const insertResults = await Promise.all(insertTasks);
-  const childError =
-    insertResults.find((result) => result.error)?.error ?? null;
+  const childError = insertResults.find((result) => result.error)?.error ?? null;
   if (childError) {
     await rollback();
-    return { ok: false, error: "儲存結帳項目或付款失敗，請稍後再試。" };
+    if (isMissingWalletTable(childError)) {
+      return { ok: false, error: WALLET_MIGRATION_HINT };
+    }
+    return { ok: false, error: "儲存結帳項目、付款或錢包扣抵失敗，請稍後再試。" };
   }
 
   if (appointmentId) {
@@ -396,6 +627,8 @@ export async function createCheckoutAction(
 
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/reports/daily");
+  revalidatePath("/admin/customers");
+  if (customerId) revalidatePath(`/admin/customers/${customerId}`);
 
   return { ok: true, checkoutId, date: todayInTaipei() };
 }
@@ -445,16 +678,105 @@ export async function voidCheckoutAction(input: {
     return { ok: false, error: "只有已完成的結帳可以作廢。" };
   }
 
+  // 取得此結帳的錢包扣抵流水，準備作廢時以反向 ledger 沖回
+  type DeductionRow = {
+    customer_id: string;
+    account: WalletAccount;
+    change_amount: number;
+    kind: string;
+    operator_staff_id: string | null;
+  };
+  const { data: ledgerData, error: ledgerError } = await supabase
+    .from("wallet_ledger")
+    .select("customer_id, account, change_amount, kind, operator_staff_id")
+    .eq("shop_id", shop.id)
+    .eq("checkout_id", checkoutId);
+
+  let ledgerRows: DeductionRow[] = [];
+  if (ledgerError) {
+    if (!isMissingWalletTable(ledgerError)) {
+      return { ok: false, error: "讀取錢包扣抵紀錄失敗，請稍後再試。" };
+    }
+  } else {
+    ledgerRows = (ledgerData ?? []) as DeductionRow[];
+  }
+
+  const deductionRows = ledgerRows.filter(
+    (row) => row.kind === "deduct" && Number(row.change_amount) < 0,
+  );
+  const alreadyReversed = ledgerRows.some(
+    (row) => row.kind === "refund" && Number(row.change_amount) > 0,
+  );
+
+  const reverseRows: {
+    shop_id: string;
+    customer_id: string;
+    account: WalletAccount;
+    change_amount: number;
+    balance_after: number;
+    kind: string;
+    note: string;
+    checkout_id: string;
+    operator_staff_id: string | null;
+  }[] = [];
+
+  if (deductionRows.length > 0 && !alreadyReversed) {
+    const customerIds = Array.from(
+      new Set(deductionRows.map((row) => row.customer_id)),
+    );
+    for (const custId of customerIds) {
+      const balancesResult = await getWalletBalances(supabase, shop.id, custId);
+      if (!balancesResult.ok) {
+        return { ok: false, error: balancesResult.error };
+      }
+      const running = { ...balancesResult.balances };
+      for (const row of deductionRows.filter(
+        (item) => item.customer_id === custId,
+      )) {
+        const account = row.account;
+        if (!(account in running)) continue;
+        const reverseAmount = -Number(row.change_amount);
+        running[account] += reverseAmount;
+        reverseRows.push({
+          shop_id: shop.id,
+          customer_id: custId,
+          account,
+          change_amount: reverseAmount,
+          balance_after: running[account],
+          kind: "refund",
+          note: `作廢結帳沖回${WALLET_ACCOUNT_LABELS[account] ?? ""}`,
+          checkout_id: checkoutId,
+          operator_staff_id: row.operator_staff_id ?? null,
+        });
+      }
+    }
+  }
+
   const nowIso = new Date().toISOString();
-  const { error: voidError } = await supabase
+  const { data: voidedRows, error: voidError } = await supabase
     .from("checkouts")
     .update({ status: "voided", updated_at: nowIso })
     .eq("id", checkout.id)
     .eq("shop_id", shop.id)
-    .eq("status", "completed");
+    .eq("status", "completed")
+    .select("id");
 
-  if (voidError) {
+  if (voidError || !voidedRows || voidedRows.length === 0) {
     return { ok: false, error: "作廢結帳失敗，請稍後再試。" };
+  }
+
+  if (reverseRows.length > 0) {
+    const { error: reverseError } = await supabase
+      .from("wallet_ledger")
+      .insert(reverseRows);
+    if (reverseError) {
+      await supabase
+        .from("checkouts")
+        .update({ status: "completed", updated_at: nowIso })
+        .eq("id", checkout.id)
+        .eq("shop_id", shop.id);
+      return { ok: false, error: "沖回錢包扣抵失敗，請稍後再試。" };
+    }
   }
 
   if (checkout.appointment_id) {
@@ -466,6 +788,13 @@ export async function voidCheckoutAction(input: {
       .eq("status", "completed");
 
     if (appointmentError) {
+      if (reverseRows.length > 0) {
+        await supabase
+          .from("wallet_ledger")
+          .delete()
+          .eq("checkout_id", checkoutId)
+          .eq("kind", "refund");
+      }
       await supabase
         .from("checkouts")
         .update({ status: "completed", updated_at: nowIso })
@@ -477,6 +806,16 @@ export async function voidCheckoutAction(input: {
 
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/reports/daily");
+  revalidatePath("/admin/customers");
+  const affectedCustomerIds = Array.from(
+    new Set([
+      ...deductionRows.map((row) => row.customer_id),
+      ...reverseRows.map((row) => row.customer_id),
+    ]),
+  );
+  for (const custId of affectedCustomerIds) {
+    revalidatePath(`/admin/customers/${custId}`);
+  }
 
   return { ok: true };
 }
