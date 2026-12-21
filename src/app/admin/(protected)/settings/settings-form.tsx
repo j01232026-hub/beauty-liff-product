@@ -73,6 +73,15 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   const [peakWaiveMembers, setPeakWaiveMembers] = useState(
     initial.peakDepositWaiveMembers,
   );
+  const [peakAllowStoredValue, setPeakAllowStoredValue] = useState(
+    initial.peakAllowStoredValue,
+  );
+  const [peakAllowDepositHold, setPeakAllowDepositHold] = useState(
+    initial.peakAllowDepositHold,
+  );
+  const [peakAllowCourseVoucher, setPeakAllowCourseVoucher] = useState(
+    initial.peakAllowCourseVoucher,
+  );
 
   const updateTopupPlan = (
     index: number,
@@ -421,7 +430,86 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               <span className={styles.switchTrack} />
             </span>
           </label>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>
+                旺季可用儲值金結帳
+              </span>
+              <span className={styles.notificationHint}>
+                關閉後，旺季預約結帳頁暫停使用儲值金扣款（管理者仍可逐筆手動覆寫）
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input type="hidden" name="peak_allow_stored_value" value="off" />
+              <input
+                type="checkbox"
+                name="peak_allow_stored_value"
+                value="on"
+                checked={peakAllowStoredValue}
+                onChange={(event) =>
+                  setPeakAllowStoredValue(event.target.checked)
+                }
+                aria-label="旺季可用儲值金結帳"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>
+                旺季訂金可用儲值金圈存
+              </span>
+              <span className={styles.notificationHint}>
+                關閉後，旺季預約不自動圈存訂金，客人改為匯款或由店家免收
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input type="hidden" name="peak_allow_deposit_hold" value="off" />
+              <input
+                type="checkbox"
+                name="peak_allow_deposit_hold"
+                value="on"
+                checked={peakAllowDepositHold}
+                onChange={(event) =>
+                  setPeakAllowDepositHold(event.target.checked)
+                }
+                aria-label="旺季訂金可用儲值金圈存"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>
+                旺季可用課程堂數／商品券
+              </span>
+              <span className={styles.notificationHint}>
+                關閉後，旺季預約結帳頁暫停使用課程堂數與商品券（管理者仍可逐筆手動覆寫）
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="hidden"
+                name="peak_allow_course_voucher"
+                value="off"
+              />
+              <input
+                type="checkbox"
+                name="peak_allow_course_voucher"
+                value="on"
+                checked={peakAllowCourseVoucher}
+                onChange={(event) =>
+                  setPeakAllowCourseVoucher(event.target.checked)
+                }
+                aria-label="旺季可用課程堂數／商品券"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
         </div>
+        <p className={styles.sectionHint} style={{ marginTop: 12 }}>
+          以上三個開關預設全開（允許），由店家自行決定；只影響預約日期落在旺季期間的預約，非旺季不受影響。
+        </p>
         <div className={styles.fieldGroup} style={{ marginTop: 16 }}>
           <div className={styles.fieldRow}>
             <label className={styles.field}>

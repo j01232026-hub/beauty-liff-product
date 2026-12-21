@@ -34,6 +34,7 @@ import {
   createAppointmentAction,
   createBlockAction,
   deleteBlockAction,
+  waiveAppointmentDepositAction,
 } from "./actions";
 import styles from "./calendar.module.css";
 
@@ -1374,6 +1375,25 @@ function AppointmentDetailModal({
     setError(result.ok ? null : result.error);
   };
 
+  const handleWaiveDeposit = async () => {
+    setPending(true);
+    setError(null);
+    const result = await waiveAppointmentDepositAction({
+      appointmentId: appointment.id,
+    });
+    setPending(false);
+    if (result.ok) {
+      onDone();
+      return;
+    }
+    setError(result.error);
+  };
+
+  const canWaiveDeposit =
+    appointment.status === "confirmed" &&
+    (appointment.depositStatus === "pending" ||
+      appointment.depositStatus === "submitted");
+
   return (
     <ModalShell
       title="預約詳情"
@@ -1486,6 +1506,16 @@ function AppointmentDetailModal({
           </div>
         ) : (
           <>
+            {canWaiveDeposit && (
+              <button
+                type="button"
+                className={styles.waiveDepositButton}
+                onClick={handleWaiveDeposit}
+                disabled={pending}
+              >
+                {pending ? "處理中…" : "免收訂金"}
+              </button>
+            )}
             {/* 原生連結：前往結帳頁 */}
             <a
               href={`/admin/checkout/${appointment.id}`}

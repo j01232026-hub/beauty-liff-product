@@ -125,12 +125,14 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
 }
 
 .primaryButton,
-.secondaryButton {
+.secondaryButton,
+.waiveButton {
   flex: 1 1 0;
   min-height: 44px;
   padding: 0 12px;
@@ -156,8 +158,19 @@
   color: var(--brand);
 }
 
+.waiveButton {
+  background: var(--surface);
+  color: var(--brand);
+  border: 1px solid var(--line);
+}
+
+.waiveButton:hover:not(:disabled) {
+  background: var(--soft);
+}
+
 .primaryButton:disabled,
-.secondaryButton:disabled {
+.secondaryButton:disabled,
+.waiveButton:disabled {
   opacity: 0.6;
   cursor: default;
 }

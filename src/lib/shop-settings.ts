@@ -40,6 +40,9 @@ export type ShopSettings = {
   bankAccount: string;
   bankAccountName: string;
   peakDepositWaiveMembers: boolean;
+  peakAllowStoredValue: boolean;
+  peakAllowDepositHold: boolean;
+  peakAllowCourseVoucher: boolean;
   waitlistClaimHours: number;
 };
 
@@ -108,6 +111,9 @@ function mapRow(row: Row): ShopSettings {
     bankAccount: text(row.bank_account),
     bankAccountName: text(row.bank_account_name),
     peakDepositWaiveMembers: row.peak_deposit_waive_members !== false,
+    peakAllowStoredValue: row.peak_allow_stored_value !== false,
+    peakAllowDepositHold: row.peak_allow_deposit_hold !== false,
+    peakAllowCourseVoucher: row.peak_allow_course_voucher !== false,
     waitlistClaimHours: (() => {
       const value = Number(row.waitlist_claim_hours);
       return Number.isInteger(value) && value > 0 ? value : 2;
@@ -121,7 +127,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, waitlist_claim_hours",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })

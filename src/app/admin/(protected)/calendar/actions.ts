@@ -9,7 +9,10 @@ import {
   taipeiLocalToIso,
   timeToMinutes,
 } from "@/lib/calendar";
-import { computeCancelDepositUpdate } from "@/lib/deposit-server";
+import {
+  computeCancelDepositUpdate,
+  waiveAppointmentDeposit,
+} from "@/lib/deposit-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { offerNextWaitlistForReleasedSlot } from "@/lib/waitlist-server";
 import { handleAppointmentCancelled } from "@/lib/notifications";
@@ -251,6 +254,34 @@ export async function cancelAppointmentAction(input: {
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/deposits");
   revalidatePath("/admin/waitlist");
+  return { ok: true };
+}
+
+export async function waiveAppointmentDepositAction(input: {
+  appointmentId: string;
+}): Promise<CalendarActionResult> {
+  await requireAdminOrRedirect();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+
+  const shopId = await getCurrentShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  const appointmentId =
+    typeof input.appointmentId === "string" ? input.appointmentId.trim() : "";
+  if (!appointmentId) return { ok: false, error: "缺少預約編號。" };
+
+  const result = await waiveAppointmentDeposit(supabase, {
+    shopId,
+    appointmentId,
+    operator: "admin",
+  });
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidatePath("/admin/calendar");
+  revalidatePath("/admin/deposits");
+  revalidatePath("/my-bookings");
   return { ok: true };
 }
 

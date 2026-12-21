@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { addDays, todayInTaipei } from "@/lib/calendar";
+import { addDays, isoToTaipeiParts, todayInTaipei } from "@/lib/calendar";
+import { isPeakDate } from "@/lib/deposit";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -226,13 +227,14 @@ export async function createCheckoutAction(
   let staffId: string;
   let customerId: string | null = null;
   let appointmentServiceId: string | null = null;
+  let appointmentStartsAt: string | null = null;
   let depositDeductionCap = 0;
 
   if (appointmentId) {
     const { data: appointment, error: appointmentError } = await supabase
       .from("appointments")
       .select(
-        "id, staff_id, customer_id, service_id, status, deposit_amount, deposit_status",
+        "id, staff_id, customer_id, service_id, status, starts_at, deposit_amount, deposit_status",
       )
       .eq("id", appointmentId)
       .eq("shop_id", shop.id)
@@ -291,6 +293,8 @@ export async function createCheckoutAction(
     staffId = appointment.staff_id;
     customerId = appointment.customer_id ?? null;
     appointmentServiceId = appointment.service_id ?? null;
+    appointmentStartsAt =
+      (appointment as { starts_at?: string | null }).starts_at ?? null;
   } else {
     staffId = typeof input.staffId === "string" ? input.staffId.trim() : "";
     if (!staffId) {
@@ -345,6 +349,51 @@ export async function createCheckoutAction(
   if (includeAftercare && !appointmentId) {
     return { ok: false, error: "只有預約結帳可以建立售後權益。" };
   }
+
+  // 旺季付款規則以「預約日期」判定，不是結帳當天
+  const peakApplies = Boolean(
+    appointmentStartsAt &&
+      isPeakDate(shop, isoToTaipeiParts(appointmentStartsAt).date),
+  );
+  const peakStoredBlocked = peakApplies && !shop.peakAllowStoredValue;
+  const peakCourseVoucherBlocked =
+    peakApplies && !shop.peakAllowCourseVoucher;
+  const overrideStored = input.peakOverrideStoredValue === true;
+  const overrideCourseVoucher = input.peakOverrideCourseVoucher === true;
+  if (peakStoredBlocked && storedInput > 0 && !overrideStored) {
+    return {
+      ok: false,
+      error:
+        "旺季期間儲值金暫停使用；如店家要逐筆覆寫，請勾選手動覆寫後再送出。",
+    };
+  }
+  if (
+    peakCourseVoucherBlocked &&
+    (voucherInput > 0 || courseRequested) &&
+    !overrideCourseVoucher
+  ) {
+    return {
+      ok: false,
+      error:
+        "旺季期間課程堂數／商品券暫停使用；如店家要逐筆覆寫，請勾選手動覆寫後再送出。",
+    };
+  }
+  const peakOverrideStoredUsed =
+    peakStoredBlocked && storedInput > 0 && overrideStored;
+  const peakOverrideCourseVoucherUsed =
+    peakCourseVoucherBlocked &&
+    (voucherInput > 0 || courseRequested) &&
+    overrideCourseVoucher;
+  const peakOverrideUsed =
+    peakOverrideStoredUsed || peakOverrideCourseVoucherUsed;
+  const peakOverrideNote = peakOverrideUsed
+    ? [
+        peakOverrideStoredUsed ? "允許使用儲值金" : null,
+        peakOverrideCourseVoucherUsed ? "允許使用課程堂數／商品券" : null,
+      ]
+        .filter(Boolean)
+        .join("、")
+    : null;
 
   const walletRequested =
     storedInput > 0 || voucherInput > 0 || courseRequested;
@@ -488,6 +537,7 @@ export async function createCheckoutAction(
 
   const note = String(input.note ?? "").trim().slice(0, 500) || null;
 
+  const nowIso = new Date().toISOString();
   const { data: checkoutRow, error: checkoutError } = await supabase
     .from("checkouts")
     .insert({
@@ -500,6 +550,10 @@ export async function createCheckoutAction(
       total,
       status: "completed",
       note,
+      peak_override: peakOverrideUsed,
+      peak_override_by: peakOverrideUsed ? "admin" : null,
+      peak_override_at: peakOverrideUsed ? nowIso : null,
+      peak_override_note: peakOverrideNote,
     })
     .select("id")
     .single();
@@ -510,6 +564,20 @@ export async function createCheckoutAction(
         ok: false,
         error:
           "資料庫尚未套用結帳 migration，請先執行 supabase/migrations/20261221_0007_checkout.sql。",
+      };
+    }
+    const insertErrorMessage = checkoutError?.message ?? "";
+    if (
+      checkoutError?.code === "42703" ||
+      checkoutError?.code === "PGRST204" ||
+      /column .* does not exist|could not find the .* column/i.test(
+        insertErrorMessage,
+      )
+    ) {
+      return {
+        ok: false,
+        error:
+          "資料庫尚未套用最新 migration，請先執行 supabase/migrations/20261221_0019_peak_payment_rules.sql。",
       };
     }
     if (checkoutError?.code === "23505") {

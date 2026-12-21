@@ -7,6 +7,7 @@ import {
   normalizeDepositStatus,
   type DepositStatus,
 } from "@/lib/deposit";
+import { waiveAppointmentDeposit } from "@/lib/deposit-server";
 import { scheduleDepositNotification } from "@/lib/notifications";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -99,6 +100,27 @@ export async function confirmDepositAction(input: {
   revalidatePath("/admin/calendar");
   revalidatePath("/my-bookings");
   return { ok: true, message: "已確認收到訂金，並寄出通知信。" };
+}
+
+export async function waiveDepositAction(input: {
+  appointmentId?: unknown;
+}): Promise<DepositActionResult> {
+  const ctx = await loadContext();
+  if (!ctx.ok) return ctx;
+  const appointmentId = String(input?.appointmentId ?? "").trim();
+  if (!appointmentId) return { ok: false, error: "缺少預約編號。" };
+
+  const result = await waiveAppointmentDeposit(ctx.supabase, {
+    shopId: ctx.shop.id,
+    appointmentId,
+    operator: "admin",
+  });
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidatePath("/admin/deposits");
+  revalidatePath("/admin/calendar");
+  revalidatePath("/my-bookings");
+  return { ok: true, message: result.message };
 }
 
 export async function rejectDepositAction(input: {

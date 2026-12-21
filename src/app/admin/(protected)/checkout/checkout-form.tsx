@@ -52,6 +52,11 @@ type CheckoutFormProps = {
   wallet?: { balances: WalletBalances; error: string | null } | null;
   aftercareDays?: number | null;
   depositDeduction?: number;
+  peakRules?: {
+    isPeak: boolean;
+    allowStoredValue: boolean;
+    allowCourseVoucher: boolean;
+  } | null;
 };
 
 function digitsOnly(value: string): string {
@@ -78,6 +83,7 @@ export default function CheckoutForm({
   wallet = null,
   aftercareDays = null,
   depositDeduction = 0,
+  peakRules = null,
 }: CheckoutFormProps) {
   const [staffId, setStaffId] = useState(initialStaffId);
   const [items, setItems] = useState<EditableItem[]>(() =>
@@ -95,6 +101,9 @@ export default function CheckoutForm({
   const [aftercareChoice, setAftercareChoice] = useState<
     "include" | "exclude"
   >("include");
+  const [peakOverrideStored, setPeakOverrideStored] = useState(false);
+  const [peakOverrideCourseVoucher, setPeakOverrideCourseVoucher] =
+    useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,6 +113,15 @@ export default function CheckoutForm({
 
   const balances = wallet?.balances ?? emptyWalletBalances();
   const walletReady = Boolean(wallet && !wallet.error);
+  const peakStoredBlocked = Boolean(
+    peakRules?.isPeak && !peakRules.allowStoredValue,
+  );
+  const peakCourseVoucherBlocked = Boolean(
+    peakRules?.isPeak && !peakRules.allowCourseVoucher,
+  );
+  const storedAllowed = !peakStoredBlocked || peakOverrideStored;
+  const courseVoucherAllowed =
+    !peakCourseVoucherBlocked || peakOverrideCourseVoucher;
   const showAftercare =
     mode === "appointment" &&
     walletReady &&
@@ -124,7 +142,7 @@ export default function CheckoutForm({
   const productSubtotal = subtotal - serviceSubtotal;
   const voucherEligible = voucherAllowService ? subtotal : productSubtotal;
 
-  const storedInputValue = parseAmount(storedDeduction);
+  const storedInputValue = storedAllowed ? parseAmount(storedDeduction) : 0;
   const storedUsed = walletReady
     ? Math.min(
         storedInputValue,
@@ -134,7 +152,9 @@ export default function CheckoutForm({
     : 0;
   const remainingAfterStored = afterDiscount - storedUsed;
 
-  const voucherInputValue = parseAmount(voucherDeduction);
+  const voucherInputValue = courseVoucherAllowed
+    ? parseAmount(voucherDeduction)
+    : 0;
   const voucherUsed = walletReady
     ? Math.min(
         voucherInputValue,
@@ -151,6 +171,7 @@ export default function CheckoutForm({
     : 0;
   const courseCoverage =
     walletReady &&
+    courseVoucherAllowed &&
     courseDeduction &&
     firstServiceItem &&
     balances.course_sessions >= 1
@@ -290,7 +311,7 @@ export default function CheckoutForm({
         setError("商品券扣抵不可超過剩餘應付金額。");
         return;
       }
-      if (courseDeduction) {
+      if (courseVoucherAllowed && courseDeduction) {
         if (!firstServiceItem) {
           setError("沒有可扣堂的服務項目。");
           return;
@@ -349,9 +370,14 @@ export default function CheckoutForm({
         note: note.trim(),
         storedValueDeduction: walletReady ? storedInputValue : 0,
         voucherDeduction: walletReady ? voucherInputValue : 0,
-        voucherAllowService: walletReady ? voucherAllowService : false,
-        courseSessionDeduction: walletReady ? courseDeduction : false,
+        voucherAllowService:
+          walletReady && courseVoucherAllowed ? voucherAllowService : false,
+        courseSessionDeduction:
+          walletReady && courseVoucherAllowed ? courseDeduction : false,
         includeAftercare: showAftercare && aftercareChoice === "include",
+        peakOverrideStoredValue: peakStoredBlocked && peakOverrideStored,
+        peakOverrideCourseVoucher:
+          peakCourseVoucherBlocked && peakOverrideCourseVoucher,
       });
     } catch {
       submittingRef.current = false;
@@ -520,7 +546,13 @@ export default function CheckoutForm({
         </div>
         {walletReady && (
           <>
-            <div className={styles.summaryRow}>
+            <div
+              className={
+                storedAllowed
+                  ? styles.summaryRow
+                  : `${styles.summaryRow} ${styles.summaryRowBlocked}`
+              }
+            >
               <span>
                 儲值金扣抵
                 <span className={styles.walletHint}>
@@ -532,10 +564,11 @@ export default function CheckoutForm({
                 <input
                   id="checkout-stored"
                   className={styles.discountInput}
-                  value={storedDeduction}
+                  value={storedAllowed ? storedDeduction : ""}
                   onChange={(event) =>
                     setStoredDeduction(digitsOnly(event.target.value))
                   }
+                  disabled={!storedAllowed}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   placeholder="0"
@@ -543,7 +576,33 @@ export default function CheckoutForm({
                 />
               </div>
             </div>
-            <div className={styles.summaryRow}>
+            {peakStoredBlocked && (
+              <>
+                <p className={styles.peakPausedNote}>
+                  旺季期間儲值金暫停使用
+                </p>
+                <label className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    className={styles.checkbox}
+                    checked={peakOverrideStored}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setPeakOverrideStored(checked);
+                      if (!checked) setStoredDeduction("");
+                    }}
+                  />
+                  <span>手動覆寫：旺季期間允許使用儲值金（將記錄覆寫）</span>
+                </label>
+              </>
+            )}
+            <div
+              className={
+                courseVoucherAllowed
+                  ? styles.summaryRow
+                  : `${styles.summaryRow} ${styles.summaryRowBlocked}`
+              }
+            >
               <span>
                 商品券扣抵
                 <span className={styles.walletHint}>
@@ -555,10 +614,11 @@ export default function CheckoutForm({
                 <input
                   id="checkout-voucher"
                   className={styles.discountInput}
-                  value={voucherDeduction}
+                  value={courseVoucherAllowed ? voucherDeduction : ""}
                   onChange={(event) =>
                     setVoucherDeduction(digitsOnly(event.target.value))
                   }
+                  disabled={!courseVoucherAllowed}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   placeholder="0"
@@ -566,8 +626,38 @@ export default function CheckoutForm({
                 />
               </div>
             </div>
+            {peakCourseVoucherBlocked && (
+              <>
+                <p className={styles.peakPausedNote}>
+                  旺季期間課程/商品券暫停使用
+                </p>
+                <label className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    className={styles.checkbox}
+                    checked={peakOverrideCourseVoucher}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setPeakOverrideCourseVoucher(checked);
+                      if (!checked) {
+                        setVoucherDeduction("");
+                        setVoucherAllowService(false);
+                        setCourseDeduction(false);
+                      }
+                    }}
+                  />
+                  <span>手動覆寫：旺季期間允許使用課程堂數／商品券（將記錄覆寫）</span>
+                </label>
+              </>
+            )}
             {serviceSubtotal > 0 && (
-              <label className={styles.checkboxRow}>
+              <label
+                className={
+                  courseVoucherAllowed
+                    ? styles.checkboxRow
+                    : `${styles.checkboxRow} ${styles.checkboxRowDisabled}`
+                }
+              >
                 <input
                   type="checkbox"
                   className={styles.checkbox}
@@ -575,17 +665,25 @@ export default function CheckoutForm({
                   onChange={(event) =>
                     setVoucherAllowService(event.target.checked)
                   }
+                  disabled={!courseVoucherAllowed}
                 />
                 <span>例外：商品券可扣服務項目（預設僅扣產品）</span>
               </label>
             )}
             {firstServiceItem && (
-              <label className={styles.checkboxRow}>
+              <label
+                className={
+                  courseVoucherAllowed
+                    ? styles.checkboxRow
+                    : `${styles.checkboxRow} ${styles.checkboxRowDisabled}`
+                }
+              >
                 <input
                   type="checkbox"
                   className={styles.checkbox}
                   checked={courseDeduction}
                   onChange={(event) => setCourseDeduction(event.target.checked)}
+                  disabled={!courseVoucherAllowed}
                 />
                 <span>
                   扣課程 1 堂（餘額 {balances.course_sessions} 堂

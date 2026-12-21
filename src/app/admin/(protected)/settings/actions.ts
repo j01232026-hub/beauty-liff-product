@@ -18,6 +18,13 @@ function text(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
+// 新開關預設允許；舊版頁面若未送出新參數，維持允許而不覆寫成關閉
+function allowToggle(formData: FormData, key: string): boolean {
+  const values = formData.getAll(key).map((value) => String(value));
+  if (values.length === 0) return true;
+  return values.includes("on");
+}
+
 function validateUrl(value: string, label: string): string | null {
   if (!value) return null;
   if (!/^https?:\/\//i.test(value)) {
@@ -241,6 +248,18 @@ export async function updateShopSettingsAction(
       bank_account_name: text(formData, "bank_account_name") || null,
       peak_deposit_waive_members:
         formData.get("peak_deposit_waive_members") === "on",
+      peak_allow_stored_value: allowToggle(
+        formData,
+        "peak_allow_stored_value",
+      ),
+      peak_allow_deposit_hold: allowToggle(
+        formData,
+        "peak_allow_deposit_hold",
+      ),
+      peak_allow_course_voucher: allowToggle(
+        formData,
+        "peak_allow_course_voucher",
+      ),
       waitlist_claim_hours: waitlistClaimHours,
       logo_url: logoUrl || null,
       hero_image_url: heroImageUrl || null,
@@ -259,7 +278,7 @@ export async function updateShopSettingsAction(
     if (missingColumn) {
       return {
         error:
-          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql 與 supabase/migrations/20261221_0013_peak_deposit.sql。",
+          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql 與 supabase/migrations/20261221_0019_peak_payment_rules.sql。",
       };
     }
     return { error: "儲存店家設定失敗，請稍後再試。" };

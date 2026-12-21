@@ -121,13 +121,22 @@
 - 再點開始格維持選取不取消；點連帶格改從該格開始（例如 90 分鐘 14:30→點 15:00 變 15:00–16:30）；點候補格維持既有候補流程，返回預約頁會還原原選取；換日期或美容師清除選取與摘要，不留假選取。
 - 已與附圖並排截圖自檢，配色、圓角、標籤、摘要與按鈕位置一致；驗證 90 分鐘三格反黑與摘要、點 15:00 移至 15:00–16:30、再點開始格不取消、候補格不動選取、30 分鐘只反黑一格、60 分鐘兩格；`npm run lint`、`npm run build` 通過；本回合無新增 migration。
 
+### M12 旺季訂金逐筆免收＋旺季付款規則開關
+- 後台訂金核對頁待匯款／待核對卡片與行事曆預約詳情新增「免收訂金」按鈕；已確認收到訂金不顯示（走退款流程）。
+- 免收後 `deposit_status = waived`、保留預約成立、清除匯款期限，記錄 `deposit_waived_at`／`deposit_waived_by`，並建立 `deposit_waived` 通知寄信「店家已為您免收訂金，預約成立」；Cron 只掃 pending，不再逾時取消。
+- 若該筆已有儲值金圈存（備註「旺季訂金圈存」），免收時自動退回儲值金並建立 `wallet_ledger` 退款流水（備註「訂金免收退回」）。
+- 店家設定旺季模式新增三個開關（預設全開允許，舊版頁面未帶參數時仍視為允許）：`peak_allow_stored_value`（旺季儲值金結帳）、`peak_allow_deposit_hold`（旺季訂金儲值圈存）、`peak_allow_course_voucher`（旺季課程堂數／商品券）。
+- 規則以預約日期是否落在旺季期間判定，非旺季不受影響；圈存關閉時旺季預約不自動圈存，客人改匯款或等店家免收；結帳頁儲值金／課程商品券區反灰並註明「旺季期間儲值金暫停使用」「旺季期間課程/商品券暫停使用」。
+- 管理者可於旺季結帳頁逐筆勾選手動覆寫，覆寫紀錄寫入 `checkouts.peak_override*`（操作者、時間、內容）；送單前後皆檢查，舊版參數相容。
+- 已實際驗證：待核對訂金按免收→waived＋通知建立；帶圈存待付訂金按免收→退回儲值金流水「訂金免收退回」；三開關關閉後旺季預約不圈存、結帳頁反灰註記；非旺季預約結帳不受影響；手動覆寫成功並留下紀錄；皆以測試資料驗證後清除，三開關已還原全開；`npm run lint`、`npm run build` 通過。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
 - `supabase/migrations/20261221_0016_waitlist_claim_fix.sql`：候補認領建立的正式預約關聯欄位（`claimed_appointment_id`，可重複執行）。
 - `supabase/migrations/20261221_0017_service_images.sql`：服務分類／服務項目 `image_url` 欄位與 `service-images` Storage bucket（可重複執行）。
 - `supabase/migrations/20261221_0018_portfolio_multi_images.sql`：作品牆 `images`／`cover_index` 欄位與舊資料回填（可重複執行）。
-- 本回合（預約時段連段反黑）無新增 migration。
+- `supabase/migrations/20261221_0019_peak_payment_rules.sql`：店家旺季三個付款開關、`appointments.deposit_waived_at/by`、`checkouts.peak_override*` 稽核欄位與 `deposit_waived` 通知類型（可重複執行）。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑完成；通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關完成；通過 `npm run lint`、`npm run build`。

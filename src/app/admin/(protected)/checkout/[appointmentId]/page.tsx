@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { isoToTaipeiParts } from "@/lib/calendar";
+import { isPeakDate } from "@/lib/deposit";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -156,6 +157,7 @@ export default async function AppointmentCheckoutPage({
 
   const start = isoToTaipeiParts(appointment.starts_at);
   const end = isoToTaipeiParts(appointment.ends_at);
+  const peakApplies = isPeakDate(shop, start.date);
 
   const initialItems: CheckoutInitialItem[] = [
     {
@@ -222,6 +224,11 @@ export default async function AppointmentCheckoutPage({
       initialItems={initialItems}
       wallet={wallet}
       aftercareDays={aftercareDays}
+      peakRules={{
+        isPeak: peakApplies,
+        allowStoredValue: shop.peakAllowStoredValue,
+        allowCourseVoucher: shop.peakAllowCourseVoucher,
+      }}
       depositDeduction={
         appointment.deposit_status === "confirmed"
           ? Math.max(0, Number(appointment.deposit_amount ?? 0))

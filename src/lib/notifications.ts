@@ -14,6 +14,7 @@ import {
   renderDepositConfirmedEmail,
   renderDepositExpiredEmail,
   renderDepositRejectedEmail,
+  renderDepositWaivedEmail,
   renderEntitlementExpiryEmail,
   renderReminderEmail,
   renderRescheduleEmail,
@@ -54,6 +55,7 @@ export type NotificationKind =
   | "deposit_confirmed"
   | "deposit_rejected"
   | "deposit_expired"
+  | "deposit_waived"
   | "waitlist_offer";
 
 const REMINDER_KINDS: NotificationKind[] = [
@@ -528,7 +530,8 @@ async function dispatchNotificationRow(
   } else if (
     kind === "deposit_confirmed" ||
     kind === "deposit_rejected" ||
-    kind === "deposit_expired"
+    kind === "deposit_expired" ||
+    kind === "deposit_waived"
   ) {
     const serviceName = String(payload.serviceName ?? "預約服務");
     const startsAt = String(payload.startsAt ?? "");
@@ -539,6 +542,13 @@ async function dispatchNotificationRow(
     }
     if (kind === "deposit_confirmed") {
       content = renderDepositConfirmedEmail(shop, {
+        customerName: customer.name,
+        serviceName,
+        startsAt,
+        depositAmount,
+      });
+    } else if (kind === "deposit_waived") {
+      content = renderDepositWaivedEmail(shop, {
         customerName: customer.name,
         serviceName,
         startsAt,
@@ -1244,7 +1254,11 @@ export async function scheduleDepositNotification(
     shopId: string;
     customerId: string | null;
     appointmentId: string;
-    kind: "deposit_confirmed" | "deposit_rejected" | "deposit_expired";
+    kind:
+      | "deposit_confirmed"
+      | "deposit_rejected"
+      | "deposit_expired"
+      | "deposit_waived";
     payload: {
       serviceName: string;
       startsAt: string;

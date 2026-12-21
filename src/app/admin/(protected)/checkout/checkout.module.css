@@ -231,8 +231,14 @@
   color: var(--color-cocoa);
   background: var(--color-cream);
   border: 1px solid var(--color-blush);
-  border-radius: 10px;
+  border-radius: 12px;
   box-sizing: border-box;
+}
+
+.discountInput:disabled {
+  color: var(--muted);
+  background: var(--color-latte);
+  cursor: not-allowed;
 }
 
 .discountInput:focus {
@@ -568,6 +574,31 @@
   height: 20px;
   accent-color: var(--brand);
   cursor: pointer;
+}
+
+.checkboxRowDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.checkbox:disabled {
+  cursor: not-allowed;
+}
+
+.summaryRowBlocked {
+  opacity: 0.5;
+}
+
+.peakPausedNote {
+  margin: -2px 0 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--muted);
+  background: var(--color-latte);
+  border-radius: 12px;
+  text-align: center;
 }
 
 .aftercareCard {

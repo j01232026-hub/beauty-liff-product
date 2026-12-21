@@ -13,6 +13,7 @@ import {
   markDepositRefundedAction,
   rejectDepositAction,
   updateDepositStatusAction,
+  waiveDepositAction,
 } from "./actions";
 import styles from "./deposits.module.css";
 
@@ -153,31 +154,47 @@ export default function DepositsClient({
                   )}
                 </dl>
 
-                {status === "submitted" && (
+                {(status === "pending" || status === "submitted") && (
                   <div className={styles.actions}>
+                    {status === "submitted" && (
+                      <>
+                        <button
+                          type="button"
+                          className={styles.primaryButton}
+                          disabled={pending}
+                          onClick={() =>
+                            runAction(item.id, () =>
+                              confirmDepositAction({ appointmentId: item.id }),
+                            )
+                          }
+                        >
+                          {pending ? "處理中…" : "確認收到"}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.secondaryButton}
+                          disabled={pending}
+                          onClick={() =>
+                            runAction(item.id, () =>
+                              rejectDepositAction({ appointmentId: item.id }),
+                            )
+                          }
+                        >
+                          查無此款
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
-                      className={styles.primaryButton}
+                      className={styles.waiveButton}
                       disabled={pending}
                       onClick={() =>
                         runAction(item.id, () =>
-                          confirmDepositAction({ appointmentId: item.id }),
+                          waiveDepositAction({ appointmentId: item.id }),
                         )
                       }
                     >
-                      {pending ? "處理中…" : "確認收到"}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.secondaryButton}
-                      disabled={pending}
-                      onClick={() =>
-                        runAction(item.id, () =>
-                          rejectDepositAction({ appointmentId: item.id }),
-                        )
-                      }
-                    >
-                      查無此款
+                      {pending ? "處理中…" : "免收訂金"}
                     </button>
                   </div>
                 )}

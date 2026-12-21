@@ -587,6 +587,34 @@ export function renderDepositConfirmedEmail(
   });
 }
 
+export function renderDepositWaivedEmail(
+  shop: EmailShop,
+  input: {
+    customerName: string;
+    serviceName: string;
+    startsAt: string;
+    depositAmount: number;
+  },
+): EmailContent {
+  const appUrl = getAppUrl();
+  const when = formatTaipeiDateTime(input.startsAt);
+  return buildContent(shop, `${shop.name} 店家已為您免收訂金，預約成立`, {
+    heading: "訂金已免收，預約成立",
+    intro: `${input.customerName} 您好，店家已為您免收訂金，預約成立`,
+    rows: [
+      { label: "服務", value: input.serviceName },
+      { label: "預約時間", value: when.dateTime },
+      {
+        label: "原訂金",
+        value: `NT$ ${input.depositAmount.toLocaleString("zh-TW")}（已免收）`,
+      },
+    ],
+    paragraphs: ["您的預約已保留，不需再匯款訂金，請準時到店。"],
+    primaryButton: { label: "查看我的預約", url: `${appUrl}/my-bookings` },
+    footerNote: "期待與您見面，如有疑問歡迎直接回覆此信。",
+  });
+}
+
 export function renderDepositRejectedEmail(
   shop: EmailShop,
   input: {

@@ -47,6 +47,8 @@ export type CreateCheckoutInput = {
   voucherAllowService?: boolean;
   courseSessionDeduction?: boolean;
   includeAftercare?: boolean;
+  peakOverrideStoredValue?: boolean;
+  peakOverrideCourseVoucher?: boolean;
 };
 
 export type CheckoutActionResult =

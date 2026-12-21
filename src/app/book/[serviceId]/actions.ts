@@ -536,6 +536,7 @@ export async function createBookingAction(input: {
     depositAmount: shop.peakDepositAmount,
     dueHours: shop.peakDepositDueHours,
     waiveMembers: shop.peakDepositWaiveMembers,
+    allowDepositHold: shop.peakAllowDepositHold,
   };
   const peakApplies = isPeakDate(
     {
@@ -554,6 +555,7 @@ export async function createBookingAction(input: {
   const needWalletCheck = Boolean(
     peakApplies &&
       peakConfig.waiveMembers &&
+      peakConfig.allowDepositHold &&
       customerId &&
       depositAmount > 0,
   );
@@ -612,6 +614,7 @@ export async function createBookingAction(input: {
   if (
     peakApplies &&
     peakConfig.waiveMembers &&
+    peakConfig.allowDepositHold &&
     customerId &&
     depositAmount > 0 &&
     walletBalances?.ok &&
