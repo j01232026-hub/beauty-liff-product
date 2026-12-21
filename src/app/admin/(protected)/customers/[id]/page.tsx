@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { isoToTaipeiParts, todayInTaipei } from "@/lib/calendar";
+import { loadCourseServices } from "@/lib/course";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -20,6 +21,7 @@ import {
   type WalletLedgerKind,
 } from "@/lib/wallet";
 import { AdjustWalletForm, CustomerInfoForm } from "./customer-forms";
+import WalletSaleLauncher from "./wallet-sale";
 import styles from "../customers.module.css";
 
 export const instant = false;
@@ -97,7 +99,8 @@ export default async function CustomerDetailPage({
     );
   }
 
-  const [customerResult, ledgerResult, entitlementsResult] = await Promise.all([
+  const [customerResult, ledgerResult, entitlementsResult, courseServices] =
+    await Promise.all([
     supabase
       .from("customers")
       .select("id, name, phone, email, note, created_at")
@@ -120,6 +123,7 @@ export default async function CustomerDetailPage({
       .eq("customer_id", id)
       .order("created_at", { ascending: false })
       .limit(100),
+    loadCourseServices(supabase, shop.id),
   ]);
 
   if (customerResult.error) {
@@ -194,7 +198,15 @@ export default async function CustomerDetailPage({
         <a href="/admin/customers" className={styles.backLink}>
           ‹ 返回客人清單
         </a>
-        <h1 className={styles.pageTitle}>{customer.name}</h1>
+        <div className={styles.titleRow}>
+          <h1 className={styles.pageTitle}>{customer.name}</h1>
+          <WalletSaleLauncher
+            customerId={customer.id}
+            customerName={customer.name}
+            topupPlans={shop.topupPlans}
+            courseServices={courseServices}
+          />
+        </div>
         <p className={styles.pageSub}>
           {customer.phone || "未填手機"}・建立於 {createdLabel}
         </p>

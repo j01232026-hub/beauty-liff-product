@@ -93,6 +93,36 @@ export async function updateShopSettingsAction(
     parsedCategoryColors.map((color) => String(color)),
   );
 
+  let parsedTopupPlans: unknown;
+  try {
+    parsedTopupPlans = JSON.parse(text(formData, "topup_plans"));
+  } catch {
+    parsedTopupPlans = null;
+  }
+  if (
+    !Array.isArray(parsedTopupPlans) ||
+    parsedTopupPlans.length !== 3 ||
+    !parsedTopupPlans.every((row) => {
+      if (!row || typeof row !== "object") return false;
+      const amount = Number((row as { amount?: unknown }).amount);
+      const bonus = Number((row as { bonus?: unknown }).bonus);
+      return (
+        Number.isSafeInteger(amount) &&
+        amount > 0 &&
+        Number.isSafeInteger(bonus) &&
+        bonus >= 0
+      );
+    })
+  ) {
+    return {
+      error:
+        "儲值方案格式不正確（三檔儲值金額需為正整數，贈券金額需為 0 以上整數）。",
+    };
+  }
+  const topupPlans = (parsedTopupPlans as { amount: number; bonus: number }[]).map(
+    (row) => ({ amount: Number(row.amount), bonus: Number(row.bonus) }),
+  );
+
   const closedWeekdays = Array.from(
     new Set(
       formData
@@ -133,6 +163,7 @@ export async function updateShopSettingsAction(
         DEFAULT_THEME.background,
       ),
       category_colors: categoryColors,
+      topup_plans: topupPlans,
       logo_url: logoUrl || null,
       hero_image_url: heroImageUrl || null,
       line_oa_url: lineOaUrl || null,
@@ -150,7 +181,7 @@ export async function updateShopSettingsAction(
     if (missingColumn) {
       return {
         error:
-          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql。",
+          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql 與 supabase/migrations/20261221_0009_topup_plans.sql。",
       };
     }
     return { error: "儲存店家設定失敗，請稍後再試。" };

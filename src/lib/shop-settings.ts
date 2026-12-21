@@ -4,6 +4,7 @@ import {
   normalizeCategoryColors,
   normalizeHex,
 } from "./theme";
+import { normalizeTopupPlans, type TopupPlan } from "./wallet";
 
 export type ShopSettings = {
   id: string;
@@ -22,6 +23,7 @@ export type ShopSettings = {
   heroImageUrl: string;
   lineOaUrl: string;
   messengerUrl: string;
+  topupPlans: TopupPlan[];
 };
 
 type Row = Record<string, unknown>;
@@ -62,6 +64,7 @@ function mapRow(row: Row): ShopSettings {
     heroImageUrl: text(row.hero_image_url),
     lineOaUrl: text(row.line_oa_url),
     messengerUrl: text(row.messenger_url),
+    topupPlans: normalizeTopupPlans(row.topup_plans),
   };
 }
 
@@ -71,7 +74,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })

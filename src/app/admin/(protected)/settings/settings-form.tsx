@@ -51,6 +51,26 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
     initial.closedWeekdays,
   );
+  const [topupPlans, setTopupPlans] = useState<{ amount: string; bonus: string }[]>(
+    () =>
+      initial.topupPlans.map((plan) => ({
+        amount: String(plan.amount),
+        bonus: String(plan.bonus),
+      })),
+  );
+
+  const updateTopupPlan = (
+    index: number,
+    field: "amount" | "bonus",
+    value: string,
+  ) => {
+    const cleaned = value.replace(/\D/g, "").slice(0, 9);
+    setTopupPlans((current) =>
+      current.map((plan, i) =>
+        i === index ? { ...plan, [field]: cleaned } : plan,
+      ),
+    );
+  };
 
   const currentColors: ThemeColors = {
     primary,
@@ -93,6 +113,16 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
         type="hidden"
         name="category_colors"
         value={JSON.stringify(categoryColors)}
+      />
+      <input
+        type="hidden"
+        name="topup_plans"
+        value={JSON.stringify(
+          topupPlans.map((plan) => ({
+            amount: Number(plan.amount),
+            bonus: Number(plan.bonus),
+          })),
+        )}
       />
 
       <section className={styles.card}>
@@ -145,6 +175,48 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               placeholder="可留空"
             />
           </label>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>儲值方案</h2>
+        <p className={styles.sectionHint}>
+          客人儲值時可選的三檔方案，可調整儲值金額與贈送商品券金額；自訂金額不贈券，贈券欄可手填。
+        </p>
+        <div className={styles.fieldGroup}>
+          {topupPlans.map((plan, index) => (
+            <div key={index} className={styles.topupRow}>
+              <p className={styles.topupIndex}>方案 {index + 1}</p>
+              <div className={styles.topupFields}>
+                <label className={styles.field}>
+                  <span>儲值金額（NT$）</span>
+                  <input
+                    value={plan.amount}
+                    onChange={(event) =>
+                      updateTopupPlan(index, "amount", event.target.value)
+                    }
+                    className={styles.input}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    aria-label={`方案 ${index + 1} 儲值金額`}
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>贈商品券（NT$）</span>
+                  <input
+                    value={plan.bonus}
+                    onChange={(event) =>
+                      updateTopupPlan(index, "bonus", event.target.value)
+                    }
+                    className={styles.input}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    aria-label={`方案 ${index + 1} 贈券金額`}
+                  />
+                </label>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 

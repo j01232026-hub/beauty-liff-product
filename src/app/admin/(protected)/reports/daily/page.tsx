@@ -28,6 +28,7 @@ type DailyReportPageProps = {
 type CheckoutRow = {
   id: string;
   appointment_id: string | null;
+  customer_id: string | null;
   staff_id: string;
   subtotal: number;
   discount: number;
@@ -56,6 +57,11 @@ type AppointmentRow = {
   id: string;
   customer_name: string;
   service_name: string;
+};
+
+type CustomerRow = {
+  id: string;
+  name: string;
 };
 
 function formatMoney(value: number): string {
@@ -109,7 +115,7 @@ export default async function DailyReportPage({
     supabase
       .from("checkouts")
       .select(
-        "id, appointment_id, staff_id, subtotal, discount, total, status, note, created_at",
+        "id, appointment_id, customer_id, staff_id, subtotal, discount, total, status, note, created_at",
       )
       .eq("shop_id", shop.id)
       .gte("created_at", startIso)
@@ -137,13 +143,26 @@ export default async function DailyReportPage({
         .filter((value): value is string => Boolean(value)),
     ),
   );
+  const customerIds = Array.from(
+    new Set(
+      checkouts
+        .map((checkout) => checkout.customer_id)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  );
 
   let items: ItemRow[] = [];
   let payments: PaymentRow[] = [];
   let appointments: AppointmentRow[] = [];
+  let customers: CustomerRow[] = [];
 
   if (!loadError && checkoutIds.length > 0) {
-    const [itemsResult, paymentsResult, appointmentsResult] = await Promise.all([
+    const [
+      itemsResult,
+      paymentsResult,
+      appointmentsResult,
+      customersResult,
+    ] = await Promise.all([
       supabase
         .from("checkout_items")
         .select("checkout_id, kind, name, unit_price, quantity, amount")
@@ -161,14 +180,27 @@ export default async function DailyReportPage({
             .eq("shop_id", shop.id)
             .in("id", appointmentIds)
         : Promise.resolve({ data: [], error: null }),
+      customerIds.length > 0
+        ? supabase
+            .from("customers")
+            .select("id, name")
+            .eq("shop_id", shop.id)
+            .in("id", customerIds)
+        : Promise.resolve({ data: [], error: null }),
     ]);
 
-    if (itemsResult.error || paymentsResult.error || appointmentsResult.error) {
+    if (
+      itemsResult.error ||
+      paymentsResult.error ||
+      appointmentsResult.error ||
+      customersResult.error
+    ) {
       loadError = "讀取結帳明細時發生錯誤，請稍後再試。";
     } else {
       items = (itemsResult.data ?? []) as ItemRow[];
       payments = (paymentsResult.data ?? []) as PaymentRow[];
       appointments = (appointmentsResult.data ?? []) as AppointmentRow[];
+      customers = (customersResult.data ?? []) as CustomerRow[];
     }
   }
 
@@ -180,6 +212,7 @@ export default async function DailyReportPage({
   const appointmentById = new Map(
     appointments.map((row) => [row.id, row]),
   );
+  const customerById = new Map(customers.map((row) => [row.id, row]));
   const itemsByCheckout = new Map<string, ItemRow[]>();
   for (const item of items) {
     const list = itemsByCheckout.get(item.checkout_id) ?? [];
@@ -318,7 +351,12 @@ export default async function DailyReportPage({
                   const checkoutPayments =
                     paymentsByCheckout.get(checkout.id) ?? [];
                   const created = isoToTaipeiParts(checkout.created_at);
-                  const customerName = appointment?.customer_name ?? "散客";
+                  const customerName =
+                    appointment?.customer_name ??
+                    (checkout.customer_id
+                      ? customerById.get(checkout.customer_id)?.name
+                      : null) ??
+                    "散客";
                   const staffName =
                     staffNameById.get(checkout.staff_id) ?? "未知人員";
                   return (

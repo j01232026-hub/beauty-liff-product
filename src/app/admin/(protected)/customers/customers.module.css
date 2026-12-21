@@ -603,8 +603,318 @@
   color: var(--muted);
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.saleButton {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: #ffffff;
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.saleButton:hover {
+  background: var(--brand-hover);
+}
+
+/* 儲值 / 購課 彈窗 */
+.saleOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.saleSheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -2px 16px color-mix(in srgb, var(--brand) 14%, transparent);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.saleHeader {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 12px;
+}
+
+.saleTitle {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.saleSub {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.saleClose {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-family: inherit;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.saleClose:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.saleTabs {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 16px 12px;
+}
+
+.saleTab,
+.saleTabActive {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: 15px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.saleTab:hover {
+  background: var(--surface-hover);
+}
+
+.saleTabActive {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.saleBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+
+.planList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.planRow,
+.planRowSelected {
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.planRow:hover {
+  background: var(--surface-hover);
+}
+
+.planRowSelected {
+  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
+  border-color: var(--brand);
+}
+
+.planMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.planTitle {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.planSub {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.planDot {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  box-sizing: border-box;
+}
+
+.planRowSelected .planDot {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+
+.saleFieldRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.payMethods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.payMethod,
+.payMethodActive {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: 15px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.payMethod:hover {
+  background: var(--surface-hover);
+}
+
+.payMethodActive {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.saleFooter {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface);
+  border-top: 1px solid var(--line-soft);
+}
+
+.saleTotalRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+
+.saleTotalAmount {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.saleConfirm {
+  width: 100%;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 20px;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--brand);
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 18%, transparent);
+  cursor: pointer;
+}
+
+.saleConfirm:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+
+.saleConfirm:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 @media (min-width: 600px) {
   .fieldRow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .saleOverlay {
+    align-items: center;
+    padding: 20px;
+  }
+
+  .saleSheet {
+    border-radius: 18px;
+    max-height: 88dvh;
   }
 }

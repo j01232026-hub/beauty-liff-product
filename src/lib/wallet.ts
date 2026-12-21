@@ -61,6 +61,45 @@ export const ENTITLEMENT_STATUS_LABELS: Record<EntitlementStatus, string> = {
 
 export type WalletBalances = Record<WalletAccount, number>;
 
+export type TopupPlan = {
+  amount: number;
+  bonus: number;
+};
+
+export const DEFAULT_TOPUP_PLANS: TopupPlan[] = [
+  { amount: 6000, bonus: 488 },
+  { amount: 12000, bonus: 1288 },
+  { amount: 20000, bonus: 2288 },
+];
+
+export function normalizeTopupPlans(value: unknown): TopupPlan[] {
+  if (!Array.isArray(value)) {
+    return DEFAULT_TOPUP_PLANS.map((plan) => ({ ...plan }));
+  }
+  return DEFAULT_TOPUP_PLANS.map((fallback, index) => {
+    const row = value[index];
+    if (!row || typeof row !== "object") return { ...fallback };
+    const amount = Number((row as { amount?: unknown }).amount);
+    const bonus = Number((row as { bonus?: unknown }).bonus);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      return { ...fallback };
+    }
+    return {
+      amount,
+      bonus:
+        Number.isSafeInteger(bonus) && bonus >= 0 ? bonus : fallback.bonus,
+    };
+  });
+}
+
+export function formatTopupPlanLabel(plan: TopupPlan): string {
+  const bonusLabel =
+    plan.bonus > 0
+      ? `送商品券 ${plan.bonus.toLocaleString("zh-TW")}`
+      : "不贈券";
+  return `儲 ${plan.amount.toLocaleString("zh-TW")} ${bonusLabel}`;
+}
+
 export function emptyWalletBalances(): WalletBalances {
   return { stored_value: 0, product_voucher: 0, course_sessions: 0 };
 }
@@ -89,7 +128,7 @@ export function isMissingWalletTable(error: {
 }
 
 export const WALLET_MIGRATION_HINT =
-  "資料庫尚未套用錢包 migration，請先執行 supabase/migrations/20261221_0008_wallet_entitlements.sql。";
+  "資料庫尚未套用錢包 migration，請先執行 supabase/migrations/20261221_0009_topup_plans.sql（含錢包資料表）。";
 
 export async function getWalletBalances(
   supabase: SupabaseClient,

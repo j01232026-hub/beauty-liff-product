@@ -11,6 +11,7 @@ import {
   WALLET_ACCOUNT_LABELS,
   WALLET_MIGRATION_HINT,
   formatTwd,
+  formatWalletAmount,
   getWalletBalances,
   isMissingWalletTable,
   type WalletAccount,
@@ -678,34 +679,38 @@ export async function voidCheckoutAction(input: {
     return { ok: false, error: "只有已完成的結帳可以作廢。" };
   }
 
-  // 取得此結帳的錢包扣抵流水，準備作廢時以反向 ledger 沖回
-  type DeductionRow = {
+  // 取得此結帳關聯的錢包流水（服務扣抵或儲值/購課），作廢時全部以反向 ledger 沖回
+  type CheckoutLedgerRow = {
+    id: string;
     customer_id: string;
     account: WalletAccount;
     change_amount: number;
     kind: string;
     operator_staff_id: string | null;
+    created_at: string;
   };
   const { data: ledgerData, error: ledgerError } = await supabase
     .from("wallet_ledger")
-    .select("customer_id, account, change_amount, kind, operator_staff_id")
+    .select(
+      "id, customer_id, account, change_amount, kind, operator_staff_id, created_at",
+    )
     .eq("shop_id", shop.id)
-    .eq("checkout_id", checkoutId);
+    .eq("checkout_id", checkoutId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
 
-  let ledgerRows: DeductionRow[] = [];
+  let ledgerRows: CheckoutLedgerRow[] = [];
   if (ledgerError) {
     if (!isMissingWalletTable(ledgerError)) {
-      return { ok: false, error: "讀取錢包扣抵紀錄失敗，請稍後再試。" };
+      return { ok: false, error: "讀取錢包流水失敗，請稍後再試。" };
     }
   } else {
-    ledgerRows = (ledgerData ?? []) as DeductionRow[];
+    ledgerRows = (ledgerData ?? []) as CheckoutLedgerRow[];
   }
 
-  const deductionRows = ledgerRows.filter(
-    (row) => row.kind === "deduct" && Number(row.change_amount) < 0,
-  );
-  const alreadyReversed = ledgerRows.some(
-    (row) => row.kind === "refund" && Number(row.change_amount) > 0,
+  const alreadyReversed = ledgerRows.some((row) => row.kind === "refund");
+  const originalRows = ledgerRows.filter(
+    (row) => row.kind !== "refund" && Number(row.change_amount) !== 0,
   );
 
   const reverseRows: {
@@ -720,23 +725,51 @@ export async function voidCheckoutAction(input: {
     operator_staff_id: string | null;
   }[] = [];
 
-  if (deductionRows.length > 0 && !alreadyReversed) {
+  if (originalRows.length > 0 && !alreadyReversed) {
     const customerIds = Array.from(
-      new Set(deductionRows.map((row) => row.customer_id)),
+      new Set(originalRows.map((row) => row.customer_id)),
     );
     for (const custId of customerIds) {
       const balancesResult = await getWalletBalances(supabase, shop.id, custId);
       if (!balancesResult.ok) {
         return { ok: false, error: balancesResult.error };
       }
-      const running = { ...balancesResult.balances };
-      for (const row of deductionRows.filter(
+      const customerRows = originalRows.filter(
         (item) => item.customer_id === custId,
-      )) {
+      );
+
+      // 沖回正向流水（儲值／購課）會扣回餘額，先檢查餘額是否足夠，不足就擋下
+      for (const account of [
+        "stored_value",
+        "product_voucher",
+        "course_sessions",
+      ] as WalletAccount[]) {
+        const required = customerRows
+          .filter(
+            (row) =>
+              row.account === account && Number(row.change_amount) > 0,
+          )
+          .reduce((sum, row) => sum + Number(row.change_amount), 0);
+        if (required > 0 && balancesResult.balances[account] < required) {
+          return {
+            ok: false,
+            error: `無法作廢：${WALLET_ACCOUNT_LABELS[account]}餘額不足沖回（需沖回 ${formatWalletAmount(account, required)}，目前餘額 ${formatWalletAmount(account, balancesResult.balances[account])}），請先處理餘額後再作廢。`,
+          };
+        }
+      }
+
+      const running = { ...balancesResult.balances };
+      for (const row of customerRows) {
         const account = row.account;
         if (!(account in running)) continue;
         const reverseAmount = -Number(row.change_amount);
         running[account] += reverseAmount;
+        if (running[account] < 0) {
+          return {
+            ok: false,
+            error: `無法作廢：${WALLET_ACCOUNT_LABELS[account]}餘額不足沖回，請先處理餘額後再作廢。`,
+          };
+        }
         reverseRows.push({
           shop_id: shop.id,
           customer_id: custId,
@@ -809,7 +842,7 @@ export async function voidCheckoutAction(input: {
   revalidatePath("/admin/customers");
   const affectedCustomerIds = Array.from(
     new Set([
-      ...deductionRows.map((row) => row.customer_id),
+      ...originalRows.map((row) => row.customer_id),
       ...reverseRows.map((row) => row.customer_id),
     ]),
   );
