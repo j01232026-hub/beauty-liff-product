@@ -189,7 +189,7 @@ export default function CalendarView(props: CalendarViewProps) {
                 onClick={() => selectDay(date)}
               >
                 <span className={styles.dayWeek}>
-                  週{WEEKDAY_LABELS[parsed.weekday]}
+                  {WEEKDAY_LABELS[parsed.weekday]}
                 </span>
                 <span className={styles.dayNum}>{parsed.day}</span>
                 <span
@@ -304,7 +304,13 @@ export default function CalendarView(props: CalendarViewProps) {
                               startMinutes: minutes,
                             })
                           }
-                        />
+                        >
+                          {working && (
+                            <span className={styles.slotHint} aria-hidden="true">
+                              ＋
+                            </span>
+                          )}
+                        </button>
                       );
                     })}
 
@@ -575,18 +581,18 @@ function MonthView(props: CalendarViewProps) {
                 href={`/admin/calendar?date=${cell.date}`}
                 className={classes}
               >
-                <span className={styles.monthCellTop}>
-                  <span className={styles.monthDay}>{cell.day}</span>
+                <span className={styles.monthDay}>{cell.day}</span>
+                <span className={styles.monthCellFooter}>
                   {status?.closed ? (
                     <span className={styles.monthBadgeRest}>休</span>
                   ) : status?.full ? (
                     <span className={styles.monthBadgeFull}>滿</span>
                   ) : null}
-                </span>
-                <span className={styles.monthCount}>
-                  {(status?.appointmentCount ?? 0) > 0
-                    ? `${status?.appointmentCount} 筆`
-                    : "\u00a0"}
+                  {(status?.appointmentCount ?? 0) > 0 && (
+                    <span className={styles.monthCount}>
+                      {status?.appointmentCount} 筆
+                    </span>
+                  )}
                 </span>
               </a>
             );

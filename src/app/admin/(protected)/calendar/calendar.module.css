@@ -278,7 +278,9 @@
 
 .slot,
 .slotOff {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   padding: 0;
   margin: 0;
@@ -286,6 +288,18 @@
   border-top: 1px solid var(--color-latte);
   box-sizing: border-box;
   cursor: pointer;
+}
+
+.slotHint {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.slot:hover .slotHint {
+  opacity: 1;
+  color: var(--color-cocoa-soft);
 }
 
 .slot:first-child,
@@ -441,10 +455,11 @@
 .monthCell {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 4px;
-  min-height: 82px;
-  padding: 8px 6px;
+  gap: 2px;
+  min-height: 46px;
+  padding: 4px 5px;
   text-decoration: none;
   color: var(--color-cocoa);
   background: #ffffff;
@@ -470,17 +485,20 @@
   box-shadow: inset 0 0 0 2px var(--color-cocoa);
 }
 
-.monthCellTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
+.monthDay {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
-.monthDay {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+.monthCellFooter {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  min-height: 20px;
 }
 
 .monthBadgeRest,
@@ -488,10 +506,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  padding: 0 6px;
+  min-width: 22px;
+  padding: 0 5px;
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 1.35;
   border-radius: 999px;
   white-space: nowrap;
 }
@@ -510,7 +528,7 @@
 .monthCount {
   font-size: 15px;
   color: var(--color-cocoa-soft);
-  line-height: 1.4;
+  line-height: 1.35;
   white-space: nowrap;
 }
 
@@ -792,12 +810,8 @@
 
 @media (max-width: 420px) {
   .monthCell {
-    min-height: 72px;
-    padding: 6px 4px;
-  }
-
-  .monthDay {
-    font-size: 15px;
+    min-height: 46px;
+    padding: 4px 4px;
   }
 
   .dayButton {
