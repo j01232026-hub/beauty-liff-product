@@ -8,6 +8,7 @@ const links = [
   { href: "/admin/calendar", label: "行事曆" },
   { href: "/admin/categories", label: "服務分類" },
   { href: "/admin/services", label: "服務項目" },
+  { href: "/admin/staff", label: "人員與班表" },
   { href: "/admin/settings", label: "店家設定" },
 ];
 
