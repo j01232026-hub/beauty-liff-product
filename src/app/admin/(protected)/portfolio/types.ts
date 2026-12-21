@@ -1,3 +1,5 @@
+import type { PortfolioImage } from "@/lib/portfolio";
+
 export type PortfolioItemView = {
   id: string;
   title: string;
@@ -5,6 +7,8 @@ export type PortfolioItemView = {
   imageUrl: string;
   width: number;
   height: number;
+  images: PortfolioImage[];
+  coverIndex: number;
   tags: string[];
   consent: boolean;
   isPublished: boolean;

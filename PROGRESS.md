@@ -89,11 +89,30 @@
   - 上傳非圖片檔會顯示錯誤提示；測試資料已清理，無新增資料殘留。
   - `npm run lint`、`npm run build` 通過。
 
+### M9 作品牆多圖
+- **資料結構**
+  - `portfolio_items` 新增 `images jsonb`（每張 `{ url, width, height }`）與 `cover_index int default 0`；migration 可重複執行，自動把舊資料的 `image_url / width / height` 回填成第一張照片並設 `cover_index = 0`。
+  - 保留 `image_url / width / height` 即時同步為代表圖網址與原比例，首頁瀑布流讀取方式不變。
+- **後台作品編輯**
+  - 編輯彈窗照片區以正方形裁切縮圖顯示全部照片（最多 5 張），可新增、刪除單張、點選任一張設為代表圖；代表圖有「代表」標籤與主色框。
+  - 新增照片沿用前端壓縮（最寬 1200px、保持比例、JPEG、2MB 以下、重編碼去除 EXIF／GPS）；伺服器端驗證 MIME、大小、實際檔案格式與尺寸，並限制總數 5 張。
+  - 移除單張會清除對應 Storage 檔案並自動調整代表圖；刪除作品會清除全部 Storage 照片；舊版頁面未帶新參數不報錯。
+- **客人端作品頁**
+  - `/portfolio/[id]` 多圖改用 scroll-snap 橫向輪播，代表圖排第一張；高度固定依代表圖比例，其餘照片 `object-fit: cover` 避免滑動跳動。
+  - 下方圓點（44px 點擊區）顯示目前第幾張，可點擊跳轉；左右滑動時同步更新圓點。
+  - 只有一張照片維持固定顯示、不顯示圓點也不可滑動；「預約這個款式」「先諮詢」位置與行為不變。
+- **驗證**
+  - 使用後台批次上傳建立測試作品，再於編輯彈窗新增至 3 張照片並指定第 2 張為代表圖；驗證首頁瀑布流顯示第 2 張代表圖且比例為 1000:1400，DB `image_url/width/height` 同步代表圖。
+  - 作品頁驗證 3 張輪播、代表圖第一張、高度比例 1.4、3 個圓點可跳轉且滑動後圓點同步；舊單圖作品無圓點、固定顯示不受影響。
+  - 後台移除單張照片與刪除作品後，Storage 對應檔案與全部照片均已清除；暫存測試檔已清理。
+  - 已與客人首頁並排截圖自檢，風格一致；`npm run lint`、`npm run build` 通過。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
 - `supabase/migrations/20261221_0016_waitlist_claim_fix.sql`：候補認領建立的正式預約關聯欄位（`claimed_appointment_id`，可重複執行）。
-- `supabase/migrations/20261221_0017_service_images.sql`：服務分類／服務項目 `image_url` 欄位與 `service-images` Storage bucket（可重複執行，本回合新增）。
+- `supabase/migrations/20261221_0017_service_images.sql`：服務分類／服務項目 `image_url` 欄位與 `service-images` Storage bucket（可重複執行）。
+- `supabase/migrations/20261221_0018_portfolio_multi_images.sql`：作品牆 `images`／`cover_index` 欄位與舊資料回填（可重複執行，本回合新增）。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖完成；通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖完成；通過 `npm run lint`、`npm run build`。

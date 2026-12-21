@@ -1,5 +1,11 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import {
+  clampCoverIndex,
+  coverImageOf,
+  normalizePortfolioImages,
+  type PortfolioImage,
+} from "@/lib/portfolio";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import PortfolioManager from "./portfolio-manager";
 import type {
@@ -24,6 +30,8 @@ type PortfolioRow = {
   image_url: string;
   width: number;
   height: number;
+  images: unknown;
+  cover_index: number | null;
   tags: string[] | null;
   consent: boolean;
   is_published: boolean;
@@ -62,7 +70,7 @@ export default async function AdminPortfolioPage() {
           supabase
             .from("portfolio_items")
             .select(
-              "id, staff_id, service_id, category_id, title, description, image_url, width, height, tags, consent, is_published, created_at",
+              "id, staff_id, service_id, category_id, title, description, image_url, width, height, images, cover_index, tags, consent, is_published, created_at",
             )
             .eq("shop_id", shop.id)
             .order("sort_order", { ascending: true })
@@ -94,7 +102,7 @@ export default async function AdminPortfolioPage() {
         categoriesResult.error
       ) {
         loadError =
-          "讀取作品資料時發生錯誤，請確認已執行作品牆 migration（0010_portfolio.sql）。";
+          "讀取作品資料時發生錯誤，請確認已執行作品牆 migration（0010_portfolio.sql、0018_portfolio_multi_images.sql）。";
       } else {
         const categories = (categoriesResult.data ?? []) as CategoryRow[];
         const categoryById = new Map(
@@ -138,21 +146,36 @@ export default async function AdminPortfolioPage() {
           isActive: member.is_active,
         }));
 
-        items = ((portfolioResult.data ?? []) as PortfolioRow[]).map((row) => ({
-          id: row.id,
-          title: row.title ?? "",
-          description: row.description ?? "",
-          imageUrl: row.image_url,
-          width: row.width,
-          height: row.height,
-          tags: Array.isArray(row.tags) ? row.tags : [],
-          consent: row.consent,
-          isPublished: row.is_published,
-          serviceId: row.service_id,
-          staffId: row.staff_id,
-          categoryId: row.category_id,
-          createdAt: row.created_at,
-        }));
+        items = ((portfolioResult.data ?? []) as PortfolioRow[]).map((row) => {
+          const fallback: PortfolioImage | null =
+            row.image_url && row.width > 0 && row.height > 0
+              ? {
+                  url: row.image_url,
+                  width: row.width,
+                  height: row.height,
+                }
+              : null;
+          const images = normalizePortfolioImages(row.images, fallback);
+          const coverIndex = clampCoverIndex(row.cover_index, images.length);
+          const cover = coverImageOf(images, coverIndex);
+          return {
+            id: row.id,
+            title: row.title ?? "",
+            description: row.description ?? "",
+            imageUrl: cover?.url ?? row.image_url,
+            width: cover?.width ?? row.width,
+            height: cover?.height ?? row.height,
+            images,
+            coverIndex,
+            tags: Array.isArray(row.tags) ? row.tags : [],
+            consent: row.consent,
+            isPublished: row.is_published,
+            serviceId: row.service_id,
+            staffId: row.staff_id,
+            categoryId: row.category_id,
+            createdAt: row.created_at,
+          };
+        });
       }
     }
   }

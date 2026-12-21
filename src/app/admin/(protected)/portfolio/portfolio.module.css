@@ -27,7 +27,11 @@
 }
 
 .uploadButton {
+  position: relative;
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   padding: 0 18px;
   font-family: inherit;
@@ -39,19 +43,35 @@
   border-radius: 12px;
   white-space: nowrap;
   cursor: pointer;
+  overflow: hidden;
 }
 
-.uploadButton:hover:not(:disabled) {
+.uploadButton:hover {
   background: var(--brand-hover);
 }
 
-.uploadButton:disabled {
+.uploadButtonDisabled {
   opacity: 0.65;
   cursor: default;
 }
 
-.fileInput {
-  display: none;
+.uploadButtonDisabled:hover {
+  background: var(--brand);
+}
+
+.uploadFileInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.uploadFileInput:disabled {
+  cursor: default;
 }
 
 .hint {
@@ -271,22 +291,208 @@
 .editForm {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
 }
 
-.previewWrap {
-  width: 100%;
-  max-height: 260px;
-  overflow: hidden;
-  background: var(--soft);
+.photoSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
   border-radius: 16px;
 }
 
-.previewImage {
+.photoHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.photoTitleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.photoTitle {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.photoCount {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.addPhotoButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.addPhotoButton:hover {
+  background: var(--soft);
+}
+
+.addPhotoButtonDisabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.addPhotoButtonDisabled:hover {
+  background: var(--surface);
+}
+
+.photoFileInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.photoFileInput:disabled {
+  cursor: default;
+}
+
+.photoHint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.photoTile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+}
+
+.photoSelectButton {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  font-family: inherit;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 6%, transparent);
+}
+
+.photoSelectButton:disabled {
+  cursor: default;
+}
+
+.photoTileCover .photoSelectButton {
+  border-color: var(--brand);
+  box-shadow:
+    inset 0 0 0 2px var(--brand),
+    0 2px 8px color-mix(in srgb, var(--brand) 6%, transparent);
+}
+
+.photoSelectButton:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: 1px;
+}
+
+.photoThumb {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
+}
+
+.coverBadge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--surface);
+  background: var(--brand);
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.photoRemoveButton {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.photoRemoveButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.photoRemoveX {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.photoRemoveButton:hover:not(:disabled) .photoRemoveX {
+  color: var(--ink);
+  background: var(--surface);
 }
 
 .field {

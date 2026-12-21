@@ -8,6 +8,7 @@ import { mapPortfolioRow, type PublicPortfolioItem } from "@/lib/portfolio";
 import { formatServicePrice } from "@/lib/price-format";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import PortfolioActions from "./portfolio-actions";
+import PortfolioGallery from "./portfolio-gallery";
 import styles from "../portfolio.module.css";
 
 export const instant = false;
@@ -64,7 +65,7 @@ export default async function PortfolioDetailPage({
   const { data: itemData, error: itemError } = await supabase
     .from("portfolio_items")
     .select(
-      "id, title, description, image_url, width, height, tags, service_id, category_id, staff_id",
+      "id, title, description, image_url, width, height, images, cover_index, tags, service_id, category_id, staff_id",
     )
     .eq("id", id)
     .eq("shop_id", shop.id)
@@ -111,20 +112,11 @@ export default async function PortfolioDetailPage({
         </a>
 
         <article className={styles.card}>
-          <div
-            className={styles.imageWrap}
-            style={{ aspectRatio: `${item.width} / ${item.height}` }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={item.imageUrl}
-              alt={item.title || "作品照片"}
-              width={item.width}
-              height={item.height}
-              decoding="async"
-              className={styles.image}
-            />
-          </div>
+          <PortfolioGallery
+            images={item.images}
+            coverIndex={item.coverIndex}
+            title={item.title ?? ""}
+          />
           <div className={styles.body}>
             <h1 className={`${styles.title} ${styles.serif}`}>
               {item.title || "作品欣賞"}

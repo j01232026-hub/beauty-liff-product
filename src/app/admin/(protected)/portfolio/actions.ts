@@ -8,6 +8,13 @@ import {
   PORTFOLIO_ALLOWED_TYPES,
   PORTFOLIO_BUCKET,
   PORTFOLIO_MAX_BYTES,
+  PORTFOLIO_MAX_IMAGES,
+  clampCoverIndex,
+  coverImageOf,
+  detectPortfolioImageExtension,
+  getPortfolioStoragePath,
+  normalizePortfolioImages,
+  type PortfolioImage,
 } from "@/lib/portfolio";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type {
@@ -27,23 +34,58 @@ type PortfolioRow = {
   image_url: string;
   width: number;
   height: number;
+  images?: unknown;
+  cover_index?: number | null;
   tags: string[] | null;
   consent: boolean;
   is_published: boolean;
   created_at: string;
 };
 
+type PortfolioPhotoState = {
+  images: PortfolioImage[];
+  coverIndex: number;
+  imageUrl: string;
+  width: number;
+  height: number;
+};
+
 const ITEM_SELECT =
-  "id, shop_id, staff_id, service_id, category_id, title, description, image_url, width, height, tags, consent, is_published, created_at";
+  "id, shop_id, staff_id, service_id, category_id, title, description, image_url, width, height, images, cover_index, tags, consent, is_published, created_at";
+
+function normalizeRowPhotoState(
+  row: Pick<
+    PortfolioRow,
+    "image_url" | "width" | "height" | "images" | "cover_index"
+  >,
+): PortfolioPhotoState {
+  const fallback: PortfolioImage | null =
+    row.image_url && row.width > 0 && row.height > 0
+      ? { url: row.image_url, width: row.width, height: row.height }
+      : null;
+  const images = normalizePortfolioImages(row.images, fallback);
+  const coverIndex = clampCoverIndex(row.cover_index, images.length);
+  const cover = coverImageOf(images, coverIndex);
+  return {
+    images,
+    coverIndex,
+    imageUrl: cover?.url ?? row.image_url,
+    width: cover?.width ?? row.width,
+    height: cover?.height ?? row.height,
+  };
+}
 
 function mapRow(row: PortfolioRow): PortfolioItemView {
+  const photoState = normalizeRowPhotoState(row);
   return {
     id: row.id,
     title: row.title ?? "",
     description: row.description ?? "",
-    imageUrl: row.image_url,
-    width: row.width,
-    height: row.height,
+    imageUrl: photoState.imageUrl,
+    width: photoState.width,
+    height: photoState.height,
+    images: photoState.images,
+    coverIndex: photoState.coverIndex,
     tags: Array.isArray(row.tags) ? row.tags : [],
     consent: row.consent,
     isPublished: row.is_published,
@@ -72,9 +114,55 @@ async function getShopId(supabase: SupabaseClient): Promise<string | null> {
   return data.id as string;
 }
 
-function revalidatePortfolio() {
+function revalidatePortfolio(itemId?: string) {
   revalidatePath("/admin/portfolio");
   revalidatePath("/");
+  if (itemId) revalidatePath(`/portfolio/${itemId}`);
+}
+
+function contentTypeForPortfolioExtension(extension: "jpg" | "png" | "webp"): string {
+  if (extension === "png") return "image/png";
+  if (extension === "webp") return "image/webp";
+  return "image/jpeg";
+}
+
+async function removePortfolioPaths(
+  supabase: SupabaseClient,
+  urls: (string | null | undefined)[],
+): Promise<void> {
+  const paths = Array.from(
+    new Set(
+      urls
+        .map((url) => getPortfolioStoragePath(url))
+        .filter((path): path is string => Boolean(path)),
+    ),
+  );
+  if (paths.length === 0) return;
+  try {
+    await supabase.storage.from(PORTFOLIO_BUCKET).remove(paths);
+  } catch {
+    // 清除 Storage 檔案失敗不影響資料庫結果
+  }
+}
+
+async function loadPhotoState(
+  supabase: SupabaseClient,
+  shopId: string,
+  itemId: string,
+): Promise<PortfolioPhotoState | null> {
+  const { data, error } = await supabase
+    .from("portfolio_items")
+    .select("image_url, width, height, images, cover_index")
+    .eq("id", itemId)
+    .eq("shop_id", shopId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return normalizeRowPhotoState(
+    data as Pick<
+      PortfolioRow,
+      "image_url" | "width" | "height" | "images" | "cover_index"
+    >,
+  );
 }
 
 // 找出服務所屬的根分類，供客人端首頁的分類膠囊篩選使用
@@ -163,15 +251,17 @@ export async function uploadPortfolioImageAction(
   const title =
     typeof titleValue === "string" ? titleValue.trim().slice(0, 120) : "";
 
-  const extension =
-    file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const extension = detectPortfolioImageExtension(bytes);
+  if (!extension) {
+    return { ok: false, error: "圖片檔案內容格式不正確，請重新選擇。" };
+  }
   const path = `${shopId}/${crypto.randomUUID()}.${extension}`;
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
   const { error: uploadError } = await supabase.storage
     .from(PORTFOLIO_BUCKET)
     .upload(path, bytes, {
-      contentType: file.type,
+      contentType: contentTypeForPortfolioExtension(extension),
       upsert: false,
       cacheControl: "31536000",
     });
@@ -185,15 +275,22 @@ export async function uploadPortfolioImageAction(
   const { data: urlData } = supabase.storage
     .from(PORTFOLIO_BUCKET)
     .getPublicUrl(path);
+  const image: PortfolioImage = {
+    url: urlData.publicUrl,
+    width,
+    height,
+  };
 
   const { data: inserted, error: insertError } = await supabase
     .from("portfolio_items")
     .insert({
       shop_id: shopId,
       title: title || null,
-      image_url: urlData.publicUrl,
+      image_url: image.url,
       width,
       height,
+      images: [image],
+      cover_index: 0,
       tags: [],
       consent: false,
       is_published: true,
@@ -204,15 +301,234 @@ export async function uploadPortfolioImageAction(
 
   if (insertError || !inserted) {
     // 寫入資料表失敗時，清除剛上傳的檔案避免孤兒檔案
-    await supabase.storage.from(PORTFOLIO_BUCKET).remove([path]);
+    await removePortfolioPaths(supabase, [image.url]);
     return {
       ok: false,
-      error: "儲存作品資料失敗，請確認已執行作品牆 migration。",
+      error:
+        "儲存作品資料失敗，請確認已執行作品牆多圖 migration（0018_portfolio_multi_images.sql）。",
     };
   }
 
   revalidatePortfolio();
   return { ok: true, item: mapRow(inserted as PortfolioRow) };
+}
+
+// 新增單張照片到既有作品（最多 5 張；新增後立即更新作品頁與首頁代表圖資料）
+export async function uploadPortfolioItemImageAction(
+  formData: FormData,
+): Promise<PortfolioActionResult> {
+  await ensureAdmin();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+
+  const shopId = await getShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  const itemIdValue = formData.get("id");
+  if (typeof itemIdValue !== "string" || !itemIdValue) {
+    return { ok: false, error: "缺少作品編號。" };
+  }
+  const itemId = itemIdValue;
+
+  const state = await loadPhotoState(supabase, shopId, itemId);
+  if (!state) return { ok: false, error: "找不到這件作品。" };
+  if (state.images.length >= PORTFOLIO_MAX_IMAGES) {
+    return { ok: false, error: `每件作品最多 ${PORTFOLIO_MAX_IMAGES} 張照片。` };
+  }
+
+  const fileValue = formData.get("file");
+  if (!fileValue || typeof fileValue === "string") {
+    return { ok: false, error: "沒有收到圖片檔案。" };
+  }
+  const file = fileValue as File;
+  if (
+    !PORTFOLIO_ALLOWED_TYPES.includes(
+      file.type as (typeof PORTFOLIO_ALLOWED_TYPES)[number],
+    )
+  ) {
+    return { ok: false, error: "只支援 JPG、PNG、WebP 圖片格式。" };
+  }
+  if (file.size <= 0) return { ok: false, error: "圖片檔案是空的，請重新選擇。" };
+  if (file.size > PORTFOLIO_MAX_BYTES) {
+    return {
+      ok: false,
+      error: "壓縮後的圖片超過 2MB 上限，請改用較小的照片。",
+    };
+  }
+
+  const width = Number(formData.get("width"));
+  const height = Number(formData.get("height"));
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > 20000 ||
+    height > 20000
+  ) {
+    return { ok: false, error: "圖片尺寸資訊不正確，請重新上傳。" };
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const extension = detectPortfolioImageExtension(bytes);
+  if (!extension) {
+    return { ok: false, error: "圖片檔案內容格式不正確，請重新選擇。" };
+  }
+  const path = `${shopId}/${crypto.randomUUID()}.${extension}`;
+  const { error: uploadError } = await supabase.storage
+    .from(PORTFOLIO_BUCKET)
+    .upload(path, bytes, {
+      contentType: contentTypeForPortfolioExtension(extension),
+      upsert: false,
+      cacheControl: "31536000",
+    });
+  if (uploadError) {
+    return {
+      ok: false,
+      error: "上傳圖片失敗，請確認已建立 portfolio Storage bucket。",
+    };
+  }
+
+  const { data: urlData } = supabase.storage
+    .from(PORTFOLIO_BUCKET)
+    .getPublicUrl(path);
+  const image: PortfolioImage = {
+    url: urlData.publicUrl,
+    width,
+    height,
+  };
+  const images = [...state.images, image];
+  const coverIndex = clampCoverIndex(state.coverIndex, images.length);
+  const cover = coverImageOf(images, coverIndex) ?? image;
+
+  const { data: updated, error: updateError } = await supabase
+    .from("portfolio_items")
+    .update({
+      images,
+      cover_index: coverIndex,
+      image_url: cover.url,
+      width: cover.width,
+      height: cover.height,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", itemId)
+    .eq("shop_id", shopId)
+    .select(ITEM_SELECT)
+    .single();
+
+  if (updateError || !updated) {
+    await removePortfolioPaths(supabase, [image.url]);
+    return { ok: false, error: "儲存作品照片失敗，請稍後再試。" };
+  }
+
+  revalidatePortfolio(itemId);
+  return { ok: true, item: mapRow(updated as PortfolioRow) };
+}
+
+// 移除作品中的單張照片（清除該 Storage 檔案；若移除代表圖會自動改選下一張）
+export async function removePortfolioItemImageAction(input: {
+  id: string;
+  index: number;
+}): Promise<PortfolioActionResult> {
+  await ensureAdmin();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+  const shopId = await getShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  const state = await loadPhotoState(supabase, shopId, input.id);
+  if (!state) return { ok: false, error: "找不到這件作品。" };
+  if (!Number.isInteger(input.index) || input.index < 0 || input.index >= state.images.length) {
+    return { ok: false, error: "找不到要移除的照片。" };
+  }
+  if (state.images.length <= 1) {
+    return { ok: false, error: "作品至少需要保留一張照片。" };
+  }
+
+  const removed = state.images[input.index];
+  const images = state.images.filter((_, index) => index !== input.index);
+  let nextCoverIndex = state.coverIndex;
+  if (input.index < state.coverIndex) {
+    nextCoverIndex = state.coverIndex - 1;
+  } else if (input.index === state.coverIndex) {
+    nextCoverIndex = Math.min(state.coverIndex, images.length - 1);
+  }
+  nextCoverIndex = clampCoverIndex(nextCoverIndex, images.length);
+  const cover = coverImageOf(images, nextCoverIndex) ?? images[0];
+
+  const { data: updated, error: updateError } = await supabase
+    .from("portfolio_items")
+    .update({
+      images,
+      cover_index: nextCoverIndex,
+      image_url: cover.url,
+      width: cover.width,
+      height: cover.height,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", input.id)
+    .eq("shop_id", shopId)
+    .select(ITEM_SELECT)
+    .single();
+
+  if (updateError || !updated) {
+    return { ok: false, error: "移除照片失敗，請稍後再試。" };
+  }
+
+  if (!images.some((image) => image.url === removed.url)) {
+    await removePortfolioPaths(supabase, [removed.url]);
+  }
+
+  revalidatePortfolio(input.id);
+  return { ok: true, item: mapRow(updated as PortfolioRow) };
+}
+
+// 指定代表圖：同步 image_url / width / height 供首頁瀑布流使用
+export async function setPortfolioCoverAction(input: {
+  id: string;
+  coverIndex: number;
+}): Promise<PortfolioActionResult> {
+  await ensureAdmin();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+  const shopId = await getShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  const state = await loadPhotoState(supabase, shopId, input.id);
+  if (!state) return { ok: false, error: "找不到這件作品。" };
+  if (
+    !Number.isInteger(input.coverIndex) ||
+    input.coverIndex < 0 ||
+    input.coverIndex >= state.images.length
+  ) {
+    return { ok: false, error: "找不到指定的代表圖。" };
+  }
+  const cover = state.images[input.coverIndex];
+  if (!cover) return { ok: false, error: "找不到指定的代表圖。" };
+
+  const { data: updated, error: updateError } = await supabase
+    .from("portfolio_items")
+    .update({
+      cover_index: input.coverIndex,
+      image_url: cover.url,
+      width: cover.width,
+      height: cover.height,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", input.id)
+    .eq("shop_id", shopId)
+    .select(ITEM_SELECT)
+    .single();
+
+  if (updateError || !updated) {
+    return { ok: false, error: "設定代表圖失敗，請稍後再試。" };
+  }
+
+  revalidatePortfolio(input.id);
+  return { ok: true, item: mapRow(updated as PortfolioRow) };
 }
 
 export async function updatePortfolioItemAction(input: {
@@ -303,7 +619,7 @@ export async function updatePortfolioItemAction(input: {
     return { ok: false, error: "儲存作品失敗，請稍後再試。" };
   }
 
-  revalidatePortfolio();
+  revalidatePortfolio(input.id);
   return { ok: true, item: mapRow(updated as PortfolioRow) };
 }
 
@@ -320,11 +636,18 @@ export async function deletePortfolioItemAction(input: {
 
   const { data: existing } = await supabase
     .from("portfolio_items")
-    .select("id, image_url")
+    .select("id, image_url, width, height, images, cover_index")
     .eq("id", input.id)
     .eq("shop_id", shopId)
     .maybeSingle();
   if (!existing) return { ok: false, error: "找不到這件作品。" };
+
+  const photoState = normalizeRowPhotoState(
+    existing as Pick<
+      PortfolioRow,
+      "image_url" | "width" | "height" | "images" | "cover_index"
+    >,
+  );
 
   const { error: deleteError } = await supabase
     .from("portfolio_items")
@@ -333,19 +656,12 @@ export async function deletePortfolioItemAction(input: {
     .eq("shop_id", shopId);
   if (deleteError) return { ok: false, error: "刪除作品失敗，請稍後再試。" };
 
-  // 從公開 URL 取出 Storage 路徑並移除檔案（失敗不影響資料刪除結果）
-  const imageUrl = String((existing as { image_url: string }).image_url ?? "");
-  const marker = `/storage/v1/object/public/${PORTFOLIO_BUCKET}/`;
-  const markerIndex = imageUrl.indexOf(marker);
-  if (markerIndex >= 0) {
-    const path = decodeURIComponent(
-      imageUrl.slice(markerIndex + marker.length).split("?")[0] ?? "",
-    );
-    if (path) {
-      await supabase.storage.from(PORTFOLIO_BUCKET).remove([path]);
-    }
-  }
+  // 清除作品全部 Storage 照片（包含 images 內每張與舊版 image_url；失敗不影響資料刪除結果）
+  await removePortfolioPaths(supabase, [
+    ...photoState.images.map((image) => image.url),
+    photoState.imageUrl,
+  ]);
 
-  revalidatePortfolio();
+  revalidatePortfolio(input.id);
   return { ok: true };
 }

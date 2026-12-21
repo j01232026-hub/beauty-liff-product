@@ -3,9 +3,13 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   deletePortfolioItemAction,
+  removePortfolioItemImageAction,
+  setPortfolioCoverAction,
   updatePortfolioItemAction,
   uploadPortfolioImageAction,
+  uploadPortfolioItemImageAction,
 } from "./actions";
+import { PORTFOLIO_MAX_IMAGES, type PortfolioImage } from "@/lib/portfolio";
 import type {
   PortfolioItemView,
   PortfolioServiceOption,
@@ -215,23 +219,23 @@ export default function PortfolioManager({
           <h1 className={styles.pageTitle}>作品牆</h1>
           {shopName && <p className={styles.pageSub}>{shopName}</p>}
         </div>
-        <button
-          type="button"
-          className={styles.uploadButton}
-          onClick={() => fileInputRef.current?.click()}
-          disabled={Boolean(uploading)}
+        <label
+          className={`${styles.uploadButton} ${
+            uploading ? styles.uploadButtonDisabled : ""
+          }`}
         >
           {uploading ? "上傳中…" : "＋ 上傳照片"}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          className={styles.fileInput}
-          onChange={handleFiles}
-          aria-label="選擇要上傳的作品照片（可多選）"
-        />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            className={styles.uploadFileInput}
+            onChange={handleFiles}
+            disabled={Boolean(uploading)}
+            aria-label="選擇要上傳的作品照片（可多選）"
+          />
+        </label>
       </div>
 
       <p className={styles.hint}>
@@ -314,6 +318,11 @@ export default function PortfolioManager({
           services={services}
           staff={staff}
           onClose={() => setEditingId(null)}
+          onUpdated={(updated) => {
+            setItems((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item)),
+            );
+          }}
           onSaved={(updated) => {
             setItems((prev) =>
               prev.map((item) => (item.id === updated.id ? updated : item)),
@@ -338,6 +347,7 @@ function EditSheet({
   services,
   staff,
   onClose,
+  onUpdated,
   onSaved,
   onDeleted,
 }: {
@@ -345,6 +355,7 @@ function EditSheet({
   services: PortfolioServiceOption[];
   staff: PortfolioStaffOption[];
   onClose: () => void;
+  onUpdated: (item: PortfolioItemView) => void;
   onSaved: (item: PortfolioItemView) => void;
   onDeleted: (id: string) => void;
 }) {
@@ -357,6 +368,123 @@ function EditSheet({
   const [pending, setPending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+  const [photoPending, setPhotoPending] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState<{
+    done: number;
+    total: number;
+    current: string;
+  } | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  const photos: PortfolioImage[] =
+    item.images.length > 0
+      ? item.images
+      : [{ url: item.imageUrl, width: item.width, height: item.height }];
+  const coverIndex = item.images.length
+    ? Math.min(Math.max(item.coverIndex, 0), photos.length - 1)
+    : 0;
+  const photosBusy = photoPending || Boolean(photoUploading);
+
+  const handleAddPhotos = async (event: ChangeEvent<HTMLInputElement>) => {
+    const fileList = event.target.files;
+    const input = event.target;
+    if (!fileList || fileList.length === 0) return;
+
+    const files = Array.from(fileList);
+    input.value = "";
+    setError(null);
+    setPhotoNotice(null);
+
+    const remaining = Math.max(0, PORTFOLIO_MAX_IMAGES - photos.length);
+    if (remaining === 0) {
+      setError(`每件作品最多 ${PORTFOLIO_MAX_IMAGES} 張照片。`);
+      return;
+    }
+    const toUpload = files.slice(0, remaining);
+    const skipped = files.length - toUpload.length;
+    setPhotoUploading({
+      done: 0,
+      total: toUpload.length,
+      current: toUpload[0]?.name ?? "",
+    });
+
+    let uploaded = 0;
+    const failures: string[] = [];
+
+    for (let index = 0; index < toUpload.length; index += 1) {
+      const file = toUpload[index];
+      setPhotoUploading({
+        done: index,
+        total: toUpload.length,
+        current: file.name,
+      });
+      try {
+        if (!ALLOWED_TYPES.includes(file.type)) {
+          throw new Error("只支援 JPG、PNG、WebP 圖片");
+        }
+        const compressed = await compressImage(file);
+        const formData = new FormData();
+        formData.append("id", item.id);
+        formData.append(
+          "file",
+          new File([compressed.blob], "portfolio.jpg", { type: "image/jpeg" }),
+        );
+        formData.append("width", String(compressed.width));
+        formData.append("height", String(compressed.height));
+        const result = await uploadPortfolioItemImageAction(formData);
+        if (!result.ok) throw new Error(result.error);
+        uploaded += 1;
+        onUpdated(result.item);
+      } catch (uploadError) {
+        failures.push(
+          `${file.name}：${
+            uploadError instanceof Error ? uploadError.message : "上傳失敗"
+          }`,
+        );
+      }
+    }
+
+    setPhotoUploading(null);
+    if (skipped > 0) {
+      failures.push(`最多 ${PORTFOLIO_MAX_IMAGES} 張照片，已略過 ${skipped} 張`);
+    }
+    if (uploaded > 0) setPhotoNotice(`已新增 ${uploaded} 張照片`);
+    if (failures.length > 0) setError(failures.join("；"));
+  };
+
+  const handleSetCover = async (index: number) => {
+    if (photosBusy || index === coverIndex) return;
+    setError(null);
+    setPhotoNotice(null);
+    setPhotoPending(true);
+    const result = await setPortfolioCoverAction({ id: item.id, coverIndex: index });
+    setPhotoPending(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    onUpdated(result.item);
+  };
+
+  const handleRemovePhoto = async (index: number) => {
+    if (photosBusy) return;
+    if (photos.length <= 1) {
+      setError("作品至少需要保留一張照片。");
+      return;
+    }
+    setError(null);
+    setPhotoNotice(null);
+    setPhotoPending(true);
+    const result = await removePortfolioItemImageAction({ id: item.id, index });
+    setPhotoPending(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    onUpdated(result.item);
+    setPhotoNotice("已移除照片");
+  };
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
@@ -416,17 +544,101 @@ function EditSheet({
         </div>
 
         <form className={styles.editForm} onSubmit={handleSave}>
-          <div
-            className={styles.previewWrap}
-            style={{ aspectRatio: `${item.width} / ${item.height}` }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={item.imageUrl}
-              alt={item.title || "作品照片"}
-              className={styles.previewImage}
-            />
-          </div>
+          <section className={styles.photoSection} aria-label="作品照片">
+            <div className={styles.photoHeader}>
+              <div className={styles.photoTitleRow}>
+                <span className={styles.photoTitle}>作品照片</span>
+                <span className={styles.photoCount}>
+                  {photos.length} / {PORTFOLIO_MAX_IMAGES}
+                </span>
+              </div>
+              <label
+                className={`${styles.addPhotoButton} ${
+                  photos.length >= PORTFOLIO_MAX_IMAGES || photosBusy
+                    ? styles.addPhotoButtonDisabled
+                    : ""
+                }`}
+              >
+                {photoUploading ? "上傳中…" : "＋ 新增照片"}
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className={styles.photoFileInput}
+                  onChange={handleAddPhotos}
+                  disabled={
+                    photos.length >= PORTFOLIO_MAX_IMAGES || photosBusy
+                  }
+                  aria-label="新增作品照片"
+                />
+              </label>
+            </div>
+            <p className={styles.photoHint}>
+              點選照片設為代表圖；代表圖會顯示在首頁並作為作品頁輪播的第一張外觀基準。最多{" "}
+              {PORTFOLIO_MAX_IMAGES} 張，上傳時自動壓縮為寬 1200px、JPEG、2MB 以下。
+            </p>
+            {photoUploading && (
+              <p className={styles.progress} role="status">
+                正在新增第 {photoUploading.done + 1}／{photoUploading.total} 張：
+                {photoUploading.current}
+              </p>
+            )}
+            {photoNotice && (
+              <p className={styles.noticeSuccess} role="status">
+                {photoNotice}
+              </p>
+            )}
+            <div className={styles.photoGrid}>
+              {photos.map((photo, index) => {
+                const isCover = index === coverIndex;
+                return (
+                  <div
+                    key={`${photo.url}-${index}`}
+                    className={`${styles.photoTile} ${
+                      isCover ? styles.photoTileCover : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className={styles.photoSelectButton}
+                      onClick={() => handleSetCover(index)}
+                      disabled={photosBusy}
+                      aria-label={
+                        isCover
+                          ? `第 ${index + 1} 張照片（代表圖）`
+                          : `設為代表圖：第 ${index + 1} 張照片`
+                      }
+                      aria-pressed={isCover}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.url}
+                        alt={`作品照片 ${index + 1}`}
+                        loading="lazy"
+                        decoding="async"
+                        className={styles.photoThumb}
+                      />
+                      {isCover && (
+                        <span className={styles.coverBadge}>代表</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.photoRemoveButton}
+                      onClick={() => handleRemovePhoto(index)}
+                      disabled={photosBusy || photos.length <= 1}
+                      aria-label={`移除第 ${index + 1} 張照片`}
+                    >
+                      <span className={styles.photoRemoveX} aria-hidden="true">
+                        ✕
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
           <label className={styles.field}>
             <span className={styles.fieldLabel}>標題</span>

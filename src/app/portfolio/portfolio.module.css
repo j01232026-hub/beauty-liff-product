@@ -24,7 +24,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0;
   font-size: 15px;
   color: var(--ink-soft);
   text-decoration: none;
@@ -41,7 +41,8 @@
   overflow: hidden;
 }
 
-.imageWrap {
+.imageWrap,
+.singleImageWrap {
   width: 100%;
   background: var(--soft);
 }
@@ -53,6 +54,90 @@
   object-fit: cover;
 }
 
+/* 多圖輪播 */
+.gallerySection {
+  background: var(--surface);
+}
+
+.galleryTrack {
+  display: flex;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  background: var(--soft);
+}
+
+.galleryTrack::-webkit-scrollbar {
+  display: none;
+}
+
+.gallerySlide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.galleryImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 12px;
+  background: var(--surface);
+}
+
+.dotButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.dotButton:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: -4px;
+}
+
+.dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+  transition:
+    width 0.18s ease,
+    background 0.18s ease;
+}
+
+.dotActive {
+  width: 20px;
+  border-radius: 12px;
+  background: var(--brand);
+}
+
 .body {
   padding: 16px;
   display: flex;
@@ -62,7 +147,7 @@
 
 .title {
   font-size: 24px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.4;
   color: var(--ink);
@@ -110,7 +195,7 @@
 
 .sectionTitle {
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.4;
   color: var(--ink);
