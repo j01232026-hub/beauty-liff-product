@@ -4,6 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import {
+  deleteServiceImageByUrl,
+  parseServiceImageField,
+} from "@/lib/service-images";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { ServiceFormState } from "./form-state";
 
@@ -87,6 +91,8 @@ function revalidateServicePages(serviceId?: string) {
   }
   revalidatePath("/admin/categories");
   revalidatePath("/admin");
+  revalidatePath("/services");
+  revalidatePath("/");
 }
 
 function redirectToList(
@@ -264,6 +270,10 @@ export async function createServiceAction(
   if ("error" in built) return built;
   const values = built.values;
 
+  const imageField = parseServiceImageField(formData);
+  if ("error" in imageField) return { error: imageField.error };
+  const imageUrl = "value" in imageField ? imageField.value : null;
+
   const { data: category, error: categoryError } = await supabase
     .from("service_categories")
     .select("id")
@@ -282,6 +292,7 @@ export async function createServiceAction(
   const { error } = await supabase.from("services").insert({
     shop_id: shopId,
     ...values,
+    image_url: imageUrl,
     sort_order: sortOrder,
   });
 
@@ -324,7 +335,7 @@ export async function updateServiceAction(
 
   const { data: existing, error: existingError } = await supabase
     .from("services")
-    .select("id")
+    .select("id, image_url")
     .eq("id", serviceId)
     .eq("shop_id", shopId)
     .maybeSingle();
@@ -336,6 +347,13 @@ export async function updateServiceAction(
   const built = buildServiceValues(formData);
   if ("error" in built) return built;
   const values = built.values;
+
+  const imageField = parseServiceImageField(formData);
+  if ("error" in imageField) return { error: imageField.error };
+  const previousImageUrl =
+    (existing as { image_url?: string | null }).image_url ?? null;
+  const nextImageUrl =
+    "omitted" in imageField ? previousImageUrl : imageField.value;
 
   const { data: category, error: categoryError } = await supabase
     .from("service_categories")
@@ -352,6 +370,7 @@ export async function updateServiceAction(
     .from("services")
     .update({
       ...values,
+      image_url: nextImageUrl,
       sort_order: values.sort_order ?? 0,
       updated_at: new Date().toISOString(),
     })
@@ -360,6 +379,10 @@ export async function updateServiceAction(
 
   if (updateError) {
     return { error: "儲存失敗，請稍後再試。" };
+  }
+
+  if (previousImageUrl && previousImageUrl !== nextImageUrl) {
+    await deleteServiceImageByUrl(supabase, previousImageUrl);
   }
 
   revalidateServicePages(serviceId);
@@ -421,7 +444,7 @@ export async function deleteServiceAction(formData: FormData): Promise<void> {
 
   const { data: existing, error: existingError } = await supabase
     .from("services")
-    .select("id, name")
+    .select("id, name, image_url")
     .eq("id", serviceId)
     .eq("shop_id", shopId)
     .maybeSingle();
@@ -459,6 +482,11 @@ export async function deleteServiceAction(formData: FormData): Promise<void> {
   if (deleteError) {
     redirectToList("error", "刪除服務項目失敗，請稍後再試。", returnCategory);
   }
+
+  await deleteServiceImageByUrl(
+    supabase,
+    (existing as { image_url?: string | null }).image_url,
+  );
 
   revalidateServicePages(serviceId);
   redirectToList(

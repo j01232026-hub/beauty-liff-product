@@ -24,6 +24,7 @@ export type PublicCategory = {
   parent_id: string | null;
   name: string;
   sort_order: number;
+  image_url: string | null;
 };
 
 // 只包含客人端可看的服務欄位
@@ -42,7 +43,81 @@ export type PublicService = {
   consult_first: boolean;
   aftercare_text: string | null;
   sort_order: number;
+  image_url: string | null;
 };
+
+const CATEGORY_BASE_SELECT = "id, parent_id, name, sort_order";
+const SERVICE_BASE_SELECT =
+  "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable, consult_first, aftercare_text, sort_order";
+const MISSING_IMAGE_COLUMN_CODES = new Set(["42703", "PGRST204"]);
+
+function isMissingImageColumnError(
+  error: { code?: string | null; message?: string | null } | null,
+): boolean {
+  if (!error) return false;
+  if (error.code && MISSING_IMAGE_COLUMN_CODES.has(error.code)) return true;
+  return /image_url/i.test(error.message ?? "");
+}
+
+async function loadCatalogRows(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<
+  | { ok: true; categories: PublicCategory[]; services: PublicService[] }
+  | { ok: false }
+> {
+  const fetchRows = (withImage: boolean) =>
+    Promise.all([
+      supabase
+        .from("service_categories")
+        .select(
+          withImage
+            ? `${CATEGORY_BASE_SELECT}, image_url`
+            : CATEGORY_BASE_SELECT,
+        )
+        .eq("shop_id", shopId)
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("services")
+        .select(withImage ? `${SERVICE_BASE_SELECT}, image_url` : SERVICE_BASE_SELECT)
+        .eq("shop_id", shopId)
+        .eq("is_active", true)
+        .eq("is_displayed", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+    ]);
+
+  let [categoriesResult, servicesResult] = await fetchRows(true);
+  if (categoriesResult.error || servicesResult.error) {
+    const missingColumn =
+      isMissingImageColumnError(categoriesResult.error) ||
+      isMissingImageColumnError(servicesResult.error);
+    if (!missingColumn) return { ok: false };
+    // 尚未執行主圖 migration 時退回舊欄位，不影響客人端瀏覽
+    [categoriesResult, servicesResult] = await fetchRows(false);
+    if (categoriesResult.error || servicesResult.error) return { ok: false };
+  }
+
+  const categories = (
+    (categoriesResult.data ?? []) as unknown as Record<string, unknown>[]
+  ).map((row) => ({
+    id: String(row.id),
+    parent_id: (row.parent_id as string | null) ?? null,
+    name: String(row.name),
+    sort_order: Number(row.sort_order) || 0,
+    image_url: row.image_url ? String(row.image_url) : null,
+  }));
+  const services = (
+    (servicesResult.data ?? []) as unknown as Record<string, unknown>[]
+  ).map((row) => ({
+    ...(row as unknown as Omit<PublicService, "image_url">),
+    image_url: row.image_url ? String(row.image_url) : null,
+  }));
+
+  return { ok: true, categories, services };
+}
 
 export type PublicCatalog = {
   shop: PublicShop;
@@ -90,35 +165,18 @@ export async function loadPublicCatalog(
 
   if (!shop) return { ok: false };
 
-  const [categoriesResult, servicesResult, portfolio] = await Promise.all([
-    supabase
-      .from("service_categories")
-      .select("id, parent_id, name, sort_order")
-      .eq("shop_id", shop.id)
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("services")
-      .select(
-        "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable, consult_first, aftercare_text, sort_order",
-      )
-      .eq("shop_id", shop.id)
-      .eq("is_active", true)
-      .eq("is_displayed", true)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
+  const [rows, portfolio] = await Promise.all([
+    loadCatalogRows(supabase, shop.id),
     loadPublishedPortfolio(supabase, shop.id),
   ]);
-
-  if (categoriesResult.error || servicesResult.error) return { ok: false };
+  if (!rows.ok) return { ok: false };
 
   return {
     ok: true,
     catalog: {
       shop,
-      categories: (categoriesResult.data ?? []) as PublicCategory[],
-      services: (servicesResult.data ?? []) as PublicService[],
+      categories: rows.categories,
+      services: rows.services,
       portfolio,
     },
   };
@@ -145,35 +203,18 @@ export const getPublicCatalogCached = cache(
       line_oa_url: shopSettings.lineOaUrl || null,
     };
 
-    const [categoriesResult, servicesResult, portfolio] = await Promise.all([
-      supabase
-        .from("service_categories")
-        .select("id, parent_id, name, sort_order")
-        .eq("shop_id", shop.id)
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("services")
-        .select(
-          "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable, consult_first, aftercare_text, sort_order",
-        )
-        .eq("shop_id", shop.id)
-        .eq("is_active", true)
-        .eq("is_displayed", true)
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true }),
+    const [rows, portfolio] = await Promise.all([
+      loadCatalogRows(supabase, shop.id),
       loadPublishedPortfolio(supabase, shop.id),
     ]);
-
-    if (categoriesResult.error || servicesResult.error) return { ok: false };
+    if (!rows.ok) return { ok: false };
 
     return {
       ok: true,
       catalog: {
         shop,
-        categories: (categoriesResult.data ?? []) as PublicCategory[],
-        services: (servicesResult.data ?? []) as PublicService[],
+        categories: rows.categories,
+        services: rows.services,
         portfolio,
       },
     };

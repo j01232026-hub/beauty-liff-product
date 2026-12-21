@@ -68,7 +68,11 @@ export default async function CustomerServiceItemPage({
     0,
     tree.roots.findIndex((item) => item.id === root.id),
   );
-  const accent = getCategoryColorVar(rootIndex);
+  const serviceIndex = services.findIndex((item) => item.id === service.id);
+  const placeholderColor = getCategoryColorVar(
+    serviceIndex >= 0 ? serviceIndex : rootIndex,
+  );
+  const serviceInitial = service.name.trim().slice(0, 1) || "服";
 
   return (
     <main className={styles.page}>
@@ -95,12 +99,27 @@ export default async function CustomerServiceItemPage({
           ))}
         </nav>
 
+        <div
+          className={styles.detailHero}
+          style={service.image_url ? undefined : { background: placeholderColor }}
+        >
+          {service.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={service.image_url}
+              alt={service.name}
+              className={styles.detailHeroImage}
+            />
+          ) : (
+            <span className={styles.artworkPlaceholder} aria-hidden="true">
+              <span className={`${styles.artworkInitial} ${styles.heroInitial}`}>
+                {serviceInitial}
+              </span>
+            </span>
+          )}
+        </div>
+
         <header className={styles.detailHeader}>
-          <span
-            className={styles.titleAccent}
-            style={{ background: accent }}
-            aria-hidden="true"
-          />
           <h1 className={`${styles.detailTitle} ${styles.serif}`}>
             {service.name}
           </h1>

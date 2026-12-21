@@ -67,7 +67,7 @@ export default async function ServiceEditPage({
         supabase
           .from("services")
           .select(
-            "id, name, description, category_id, price_type, price, price_male, price_max, trial_price, duration_minutes, deposit_amount, is_displayed, is_bookable, consult_first, is_active, aftercare_days, aftercare_text, sort_order",
+            "id, name, description, category_id, price_type, price, price_male, price_max, trial_price, duration_minutes, deposit_amount, is_displayed, is_bookable, consult_first, is_active, aftercare_days, aftercare_text, sort_order, image_url",
           )
           .eq("id", id)
           .eq("shop_id", shop.id)
@@ -104,6 +104,7 @@ export default async function ServiceEditPage({
           aftercare_days: number | null;
           aftercare_text: string | null;
           sort_order: number;
+          image_url: string | null;
         };
 
         service = {
@@ -125,6 +126,7 @@ export default async function ServiceEditPage({
           aftercare_days: rawService.aftercare_days,
           aftercare_text: rawService.aftercare_text ?? "",
           sort_order: rawService.sort_order,
+          image_url: rawService.image_url ?? null,
         };
 
         const categories = (categoriesResult.data ?? []) as CategoryRow[];

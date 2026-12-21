@@ -69,11 +69,31 @@
       - 查詢次數：一般／旺季阻塞查詢約 10–11 次（背景通知約 9 次不擋回應）；候補認領阻塞查詢約 10 次（原約 29 次），另有背景 `claimed_appointment_id` 回寫與通知寄送；背景通知已在 dev 日誌確認執行（本機未設 Resend 金鑰時安全保留 pending 待 Cron 重試）。
     - 驗證：一般預約、旺季訂金預約、候補認領三條路徑各測一次，送出到完成頁皆在 2 秒內；`npm run lint`、`npm run build` 通過；測試資料已清理。
 
+### M8 服務分類與服務項目主圖
+- **資料庫與 Storage**
+  - 新增 `service_categories.image_url`、`services.image_url`（`text`，可空）與公開讀取 bucket `service-images`（檔案上限 2MB、允許 JPEG／PNG／WebP）；migration 可重複執行。
+  - 後台上傳由伺服器端 service role 執行；伺服器再次驗證 MIME、大小與檔案內容格式（JPEG／PNG／WebP 魔術位元組）。
+- **後台主圖上傳**
+  - 分類新增／編輯彈窗、服務項目新增／編輯表單加入「主圖」上傳區：點選或點圖上傳、即時預覽、可更換、可移除。
+  - 前端壓縮：最寬 1200px、保持比例、重新編碼 JPEG、壓到 2MB 以下，重新編碼去除 EXIF／GPS。
+  - 上傳失敗顯示明確錯誤訊息；儲存時更換／移除／刪除會一併清除舊 Storage 檔案；舊版頁面未帶 `imageUrl` 參數時不報錯（更新保留原圖、新增為空）。
+- **客人端顯示**
+  - 服務價目分類頁：兩欄格子、4:3 主圖（object-fit cover）、白卡文字區（名稱＋N 項服務）、卡片圓角 16px、欄距 12px、左右邊距 16px。
+  - 分類內項目列表：每列 72×72 圓角 12px 縮圖、粗體項目名、灰色「價格 · 時長」與右側 ›。
+  - 項目詳情頁：頂部 4:3 全寬主圖。
+  - 未上傳圖片的分類／項目顯示主題色色塊＋名稱首字；其他無圖分類不破版。
+  - 已與客人首頁並排截圖自檢，配色、字體、卡片與圓角風格一致。
+- **驗證**
+  - 後台實際為分類「美睫」與服務「自然型150根」各上傳一張圖，客人端分類格子、項目列表、詳情頁皆正確顯示；上傳後圖片皆轉為 JPEG、寬 1200px、無 EXIF。
+  - 透過後台移除兩張圖片後，資料庫 `image_url` 回到 `null`、Storage 舊檔已清除，客人端回到主題色塊；其他無圖分類正常。
+  - 上傳非圖片檔會顯示錯誤提示；測試資料已清理，無新增資料殘留。
+  - `npm run lint`、`npm run build` 通過。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
 - `supabase/migrations/20261221_0016_waitlist_claim_fix.sql`：候補認領建立的正式預約關聯欄位（`claimed_appointment_id`，可重複執行）。
-- 本回合無新增 migration。
+- `supabase/migrations/20261221_0017_service_images.sql`：服務分類／服務項目 `image_url` 欄位與 `service-images` Storage bucket（可重複執行，本回合新增）。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正已完成；預約送出效能修正完成（背景寄信、查詢並行、按鈕防重複、成功頁輕量化），三條預約路徑送出到完成頁皆 < 2 秒，通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖完成；通過 `npm run lint`、`npm run build`。

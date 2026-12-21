@@ -9,6 +9,7 @@ import {
   updateCategoryAction,
 } from "./actions";
 import DeleteCategoryButton from "./delete-button";
+import ServiceImageField from "../service-image-field";
 import styles from "./categories.module.css";
 
 export type CategoryItem = {
@@ -17,6 +18,7 @@ export type CategoryItem = {
   name: string;
   sort_order: number;
   is_active: boolean;
+  image_url: string | null;
   service_total: number;
 };
 
@@ -250,6 +252,7 @@ export default function CategoriesManager({
               ))}
             </select>
           </label>
+          <ServiceImageField />
           <p className={styles.hint}>
             分類最多三層；新增後會排在該層最後。
           </p>
@@ -304,6 +307,10 @@ export default function CategoriesManager({
               ))}
             </select>
           </label>
+          <ServiceImageField
+            key={editing.id}
+            initialUrl={editing.image_url}
+          />
           <label className={styles.switchRow}>
             <span>啟用狀態</span>
             <span className={styles.switchControl}>

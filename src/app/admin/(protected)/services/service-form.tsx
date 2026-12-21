@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, type MouseEvent } from "react";
+import ServiceImageField from "../service-image-field";
 import type { ServiceFormState } from "./form-state";
 import styles from "./service-form.module.css";
 
@@ -28,6 +29,7 @@ export type EditableService = {
   aftercare_days: number | null;
   aftercare_text: string;
   sort_order: number | null;
+  image_url: string | null;
 };
 
 type ServiceFormProps = {
@@ -156,6 +158,11 @@ export default function ServiceForm({
         <section className={styles.card}>
           <h2 className={styles.sectionTitle}>基本資訊</h2>
           <div className={styles.fieldGroup}>
+            <ServiceImageField
+              key={service.id || "new"}
+              initialUrl={service.image_url}
+            />
+
             <label className={styles.field}>
               <span>名稱</span>
               <input

@@ -4,6 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import {
+  deleteServiceImageByUrl,
+  parseServiceImageField,
+} from "@/lib/service-images";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 type NoticeType = "success" | "error";
@@ -13,8 +17,16 @@ type CategoryRow = {
   parent_id: string | null;
   name: string;
   sort_order: number;
+  image_url: string | null;
   created_at?: string;
 };
+
+function revalidateCategoryPages() {
+  revalidatePath("/admin/categories");
+  revalidatePath("/admin");
+  revalidatePath("/services");
+  revalidatePath("/");
+}
 
 function back(type: NoticeType, message: string): never {
   redirect(
@@ -47,7 +59,7 @@ async function loadCategories(
 ): Promise<CategoryRow[] | null> {
   const { data, error } = await supabase
     .from("service_categories")
-    .select("id, parent_id, name, sort_order, created_at")
+    .select("id, parent_id, name, sort_order, image_url, created_at")
     .eq("shop_id", shopId)
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
@@ -167,12 +179,19 @@ export async function createCategoryAction(formData: FormData): Promise<void> {
     parentId = parent.id;
   }
 
+  const imageField = parseServiceImageField(formData);
+  if ("error" in imageField) {
+    back("error", imageField.error);
+  }
+  const imageUrl = "value" in imageField ? imageField.value : null;
+
   const sortOrder = await nextSortOrder(supabase, shopId, parentId);
 
   const { error } = await supabase.from("service_categories").insert({
     shop_id: shopId,
     parent_id: parentId,
     name,
+    image_url: imageUrl,
     sort_order: sortOrder,
   });
 
@@ -180,8 +199,7 @@ export async function createCategoryAction(formData: FormData): Promise<void> {
     back("error", "新增分類失敗，請稍後再試。");
   }
 
-  revalidatePath("/admin/categories");
-  revalidatePath("/admin");
+  revalidateCategoryPages();
   back("success", `已新增分類「${name}」。`);
 }
 
@@ -244,6 +262,14 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
     newParentId = parent.id;
   }
 
+  const imageField = parseServiceImageField(formData);
+  if ("error" in imageField) {
+    back("error", imageField.error);
+  }
+  const previousImageUrl = current.image_url ?? null;
+  const nextImageUrl =
+    "omitted" in imageField ? previousImageUrl : imageField.value;
+
   const parentChanged = (current.parent_id ?? null) !== newParentId;
   const sortOrder = parentChanged
     ? await nextSortOrder(supabase, shopId, newParentId)
@@ -255,6 +281,7 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
       name,
       parent_id: newParentId,
       is_active: isActive,
+      image_url: nextImageUrl,
       sort_order: sortOrder,
       updated_at: new Date().toISOString(),
     })
@@ -265,8 +292,11 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
     back("error", "更新分類失敗，請稍後再試。");
   }
 
-  revalidatePath("/admin/categories");
-  revalidatePath("/admin");
+  if (previousImageUrl && previousImageUrl !== nextImageUrl) {
+    await deleteServiceImageByUrl(supabase, previousImageUrl);
+  }
+
+  revalidateCategoryPages();
   back("success", `已更新分類「${name}」。`);
 }
 
@@ -347,8 +377,7 @@ export async function moveCategoryAction(formData: FormData): Promise<void> {
     }
   }
 
-  revalidatePath("/admin/categories");
-  revalidatePath("/admin");
+  revalidateCategoryPages();
   back(
     "success",
     `已${direction === "up" ? "上移" : "下移"}分類「${current.name}」。`,
@@ -420,7 +449,8 @@ export async function deleteCategoryAction(formData: FormData): Promise<void> {
     back("error", "刪除分類失敗，可能仍有子分類或服務項目使用中。");
   }
 
-  revalidatePath("/admin/categories");
-  revalidatePath("/admin");
+  await deleteServiceImageByUrl(supabase, current.image_url);
+
+  revalidateCategoryPages();
   back("success", `已刪除分類「${categoryName}」。`);
 }

@@ -17,35 +17,64 @@ type CategoryPageProps = {
   params: Promise<{ categoryId: string }>;
 };
 
-function ServiceList({ services }: { services: PublicService[] }) {
+function ServiceList({
+  services,
+  colorById,
+}: {
+  services: PublicService[];
+  colorById: Map<string, string>;
+}) {
   return (
     <ul className={styles.serviceList}>
-      {services.map((service) => (
-        <li key={service.id} className={styles.serviceItem}>
-          <a
-            href={`/services/item/${service.id}`}
-            className={styles.serviceRow}
-          >
-            <span className={styles.serviceMain}>
-              <span className={styles.serviceNameLine}>
-                <span className={styles.serviceName}>{service.name}</span>
-                {service.consult_first && (
-                  <span className={styles.tagConsult}>先諮詢</span>
+      {services.map((service) => {
+        const placeholderColor = colorById.get(service.id) ?? "var(--cat-1)";
+        const initial = service.name.trim().slice(0, 1) || "服";
+        return (
+          <li key={service.id} className={styles.serviceItem}>
+            <a
+              href={`/services/item/${service.id}`}
+              className={styles.serviceCard}
+            >
+              <span
+                className={styles.serviceThumb}
+                style={
+                  service.image_url ? undefined : { background: placeholderColor }
+                }
+              >
+                {service.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={service.image_url}
+                    alt=""
+                    loading="lazy"
+                    className={styles.serviceThumbImage}
+                  />
+                ) : (
+                  <span className={styles.artworkPlaceholder} aria-hidden="true">
+                    <span className={`${styles.artworkInitial} ${styles.thumbInitial}`}>
+                      {initial}
+                    </span>
+                  </span>
                 )}
               </span>
-              <span className={styles.serviceMeta}>
-                {service.duration_minutes} 分鐘
+              <span className={styles.serviceMain}>
+                <span className={styles.serviceNameLine}>
+                  <span className={styles.serviceName}>{service.name}</span>
+                  {service.consult_first && (
+                    <span className={styles.tagConsult}>先諮詢</span>
+                  )}
+                </span>
+                <span className={styles.serviceMeta}>
+                  {formatServicePrice(service)} · {service.duration_minutes} 分鐘
+                </span>
               </span>
-            </span>
-            <span className={styles.servicePrice}>
-              {formatServicePrice(service)}
-            </span>
-            <span className={styles.chevron} aria-hidden="true">
-              ›
-            </span>
-          </a>
-        </li>
-      ))}
+              <span className={styles.chevron} aria-hidden="true">
+                ›
+              </span>
+            </a>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -103,6 +132,9 @@ export default async function CustomerCategoryPage({
     tree.roots.findIndex((item) => item.id === root.id),
   );
   const accent = getCategoryColorVar(rootIndex);
+  const colorById = new Map(
+    services.map((service, index) => [service.id, getCategoryColorVar(index)]),
+  );
 
   const parent = category.parent_id
     ? tree.byId.get(category.parent_id)
@@ -151,11 +183,6 @@ export default async function CustomerCategoryPage({
         )}
 
         <header className={styles.pageHeader}>
-          <span
-            className={styles.titleAccent}
-            style={{ background: accent }}
-            aria-hidden="true"
-          />
           <h1 className={`${styles.pageTitle} ${styles.serif}`}>
             {category.name}
           </h1>
@@ -168,7 +195,10 @@ export default async function CustomerCategoryPage({
           <>
             {directServices.length > 0 && (
               <section className={styles.group}>
-                <ServiceList services={directServices} />
+                <ServiceList
+                  services={directServices}
+                  colorById={colorById}
+                />
               </section>
             )}
 
@@ -193,7 +223,7 @@ export default async function CustomerCategoryPage({
                     ›
                   </span>
                 </a>
-                <ServiceList services={group.services} />
+                <ServiceList services={group.services} colorById={colorById} />
               </section>
             ))}
           </>

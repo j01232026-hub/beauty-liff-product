@@ -124,6 +124,7 @@ export default async function NewServicePage({
     aftercare_days: null,
     aftercare_text: "",
     sort_order: null,
+    image_url: null,
   };
 
   return (

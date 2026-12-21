@@ -60,6 +60,7 @@ export default async function CustomerServicesIndexPage() {
     name: category.name,
     serviceCount: countServices(category.id),
     color: getCategoryColorVar(index),
+    image_url: category.image_url,
   }));
 
   const brandName = [shop.name, shop.name_en].filter(Boolean).join(" ");
@@ -81,27 +82,41 @@ export default async function CustomerServicesIndexPage() {
         {rootCards.length === 0 ? (
           <p className={styles.empty}>目前沒有可顯示的服務分類。</p>
         ) : (
-          <div className={styles.categoryList}>
+          <div className={styles.categoryGrid}>
             {rootCards.map((category) => (
               <a
                 key={category.id}
                 href={`/services/${category.id}`}
                 className={styles.categoryCard}
               >
-                <span
-                  className={styles.colorBar}
-                  style={{ background: category.color }}
-                  aria-hidden="true"
-                />
-                <span className={styles.categoryMain}>
+                <div
+                  className={styles.categoryMedia}
+                  style={
+                    category.image_url ? undefined : { background: category.color }
+                  }
+                >
+                  {category.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={category.image_url}
+                      alt=""
+                      loading="lazy"
+                      className={styles.categoryImage}
+                    />
+                  ) : (
+                    <div className={styles.categoryPlaceholder} aria-hidden="true">
+                      <span className={styles.placeholderInitial}>
+                        {category.name.trim().slice(0, 1) || "服"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className={styles.categoryBody}>
                   <span className={styles.categoryName}>{category.name}</span>
                   <span className={styles.categoryCount}>
                     {category.serviceCount} 項服務
                   </span>
-                </span>
-                <span className={styles.chevron} aria-hidden="true">
-                  ›
-                </span>
+                </div>
               </a>
             ))}
           </div>

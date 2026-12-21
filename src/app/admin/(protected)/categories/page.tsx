@@ -47,7 +47,7 @@ export default async function AdminCategoriesPage({
       const [categoriesResult, servicesResult] = await Promise.all([
         supabase
           .from("service_categories")
-          .select("id, parent_id, name, sort_order, is_active")
+          .select("id, parent_id, name, sort_order, is_active, image_url")
           .eq("shop_id", shop.id)
           .order("sort_order", { ascending: true })
           .order("created_at", { ascending: true }),
