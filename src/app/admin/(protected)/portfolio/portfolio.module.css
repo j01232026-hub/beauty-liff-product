@@ -1,0 +1,480 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.headerRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pageTitle {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.pageSub {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.uploadButton {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 18px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--surface);
+  background: var(--brand);
+  border: none;
+  border-radius: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.uploadButton:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+
+.uploadButton:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.fileInput {
+  display: none;
+}
+
+.hint {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.progress {
+  padding: 10px 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  background: var(--soft);
+  border-radius: 12px;
+}
+
+.noticeSuccess,
+.noticeError {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.noticeSuccess {
+  color: var(--ink);
+  background: var(--soft);
+}
+
+.noticeError,
+.errorBox {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
+  border: 1px solid var(--line);
+}
+
+.errorBox {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 28px 16px;
+  text-align: center;
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 6%, transparent);
+}
+
+.emptyTitle {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.emptyText {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+/* 瀑布流縮圖 */
+.grid {
+  column-count: 2;
+  column-gap: 12px;
+}
+
+.thumbButton {
+  display: block;
+  width: 100%;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  margin: 0 0 12px;
+  padding: 0;
+  text-align: left;
+  background: var(--surface);
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 6%, transparent);
+  overflow: hidden;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.thumbButton:hover {
+  background: var(--surface-hover);
+}
+
+.thumbImageWrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.thumbImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.badgeRow {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.badgeWarn,
+.badgeMuted {
+  padding: 2px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.badgeWarn {
+  color: var(--brand);
+  background: var(--surface);
+}
+
+.badgeMuted {
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--surface) 88%, var(--soft));
+}
+
+.thumbCaption {
+  display: block;
+  padding: 10px 12px 2px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.thumbTags {
+  display: block;
+  padding: 0 12px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.thumbCaption + .thumbTags {
+  padding-top: 2px;
+}
+
+/* 編輯面板 */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: color-mix(in srgb, var(--brand) 36%, transparent);
+  padding: 16px 0 0;
+}
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--brand) 16%, transparent);
+}
+
+.sheetHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sheetTitle {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.closeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 16px;
+  color: var(--ink-soft);
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: var(--soft);
+}
+
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.previewWrap {
+  width: 100%;
+  max-height: 260px;
+  overflow: hidden;
+  background: var(--soft);
+  border-radius: 16px;
+}
+
+.previewImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+.input:focus,
+.select:focus {
+  outline: 2px solid var(--line);
+  outline-offset: 1px;
+  border-color: var(--brand-soft);
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.switchText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.switchTitle {
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.switchHint {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  width: 52px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.switchTrack {
+  position: relative;
+  display: block;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 0.15s ease;
+}
+
+.switchTrack::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--brand) 25%, transparent);
+  transition: transform 0.15s ease;
+}
+
+.switch input:checked + .switchTrack {
+  background: var(--brand);
+}
+
+.switch input:checked + .switchTrack::after {
+  transform: translateX(22px);
+}
+
+.switch input:focus-visible + .switchTrack {
+  outline: 2px solid var(--line);
+  outline-offset: 2px;
+}
+
+.formActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.primaryButton,
+.secondaryButton,
+.dangerButton {
+  min-height: 48px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.dangerButton:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.primaryButton {
+  color: var(--surface);
+  background: var(--brand);
+  border: none;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+
+.secondaryButton {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.dangerButton {
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--ink-soft);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+@media (min-width: 640px) {
+  .grid {
+    column-count: 3;
+  }
+
+  .overlay {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .sheet {
+    border-radius: 18px;
+  }
+}

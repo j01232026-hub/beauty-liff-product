@@ -9,6 +9,7 @@ const links: { href: string; label: string; match?: string[] }[] = [
   { href: "/admin/customers", label: "客人" },
   { href: "/admin/categories", label: "服務分類" },
   { href: "/admin/services", label: "服務項目" },
+  { href: "/admin/portfolio", label: "作品牆" },
   { href: "/admin/staff", label: "人員與班表" },
   {
     href: "/admin/reports/daily",

@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
+import {
+  loadPublishedPortfolio,
+  type PublicPortfolioItem,
+} from "./portfolio";
 import { getCurrentShopSettings } from "./shop-settings-server";
 import { getSupabaseAdmin } from "./supabase-admin";
 
@@ -44,6 +48,7 @@ export type PublicCatalog = {
   shop: PublicShop;
   categories: PublicCategory[];
   services: PublicService[];
+  portfolio: PublicPortfolioItem[];
 };
 
 export async function loadPublicCatalog(
@@ -85,7 +90,7 @@ export async function loadPublicCatalog(
 
   if (!shop) return { ok: false };
 
-  const [categoriesResult, servicesResult] = await Promise.all([
+  const [categoriesResult, servicesResult, portfolio] = await Promise.all([
     supabase
       .from("service_categories")
       .select("id, parent_id, name, sort_order")
@@ -103,6 +108,7 @@ export async function loadPublicCatalog(
       .eq("is_displayed", true)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
+    loadPublishedPortfolio(supabase, shop.id),
   ]);
 
   if (categoriesResult.error || servicesResult.error) return { ok: false };
@@ -113,6 +119,7 @@ export async function loadPublicCatalog(
       shop,
       categories: (categoriesResult.data ?? []) as PublicCategory[],
       services: (servicesResult.data ?? []) as PublicService[],
+      portfolio,
     },
   };
 }
@@ -138,7 +145,7 @@ export const getPublicCatalogCached = cache(
       line_oa_url: shopSettings.lineOaUrl || null,
     };
 
-    const [categoriesResult, servicesResult] = await Promise.all([
+    const [categoriesResult, servicesResult, portfolio] = await Promise.all([
       supabase
         .from("service_categories")
         .select("id, parent_id, name, sort_order")
@@ -156,6 +163,7 @@ export const getPublicCatalogCached = cache(
         .eq("is_displayed", true)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
+      loadPublishedPortfolio(supabase, shop.id),
     ]);
 
     if (categoriesResult.error || servicesResult.error) return { ok: false };
@@ -166,6 +174,7 @@ export const getPublicCatalogCached = cache(
         shop,
         categories: (categoriesResult.data ?? []) as PublicCategory[],
         services: (servicesResult.data ?? []) as PublicService[],
+        portfolio,
       },
     };
   },

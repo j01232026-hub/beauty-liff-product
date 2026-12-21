@@ -210,6 +210,37 @@
   display: block;
 }
 
+/* 作品真照片卡 */
+.portfolioImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--soft);
+  object-fit: cover;
+}
+
+.portfolioBody {
+  padding: 12px 44px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.portfolioTags {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.portfolioCard .heartButton {
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+}
+
+.portfolioCard .heartButton:hover {
+  background: var(--surface);
+}
+
 .cardBody {
   padding: 12px 14px 14px;
   display: flex;

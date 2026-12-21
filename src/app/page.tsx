@@ -8,6 +8,7 @@ import {
 import { formatServicePrice } from "@/lib/price-format";
 import HomeWall, {
   type WallCategory,
+  type WallPortfolio,
   type WallService,
   type WallShop,
 } from "./home-wall";
@@ -31,7 +32,7 @@ export default async function Home() {
     );
   }
 
-  const { shop, categories, services } = result.catalog;
+  const { shop, categories, services, portfolio } = result.catalog;
   const tree = buildPublicTree(categories);
   const rootIndexById = new Map(
     tree.roots.map((category, index) => [category.id, index]),
@@ -57,6 +58,30 @@ export default async function Home() {
     name: category.name,
   }));
 
+  const serviceById = new Map(services.map((service) => [service.id, service]));
+  const wallPortfolio: WallPortfolio[] = portfolio.map((item) => {
+    let rootId: string | null = null;
+    if (item.categoryId && tree.byId.has(item.categoryId)) {
+      rootId = getCategoryPath(tree.byId, item.categoryId)[0]?.id ?? null;
+    }
+    if (!rootId && item.serviceId) {
+      const linkedService = serviceById.get(item.serviceId);
+      if (linkedService && tree.byId.has(linkedService.category_id)) {
+        rootId =
+          getCategoryPath(tree.byId, linkedService.category_id)[0]?.id ?? null;
+      }
+    }
+    return {
+      id: item.id,
+      title: item.title ?? "",
+      imageUrl: item.imageUrl,
+      width: item.width,
+      height: item.height,
+      tags: item.tags,
+      rootId,
+    };
+  });
+
   // 店名與英文副標讀 shops 設定；舊資料才退回以空白拆分
   const legacyParts = shop.name.split(" ").filter(Boolean);
   const brandName = shop.name_en
@@ -77,6 +102,7 @@ export default async function Home() {
     <HomeWall
       categories={wallCategories}
       services={wallServices}
+      portfolio={wallPortfolio}
       shop={wallShop}
     />
   );

@@ -26,13 +26,25 @@ export type WallShop = {
   phone: string;
 };
 
+export type WallPortfolio = {
+  id: string;
+  title: string;
+  imageUrl: string;
+  width: number;
+  height: number;
+  tags: string[];
+  rootId: string | null;
+};
+
 type HomeWallProps = {
   categories: WallCategory[];
   services: WallService[];
+  portfolio: WallPortfolio[];
   shop: WallShop;
 };
 
 type WallItem =
+  | { key: string; type: "portfolio"; portfolio: WallPortfolio }
   | { key: string; type: "service"; service: WallService; height: number }
   | { key: string; type: "promo" }
   | { key: string; type: "info" };
@@ -83,6 +95,7 @@ function HeartButton({
 export default function HomeWall({
   categories,
   services,
+  portfolio,
   shop,
 }: HomeWallProps) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
@@ -157,19 +170,43 @@ export default function HomeWall({
     [services, activeCategory],
   );
 
+  const visiblePortfolio = useMemo(
+    () =>
+      activeCategory === "all"
+        ? portfolio
+        : portfolio.filter((item) => item.rootId === activeCategory),
+    [portfolio, activeCategory],
+  );
+
   const items = useMemo<WallItem[]>(() => {
     const list: WallItem[] = [];
     let insertCount = 0;
+    let serviceIndex = 0;
 
-    visibleServices.forEach((service, index) => {
-      list.push({
-        key: `service-${service.id}`,
-        type: "service",
-        service,
-        height: BLOCK_HEIGHTS[index % BLOCK_HEIGHTS.length],
-      });
+    const entries: WallItem[] = [
+      ...visiblePortfolio.map(
+        (item): WallItem => ({
+          key: `portfolio-${item.id}`,
+          type: "portfolio",
+          portfolio: item,
+        }),
+      ),
+      ...visibleServices.map((service): WallItem => {
+        const entry: WallItem = {
+          key: `service-${service.id}`,
+          type: "service",
+          service,
+          height: BLOCK_HEIGHTS[serviceIndex % BLOCK_HEIGHTS.length],
+        };
+        serviceIndex += 1;
+        return entry;
+      }),
+    ];
 
-      // 每 6 張服務卡穿插 1 張插入卡（優惠活動、店家資訊交替）
+    entries.forEach((entry, index) => {
+      list.push(entry);
+
+      // 每 6 張卡片穿插 1 張插入卡（優惠活動、店家資訊交替）
       if ((index + 1) % 6 === 0) {
         list.push({
           key: `insert-${insertCount}`,
@@ -180,7 +217,7 @@ export default function HomeWall({
     });
 
     return list;
-  }, [visibleServices]);
+  }, [visiblePortfolio, visibleServices]);
 
   const firstChar = Array.from(shop.name.trim())[0] ?? "店";
 
@@ -258,10 +295,56 @@ export default function HomeWall({
 
       <main className={styles.main}>
         {items.length === 0 ? (
-          <p className={styles.emptyWall}>此分類目前沒有可顯示的服務。</p>
+          <p className={styles.emptyWall}>此分類目前沒有可顯示的作品或服務。</p>
         ) : (
           <section className={styles.masonry} aria-label="服務作品牆">
             {items.map((item) => {
+              if (item.type === "portfolio") {
+                const { portfolio: work } = item;
+                return (
+                  <article
+                    key={item.key}
+                    className={`${styles.card} ${styles.portfolioCard}`}
+                  >
+                    <a
+                      href={`/portfolio/${work.id}`}
+                      className={styles.cardLink}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={work.imageUrl}
+                        alt={work.title || "作品照片"}
+                        width={work.width}
+                        height={work.height}
+                        loading="lazy"
+                        decoding="async"
+                        className={styles.portfolioImage}
+                        style={{
+                          aspectRatio: `${work.width} / ${work.height}`,
+                        }}
+                      />
+                      {(work.title || work.tags.length > 0) && (
+                        <div className={styles.portfolioBody}>
+                          {work.title && (
+                            <h2 className={styles.cardName}>{work.title}</h2>
+                          )}
+                          {work.tags.length > 0 && (
+                            <p className={styles.portfolioTags}>
+                              {work.tags.join("・")}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </a>
+                    <HeartButton
+                      liked={Boolean(liked[item.key])}
+                      onToggle={() => toggleLike(item.key)}
+                      label={work.title || "作品"}
+                    />
+                  </article>
+                );
+              }
+
               if (item.type === "service") {
                 const { service } = item;
                 const colorVar = `var(--cat-${(service.rootIndex % 5) + 1})`;
