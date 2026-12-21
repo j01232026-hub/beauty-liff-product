@@ -42,17 +42,23 @@ const PANEL_SCROLL_DELAY_MS = 260;
 
 function PanelServiceList({
   services,
+  lineOaUrl,
+  onConsult,
 }: {
   services: CatalogPanelService[];
+  lineOaUrl: string;
+  onConsult: (serviceName: string) => void;
 }) {
   return (
     <ul className={styles.panelServiceList}>
       {services.map((service) => (
         <li key={service.id} className={styles.panelServiceItem}>
-          <a
-            href={`/services/item/${service.id}`}
-            className={styles.panelServiceRow}
-          >
+          <div className={styles.panelServiceRow}>
+            <a
+              href={`/services/item/${service.id}`}
+              className={styles.panelServiceRowLink}
+              aria-label={`查看 ${service.name} 詳情`}
+            />
             <span
               className={customerStyles.serviceThumb}
               style={
@@ -82,23 +88,54 @@ function PanelServiceList({
                 </span>
               )}
             </span>
-            <span className={customerStyles.serviceMain}>
-              <span className={customerStyles.serviceNameLine}>
-                <span className={customerStyles.serviceName}>
-                  {service.name}
+            <div className={styles.panelServiceMain}>
+              <div className={styles.panelServiceTop}>
+                <span
+                  className={`${customerStyles.serviceNameLine} ${styles.panelServiceNameLine}`}
+                >
+                  <span className={customerStyles.serviceName}>
+                    {service.name}
+                  </span>
+                  {service.consultFirst && (
+                    <span className={customerStyles.tagConsult}>先諮詢</span>
+                  )}
                 </span>
-                {service.consultFirst && (
-                  <span className={customerStyles.tagConsult}>先諮詢</span>
+                {service.consultFirst ? (
+                  lineOaUrl ? (
+                    <a
+                      href={lineOaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={styles.panelActionButton}
+                      onClick={() => onConsult(service.name)}
+                    >
+                      諮詢
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.panelActionButton}
+                      onClick={() => onConsult(service.name)}
+                    >
+                      諮詢
+                    </button>
+                  )
+                ) : (
+                  <a
+                    href={`/book/${service.id}`}
+                    className={styles.panelActionButton}
+                  >
+                    預約
+                  </a>
                 )}
+              </div>
+              <span
+                className={`${customerStyles.serviceMeta} ${styles.panelServiceMeta}`}
+              >
+                {service.priceText}· {service.durationMinutes} 分鐘
               </span>
-              <span className={customerStyles.serviceMeta}>
-                {service.priceText} · {service.durationMinutes} 分鐘
-              </span>
-            </span>
-            <span className={customerStyles.chevron} aria-hidden="true">
-              ›
-            </span>
-          </a>
+            </div>
+          </div>
         </li>
       ))}
     </ul>
@@ -109,10 +146,14 @@ function ExpansionPanel({
   category,
   closing,
   panelId,
+  lineOaUrl,
+  onConsult,
 }: {
   category: CatalogRootCategory;
   closing: boolean;
   panelId?: string;
+  lineOaUrl: string;
+  onConsult: (serviceName: string) => void;
 }) {
   return (
     <div
@@ -140,7 +181,11 @@ function ExpansionPanel({
           ) : (
             <div key={category.id} className={styles.panelBody}>
               {category.directServices.length > 0 && (
-                <PanelServiceList services={category.directServices} />
+                <PanelServiceList
+                  services={category.directServices}
+                  lineOaUrl={lineOaUrl}
+                  onConsult={onConsult}
+                />
               )}
               {category.groups.map((group) => (
                 <section key={group.id} className={styles.panelGroup}>
@@ -152,7 +197,11 @@ function ExpansionPanel({
                       {group.services.length} 項
                     </span>
                   </div>
-                  <PanelServiceList services={group.services} />
+                  <PanelServiceList
+                    services={group.services}
+                    lineOaUrl={lineOaUrl}
+                    onConsult={onConsult}
+                  />
                 </section>
               ))}
             </div>
@@ -165,14 +214,46 @@ function ExpansionPanel({
 
 export default function ServicesCatalog({
   categories,
+  lineOaUrl,
 }: {
   categories: CatalogRootCategory[];
+  lineOaUrl: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openPanel, setOpenPanel] = useState<PanelEntry | null>(null);
   const [closingPanels, setClosingPanels] = useState<PanelEntry[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
   const tokenRef = useRef(0);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearToastTimer = () => {
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  };
+
+  const showToast = (message: string) => {
+    setToast(message);
+    clearToastTimer();
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4200);
+  };
+
+  const handleConsult = (serviceName: string) => {
+    const consultText = `我想諮詢「${serviceName}」`;
+    if (!lineOaUrl) {
+      showToast("店家尚未設定 LINE 官方帳號連結，請直接來電或稍後再試。");
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(consultText).catch(() => {});
+    }
+    showToast(`已複製「${consultText}」，開啟 LINE 後可直接貼上給店家。`);
+  };
 
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
@@ -190,7 +271,10 @@ export default function ServicesCatalog({
   };
 
   useEffect(() => {
-    return () => clearCloseTimer();
+    return () => {
+      clearCloseTimer();
+      clearToastTimer();
+    };
   }, []);
 
   // 展開動畫與舊列表收起定位完成後，再看列表開頭是否已入鏡；
@@ -275,110 +359,147 @@ export default function ServicesCatalog({
   );
 
   return (
-    <div className={styles.categoryGrid}>
-      {rows.map((row, rowIndex) => {
-        const closingForRow = closingPanels.filter(
-          (item) => item.rowIndex === rowIndex,
-        );
-        const openForRow =
-          openPanel && openPanel.rowIndex === rowIndex ? openPanel : null;
+    <>
+      <div className={styles.categoryGrid}>
+        {rows.map((row, rowIndex) => {
+          const closingForRow = closingPanels.filter(
+            (item) => item.rowIndex === rowIndex,
+          );
+          const openForRow =
+            openPanel && openPanel.rowIndex === rowIndex ? openPanel : null;
 
-        return (
-          <Fragment key={rowIndex}>
-            {row.map((category) => {
-              const selected = selectedId === category.id;
-              const panelId = `category-panel-${category.id}`;
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  className={`${styles.categoryCard} ${
-                    selected ? styles.categoryCardSelected : ""
-                  }`}
-                  aria-expanded={selected}
-                  aria-controls={panelId}
-                  onClick={() => handleToggle(category, rowIndex)}
-                >
-                  <div
-                    className={styles.categoryMedia}
-                    style={
-                      category.imageUrl
-                        ? undefined
-                        : { background: category.color }
-                    }
+          return (
+            <Fragment key={rowIndex}>
+              {row.map((category) => {
+                const selected = selectedId === category.id;
+                const panelId = `category-panel-${category.id}`;
+                return (
+                  <button
+                    key={category.id}
+                    type="button"
+                    className={`${styles.categoryCard} ${
+                      selected ? styles.categoryCardSelected : ""
+                    }`}
+                    aria-expanded={selected}
+                    aria-controls={panelId}
+                    onClick={() => handleToggle(category, rowIndex)}
                   >
-                    {category.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={category.imageUrl}
-                        alt=""
-                        loading="lazy"
-                        className={styles.categoryImage}
-                      />
-                    ) : (
-                      <div
-                        className={styles.categoryPlaceholder}
-                        aria-hidden="true"
-                      >
-                        <span className={styles.placeholderInitial}>
-                          {category.name.trim().slice(0, 1) || "服"}
+                    <div
+                      className={styles.categoryMedia}
+                      style={
+                        category.imageUrl
+                          ? undefined
+                          : { background: category.color }
+                      }
+                    >
+                      {category.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={category.imageUrl}
+                          alt=""
+                          loading="lazy"
+                          className={styles.categoryImage}
+                        />
+                      ) : (
+                        <div
+                          className={styles.categoryPlaceholder}
+                          aria-hidden="true"
+                        >
+                          <span className={styles.placeholderInitial}>
+                            {category.name.trim().slice(0, 1) || "服"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className={styles.categoryBody}>
+                      <div className={styles.categoryText}>
+                        <span className={styles.categoryName}>
+                          {category.name}
+                        </span>
+                        <span className={styles.categoryCount}>
+                          {category.serviceCount} 項服務
                         </span>
                       </div>
-                    )}
-                  </div>
-                  <div className={styles.categoryBody}>
-                    <span className={styles.categoryName}>{category.name}</span>
-                    <span className={styles.categoryCount}>
-                      {category.serviceCount} 項服務
-                    </span>
-                  </div>
-                  {selected && (
-                    <span className={styles.categoryCheck} aria-hidden="true">
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="16"
-                        height="16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                      <span
+                        className={`${styles.categoryArrowBadge} ${
+                          selected ? styles.categoryArrowBadgeSelected : ""
+                        }`}
+                        aria-hidden="true"
                       >
-                        <path d="M5 12.5l4.2 4.2L19 7" />
-                      </svg>
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                        <span className={styles.categoryArrowBobber}>
+                          <svg
+                            className={styles.categoryArrowIcon}
+                            viewBox="0 0 24 24"
+                            width="24"
+                            height="24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M6 9l6 6 6-6" />
+                          </svg>
+                        </span>
+                      </span>
+                    </div>
+                    {selected && (
+                      <span className={styles.categoryCheck} aria-hidden="true">
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M5 12.5l4.2 4.2L19 7" />
+                        </svg>
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
 
-            {closingForRow.map((entry) => {
-              const category = categoryById.get(entry.categoryId);
-              if (!category) return null;
-              return (
-                <ExpansionPanel
-                  key={`closing-${entry.token}`}
-                  category={category}
-                  closing
-                />
-              );
-            })}
+              {closingForRow.map((entry) => {
+                const category = categoryById.get(entry.categoryId);
+                if (!category) return null;
+                return (
+                  <ExpansionPanel
+                    key={`closing-${entry.token}`}
+                    category={category}
+                    closing
+                    lineOaUrl={lineOaUrl}
+                    onConsult={handleConsult}
+                  />
+                );
+              })}
 
-            {openForRow && (() => {
-              const category = categoryById.get(openForRow.categoryId);
-              if (!category) return null;
-              return (
-                <ExpansionPanel
-                  key={`open-${openForRow.token}`}
-                  category={category}
-                  closing={false}
-                  panelId={`category-panel-${category.id}`}
-                />
-              );
-            })()}
-          </Fragment>
-        );
-      })}
-    </div>
+              {openForRow && (() => {
+                const category = categoryById.get(openForRow.categoryId);
+                if (!category) return null;
+                return (
+                  <ExpansionPanel
+                    key={`open-${openForRow.token}`}
+                    category={category}
+                    closing={false}
+                    panelId={`category-panel-${category.id}`}
+                    lineOaUrl={lineOaUrl}
+                    onConsult={handleConsult}
+                  />
+                );
+              })()}
+            </Fragment>
+          );
+        })}
+      </div>
+      {toast && (
+        <p className={styles.pageToast} role="status">
+          {toast}
+        </p>
+      )}
+    </>
   );
 }

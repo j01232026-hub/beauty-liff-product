@@ -156,9 +156,51 @@
 
 .categoryBody {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px;
+}
+
+.categoryText {
+  display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 16px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.categoryArrowBadge {
+  flex: 0 0 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
+  color: var(--brand);
+  pointer-events: none;
+}
+
+.categoryArrowBobber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: arrowBob 1.6s ease-in-out infinite;
+}
+
+.categoryArrowBadgeSelected .categoryArrowBobber {
+  animation: none;
+}
+
+.categoryArrowIcon {
+  display: block;
+  transition: transform 230ms ease;
+}
+
+.categoryArrowBadgeSelected .categoryArrowIcon {
+  transform: rotate(180deg);
 }
 
 .categoryName {
@@ -276,20 +318,94 @@
 }
 
 .panelServiceRow {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   min-height: 44px;
   padding: 8px 0;
   color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.panelServiceRowLink {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 12px;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-.panelServiceRow:focus-visible {
+.panelServiceRowLink:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
-  border-radius: 12px;
+}
+
+.panelServiceMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.panelServiceTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.panelServiceNameLine {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.panelServiceMeta {
+  white-space: nowrap;
+}
+
+.panelActionButton {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--surface);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--brand) 16%, transparent);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.panelActionButton::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+}
+
+.panelActionButton:hover {
+  background: var(--brand-hover);
+}
+
+.panelActionButton:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 4px;
 }
 
 .panelGroup {
@@ -375,11 +491,48 @@
   }
 }
 
+@keyframes arrowBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+.pageToast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .expansionOpening,
   .expansionClosing,
   .categoryCheck,
   .panelBody {
     animation-duration: 1ms;
+  }
+
+  .categoryArrowBobber {
+    animation: none;
+  }
+
+  .categoryArrowIcon {
+    transition-duration: 1ms;
   }
 }

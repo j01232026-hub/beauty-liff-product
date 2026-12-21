@@ -16,6 +16,16 @@ import ServicesCatalog, {
 export const instant = false;
 export const prefetch = "force-disabled";
 
+// 抽屜項目列較窄，男女雙價與體驗價省略第二個 NT$，避免被右側按鈕擠到換行
+function formatPanelPrice(service: PublicService): string {
+  const text = formatServicePrice(service);
+  if (service.price_type === "dual") return text.replace("／NT$ ", "／");
+  if (service.price_type === "trial") {
+    return text.replace("（體驗價 NT$ ", "（體驗價 ");
+  }
+  return text;
+}
+
 export default async function CustomerServicesIndexPage() {
   await connection();
 
@@ -74,7 +84,7 @@ export default async function CustomerServicesIndexPage() {
     name: service.name,
     imageUrl: service.image_url,
     placeholderColor: colorById.get(service.id) ?? "var(--cat-1)",
-    priceText: formatServicePrice(service),
+    priceText: formatPanelPrice(service),
     durationMinutes: service.duration_minutes,
     consultFirst: service.consult_first,
   });
@@ -131,7 +141,10 @@ export default async function CustomerServicesIndexPage() {
         {rootCards.length === 0 ? (
           <p className={styles.empty}>目前沒有可顯示的服務分類。</p>
         ) : (
-          <ServicesCatalog categories={rootCards} />
+          <ServicesCatalog
+            categories={rootCards}
+            lineOaUrl={shop.line_oa_url ?? ""}
+          />
         )}
       </div>
     </main>
