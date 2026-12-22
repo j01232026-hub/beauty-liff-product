@@ -9,14 +9,12 @@ import { resolveHeaderBackground } from "@/lib/header-background";
 import {
   buildWallCategories,
   buildWallPortfolio,
+  buildWallPortfolioTagsByCategory,
   buildWallServices,
   INITIAL_PORTFOLIO_LIMIT,
   type WallShop,
 } from "@/lib/home-wall-data";
-import {
-  loadPublishedPortfolioPage,
-  loadPublishedPortfolioTags,
-} from "@/lib/portfolio";
+import { loadPublishedPortfolio } from "@/lib/portfolio";
 import { loadPublicProducts } from "@/lib/products";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
@@ -33,13 +31,9 @@ export async function GET() {
     );
   }
 
-  const [rows, portfolioPage, portfolioTags, products] = await Promise.all([
+  const [rows, allPortfolioItems, products] = await Promise.all([
     loadCatalogRows(supabase, shopSettings.id),
-    loadPublishedPortfolioPage(supabase, shopSettings.id, {
-      offset: 0,
-      limit: INITIAL_PORTFOLIO_LIMIT,
-    }),
-    loadPublishedPortfolioTags(supabase, shopSettings.id),
+    loadPublishedPortfolio(supabase, shopSettings.id, 500),
     shopSettings.productWallEnabled
       ? loadPublicProducts(supabase, shopSettings.id, shopSettings.productMode)
       : Promise.resolve([]),
@@ -53,16 +47,14 @@ export async function GET() {
   }
 
   const tree = buildPublicTree(rows.categories);
-  const categories = buildWallCategories(
-    tree,
-    shopSettings.portfolioCustomTags ?? [],
-    portfolioTags,
-  );
+  const categories = buildWallCategories(tree);
   const services = buildWallServices(tree, rows.services);
-  const portfolio = buildWallPortfolio(
-    tree,
-    rows.services,
-    portfolioPage.items,
+  const allPortfolio = buildWallPortfolio(tree, rows.services, allPortfolioItems);
+  const portfolio = allPortfolio.slice(0, INITIAL_PORTFOLIO_LIMIT);
+  const hasMore = allPortfolio.length > INITIAL_PORTFOLIO_LIMIT;
+  const portfolioTagsByCategory = buildWallPortfolioTagsByCategory(
+    categories,
+    allPortfolio,
   );
 
   const legacyParts = shopSettings.name.split(" ").filter(Boolean);
@@ -104,7 +96,8 @@ export async function GET() {
       categories,
       services,
       portfolio,
-      hasMore: portfolioPage.hasMore,
+      hasMore,
+      portfolioTagsByCategory,
       products,
     },
     { headers: { "Cache-Control": "no-store" } },

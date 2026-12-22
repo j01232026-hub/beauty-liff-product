@@ -17,6 +17,7 @@ type HomeData = {
   services: WallService[];
   portfolio: WallPortfolio[];
   hasMore: boolean;
+  portfolioTagsByCategory?: Record<string, string[]>;
   products?: PublicProduct[];
 };
 
@@ -146,6 +147,7 @@ export default function HomeClient() {
       services={data.services}
       portfolio={data.portfolio}
       initialPortfolioHasMore={data.hasMore}
+      portfolioTagsByCategory={data.portfolioTagsByCategory ?? {}}
       products={data.products ?? []}
       shop={data.shop}
       customer={me.customer}

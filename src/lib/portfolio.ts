@@ -172,6 +172,7 @@ export function detectPortfolioImageExtension(
 export async function loadPublishedPortfolio(
   supabase: SupabaseClient,
   shopId: string,
+  limit = 60,
 ): Promise<PublicPortfolioItem[]> {
   const fetchItems = (select: string) =>
     supabase
@@ -182,7 +183,8 @@ export async function loadPublishedPortfolio(
       .eq("is_published", true)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false })
-      .limit(60);
+      .order("id", { ascending: true })
+      .limit(limit);
 
   let result = await fetchItems(PORTFOLIO_PUBLIC_SELECT_EXTENDED);
   if (result.error && isMissingColumnError(result.error)) {

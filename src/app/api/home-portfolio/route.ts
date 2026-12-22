@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildPublicTree, loadCatalogRows } from "@/lib/customer-catalog";
 import { buildWallPortfolio } from "@/lib/home-wall-data";
-import { loadPublishedPortfolioPage } from "@/lib/portfolio";
+import { loadPublishedPortfolio } from "@/lib/portfolio";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
   const limit = Number.isFinite(rawLimit)
     ? Math.min(Math.max(Math.trunc(rawLimit), 1), 24)
     : 12;
+  const category = (searchParams.get("category") ?? "").trim();
   const tag = (searchParams.get("tag") ?? "").trim();
 
   const shopSettings = await getShopSettingsCached();
@@ -25,13 +26,9 @@ export async function GET(request: Request) {
     );
   }
 
-  const [rows, portfolioPage] = await Promise.all([
+  const [rows, allPortfolioItems] = await Promise.all([
     loadCatalogRows(supabase, shopSettings.id),
-    loadPublishedPortfolioPage(supabase, shopSettings.id, {
-      offset,
-      limit,
-      tag: tag || null,
-    }),
+    loadPublishedPortfolio(supabase, shopSettings.id, 500),
   ]);
 
   if (!rows.ok) {
@@ -42,14 +39,17 @@ export async function GET(request: Request) {
   }
 
   const tree = buildPublicTree(rows.categories);
-  const items = buildWallPortfolio(
-    tree,
-    rows.services,
-    portfolioPage.items,
-  );
+  let items = buildWallPortfolio(tree, rows.services, allPortfolioItems);
+  if (category) {
+    items = items.filter((item) => item.rootId === category);
+  }
+  if (tag) {
+    items = items.filter((item) => item.tags.includes(tag));
+  }
 
+  const pageItems = items.slice(offset, offset + limit);
   return NextResponse.json(
-    { items, hasMore: portfolioPage.hasMore },
+    { items: pageItems, hasMore: items.length > offset + limit },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

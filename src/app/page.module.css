@@ -248,6 +248,10 @@
   padding-top: calc(122px + env(safe-area-inset-top, 0px));
 }
 
+.mainWithTags {
+  padding-top: calc(166px + env(safe-area-inset-top, 0px));
+}
+
 /* 分類膠囊：上下留白相等（各 6px），在表頭與瀑布流之間垂直置中 */
 .pills {
   max-width: 680px;
@@ -293,6 +297,63 @@
   background: var(--brand);
   border: 1px solid var(--brand);
   font-weight: 500;
+}
+
+/* 選大分類後，下方才出現該分類作品實際用到的標籤小膠囊 */
+.tagPills {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0 16px 8px;
+  background: var(--bg);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.tagPills::-webkit-scrollbar {
+  display: none;
+}
+
+.tagPill,
+.tagPillActive {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-family: inherit;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tagPill::after,
+.tagPillActive::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.tagPill {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.tagPill:hover {
+  background: var(--soft);
+}
+
+.tagPillActive {
+  color: #ffffff;
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  font-weight: 600;
 }
 
 /* 瀑布流雙欄（JS 左右交錯分配） */

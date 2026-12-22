@@ -26,6 +26,7 @@ type HomeWallProps = {
   services: WallService[];
   portfolio: WallPortfolio[];
   initialPortfolioHasMore?: boolean;
+  portfolioTagsByCategory?: Record<string, string[]>;
   products?: PublicProduct[];
   shop: WallShop;
   customer?: WallCustomer | null;
@@ -127,12 +128,14 @@ export default function HomeWall({
   services,
   portfolio,
   initialPortfolioHasMore = false,
+  portfolioTagsByCategory = {},
   products = [],
   shop,
   customer = null,
   initialFavoriteKeys = [],
 }: HomeWallProps) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [portfolioItems, setPortfolioItems] =
     useState<WallPortfolio[]>(portfolio);
   const [portfolioHasMore, setPortfolioHasMore] = useState(
@@ -145,7 +148,10 @@ export default function HomeWall({
   const portfolioLoadingRef = useRef(false);
   const portfolioRequestSeqRef = useRef(0);
   const portfolioLoadedFilterKeyRef = useRef("all");
-  const portfolioTagRef = useRef<string | null>(null);
+  const portfolioFilterRef = useRef<{ category: string; tag: string | null }>({
+    category: "all",
+    tag: null,
+  });
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const didInitFilterRef = useRef(false);
   const [liked, setLiked] = useState<Record<string, boolean>>(() => {
@@ -253,19 +259,29 @@ export default function HomeWall({
     }
   };
 
-  const activeCategoryEntry = categories.find(
+  const mainCategories = useMemo(
+    () => categories.filter((category) => category.kind === "category"),
+    [categories],
+  );
+  const activeCategoryEntry = mainCategories.find(
     (category) => category.id === activeCategory,
   );
-  const activeTagName =
-    activeCategory === "all" ? null : (activeCategoryEntry?.name ?? null);
-  const activeIsCustomTag = activeCategoryEntry?.kind === "tag";
+  const activeCategoryId = activeCategoryEntry?.id ?? "all";
+  const categoryTags =
+    activeCategoryId === "all"
+      ? []
+      : (portfolioTagsByCategory[activeCategoryId] ?? []);
+  const activeTagForQuery =
+    activeTag && categoryTags.includes(activeTag) ? activeTag : null;
   const activeFilterKey =
-    activeCategory === "all"
+    activeCategoryId === "all"
       ? "all"
-      : `${activeCategoryEntry?.kind ?? ""}:${activeTagName ?? ""}`;
+      : `category:${activeCategoryId}|tag:${activeTagForQuery ?? ""}`;
+  const showTagRow = activeCategoryId !== "all" && categoryTags.length > 0;
 
   const loadPortfolioPage = useCallback(
     async (
+      categoryId: string,
       tagName: string | null,
       filterKey: string,
       offset: number,
@@ -282,6 +298,7 @@ export default function HomeWall({
           offset: String(offset),
           limit: String(PORTFOLIO_PAGE_SIZE),
         });
+        if (categoryId !== "all") params.set("category", categoryId);
         if (tagName) params.set("tag", tagName);
         const response = await fetch(
           `/api/home-portfolio?${params.toString()}`,
@@ -333,17 +350,34 @@ export default function HomeWall({
     [],
   );
 
-  // 分類／標籤切換時重新抓第一頁作品，篩選結果由伺服器分頁維持正確
+  // 分類／子標籤切換時重新抓第一頁作品，篩選結果由伺服器分頁維持正確
   useEffect(() => {
     if (!didInitFilterRef.current) {
       didInitFilterRef.current = true;
-      portfolioTagRef.current = activeTagName;
+      portfolioFilterRef.current = {
+        category: activeCategoryId,
+        tag: activeTagForQuery,
+      };
       return;
     }
     if (activeFilterKey === portfolioLoadedFilterKeyRef.current) return;
-    portfolioTagRef.current = activeTagName;
-    void loadPortfolioPage(activeTagName, activeFilterKey, 0, false);
-  }, [activeFilterKey, activeTagName, loadPortfolioPage]);
+    portfolioFilterRef.current = {
+      category: activeCategoryId,
+      tag: activeTagForQuery,
+    };
+    void loadPortfolioPage(
+      activeCategoryId,
+      activeTagForQuery,
+      activeFilterKey,
+      0,
+      false,
+    );
+  }, [
+    activeCategoryId,
+    activeTagForQuery,
+    activeFilterKey,
+    loadPortfolioPage,
+  ]);
 
   // 滾動接近作品牆底部時載入下一頁作品
   useEffect(() => {
@@ -353,8 +387,10 @@ export default function HomeWall({
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         if (portfolioLoadingRef.current || !portfolioHasMoreRef.current) return;
+        const current = portfolioFilterRef.current;
         void loadPortfolioPage(
-          portfolioTagRef.current,
+          current.category,
+          current.tag,
           portfolioLoadedFilterKeyRef.current,
           portfolioItemsRef.current.length,
           true,
@@ -368,23 +404,20 @@ export default function HomeWall({
 
   const visibleServices = useMemo(
     () =>
-      activeCategory === "all"
+      activeCategoryId === "all"
         ? services
-        : activeIsCustomTag
-          ? []
-          : services.filter((service) => service.rootId === activeCategory),
-    [services, activeCategory, activeIsCustomTag],
+        : services.filter((service) => service.rootId === activeCategoryId),
+    [services, activeCategoryId],
   );
 
-  const visiblePortfolio = useMemo(
-    () =>
-      activeCategory === "all"
-        ? portfolioItems
-        : activeTagName
-          ? portfolioItems.filter((item) => item.tags.includes(activeTagName))
-          : [],
-    [portfolioItems, activeCategory, activeTagName],
-  );
+  const visiblePortfolio = useMemo(() => {
+    if (activeCategoryId === "all") return portfolioItems;
+    return portfolioItems.filter(
+      (item) =>
+        item.rootId === activeCategoryId &&
+        (!activeTagForQuery || item.tags.includes(activeTagForQuery)),
+    );
+  }, [portfolioItems, activeCategoryId, activeTagForQuery]);
 
   const items = useMemo<WallItem[]>(() => {
     const list: WallItem[] = [];
@@ -470,6 +503,15 @@ export default function HomeWall({
 
   const firstChar = Array.from(shop.name.trim())[0] ?? "店";
 
+  const handleSelectCategory = (categoryId: string) => {
+    setActiveCategory(categoryId);
+    setActiveTag(null);
+  };
+
+  const handleSelectTag = (tag: string) => {
+    setActiveTag((current) => (current === tag ? null : tag));
+  };
+
   return (
     <div className={styles.page}>
       <div
@@ -546,33 +588,56 @@ export default function HomeWall({
         <div className={styles.pills} role="group" aria-label="分類篩選">
           <button
             type="button"
-            aria-pressed={activeCategory === "all"}
+            aria-pressed={activeCategoryId === "all"}
             className={
-              activeCategory === "all" ? styles.pillActive : styles.pill
+              activeCategoryId === "all" ? styles.pillActive : styles.pill
             }
-            onClick={() => setActiveCategory("all")}
+            onClick={() => handleSelectCategory("all")}
           >
             全部
           </button>
-          {categories.map((category) => (
+          {mainCategories.map((category) => (
             <button
               key={category.id}
               type="button"
-              aria-pressed={activeCategory === category.id}
+              aria-pressed={activeCategoryId === category.id}
               className={
-                activeCategory === category.id
+                activeCategoryId === category.id
                   ? styles.pillActive
                   : styles.pill
               }
-              onClick={() => setActiveCategory(category.id)}
+              onClick={() => handleSelectCategory(category.id)}
             >
               {category.name}
             </button>
           ))}
         </div>
+        {showTagRow && (
+          <div
+            className={styles.tagPills}
+            role="group"
+            aria-label="作品標籤篩選"
+          >
+            {categoryTags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={activeTag === tag}
+                className={
+                  activeTag === tag ? styles.tagPillActive : styles.tagPill
+                }
+                onClick={() => handleSelectTag(tag)}
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <main className={styles.main}>
+      <main
+        className={`${styles.main} ${showTagRow ? styles.mainWithTags : ""}`}
+      >
         {items.length === 0 && !portfolioLoading ? (
           <p className={styles.emptyWall}>此分類目前沒有可顯示的作品或服務。</p>
         ) : items.length > 0 ? (
@@ -822,7 +887,8 @@ export default function HomeWall({
                   portfolioLoadedFilterKeyRef.current !== activeFilterKey ||
                   portfolioItemsRef.current.length === 0;
                 void loadPortfolioPage(
-                  activeTagName,
+                  activeCategoryId,
+                  activeTagForQuery,
                   activeFilterKey,
                   replace ? 0 : portfolioItemsRef.current.length,
                   !replace,

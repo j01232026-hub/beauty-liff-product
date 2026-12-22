@@ -105,36 +105,43 @@ export function buildWallPortfolio(
   });
 }
 
-export function buildWallCategories(
-  tree: PublicTree,
-  customTagNames: string[],
-  portfolioTags: string[],
-): WallCategory[] {
-  const rootCategoryNames = new Set(
-    tree.roots.map((category) => category.name.trim()).filter(Boolean),
+// 首頁膠囊列只顯示大分類（「全部」由前端另外加），自訂標籤不進主膠囊列
+export function buildWallCategories(tree: PublicTree): WallCategory[] {
+  return tree.roots.map(
+    (category): WallCategory => ({
+      id: category.id,
+      name: category.name,
+      kind: "category",
+    }),
   );
-  const tagNames = Array.from(
-    new Set(
-      [...customTagNames, ...portfolioTags]
-        .map((tag) => tag.trim())
-        .filter(Boolean),
-    ),
-  ).filter((name) => !rootCategoryNames.has(name));
+}
 
-  return [
-    ...tree.roots.map(
-      (category): WallCategory => ({
-        id: category.id,
-        name: category.name,
-        kind: "category",
-      }),
-    ),
-    ...tagNames.map(
-      (name): WallCategory => ({
-        id: `tag:${name}`,
-        name,
-        kind: "tag",
-      }),
-    ),
-  ];
+// 各主分類作品實際使用的標籤（排除主分類名稱本身），供選分類後顯示標籤小膠囊
+export function buildWallPortfolioTagsByCategory(
+  categories: WallCategory[],
+  portfolio: WallPortfolio[],
+): Record<string, string[]> {
+  const rootCategoryNames = new Set(
+    categories.map((category) => category.name.trim()).filter(Boolean),
+  );
+  const byCategory = new Map<string, Set<string>>();
+  for (const item of portfolio) {
+    if (!item.rootId) continue;
+    for (const rawTag of item.tags) {
+      const tag = rawTag.trim();
+      if (!tag || rootCategoryNames.has(tag)) continue;
+      let tags = byCategory.get(item.rootId);
+      if (!tags) {
+        tags = new Set<string>();
+        byCategory.set(item.rootId, tags);
+      }
+      tags.add(tag);
+    }
+  }
+  return Object.fromEntries(
+    Array.from(byCategory.entries()).map(([rootId, tags]) => [
+      rootId,
+      Array.from(tags),
+    ]),
+  );
 }
