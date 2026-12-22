@@ -1,0 +1,541 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import {
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import BusyButton from "@/components/busy-button";
+import { PORTFOLIO_MAX_IMAGES, type PortfolioImage } from "@/lib/portfolio";
+import {
+  removePortfolioItemImageAction,
+  setPortfolioCoverAction,
+  deletePortfolioItemAction,
+  updatePortfolioItemAction,
+  uploadPortfolioItemImageAction,
+} from "./actions";
+import {
+  PORTFOLIO_ALLOWED_MIME_TYPES,
+  compressPortfolioImage,
+  parsePortfolioTags,
+} from "./image-utils";
+import type {
+  PortfolioItemView,
+  PortfolioServiceOption,
+  PortfolioStaffOption,
+} from "./types";
+import styles from "./portfolio.module.css";
+
+export default function PortfolioEditForm({
+  item,
+  services,
+  staff,
+}: {
+  item: PortfolioItemView;
+  services: PortfolioServiceOption[];
+  staff: PortfolioStaffOption[];
+}) {
+  const router = useRouter();
+  const [currentItem, setCurrentItem] = useState(item);
+  const [title, setTitle] = useState(item.title);
+  const [description, setDescription] = useState(item.description);
+  const [serviceId, setServiceId] = useState(item.serviceId ?? "");
+  const [staffId, setStaffId] = useState(item.staffId ?? "");
+  const [tagsText, setTagsText] = useState(item.tags.join(", "));
+  const [consent, setConsent] = useState(item.consent);
+  const [isPublished, setIsPublished] = useState(
+    Boolean(item.consent && item.isPublished),
+  );
+  const [pending, setPending] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+  const [photoPending, setPhotoPending] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState<{
+    done: number;
+    total: number;
+    current: string;
+  } | null>(null);
+
+  const photos: PortfolioImage[] = useMemo(
+    () =>
+      currentItem.images.length > 0
+        ? currentItem.images
+        : [
+            {
+              url: currentItem.imageUrl,
+              width: currentItem.width,
+              height: currentItem.height,
+            },
+          ],
+    [currentItem],
+  );
+  const coverIndex = currentItem.images.length
+    ? Math.min(Math.max(currentItem.coverIndex, 0), photos.length - 1)
+    : 0;
+  const photosBusy = photoPending || Boolean(photoUploading);
+
+  const selectedService = services.find((service) => service.id === serviceId);
+  const selectedServicePath = selectedService
+    ? selectedService.categoryPath
+      ? `${selectedService.categoryPath} › ${selectedService.name}`
+      : selectedService.name
+    : "";
+
+  const handleAddPhotos = async (event: ChangeEvent<HTMLInputElement>) => {
+    const fileList = event.target.files;
+    const input = event.target;
+    if (!fileList || fileList.length === 0) return;
+
+    const files = Array.from(fileList);
+    input.value = "";
+    setError(null);
+    setPhotoNotice(null);
+
+    const remaining = Math.max(0, PORTFOLIO_MAX_IMAGES - photos.length);
+    if (remaining === 0) {
+      setError(`每件作品最多 ${PORTFOLIO_MAX_IMAGES} 張照片。`);
+      return;
+    }
+    const toUpload = files.slice(0, remaining);
+    const skipped = files.length - toUpload.length;
+    setPhotoUploading({
+      done: 0,
+      total: toUpload.length,
+      current: toUpload[0]?.name ?? "",
+    });
+
+    let uploaded = 0;
+    const failures: string[] = [];
+
+    try {
+      for (let index = 0; index < toUpload.length; index += 1) {
+        const file = toUpload[index];
+        setPhotoUploading({
+          done: index,
+          total: toUpload.length,
+          current: file.name,
+        });
+        try {
+          if (!PORTFOLIO_ALLOWED_MIME_TYPES.includes(file.type)) {
+            throw new Error("只支援 JPG、PNG、WebP 圖片");
+          }
+          const compressed = await compressPortfolioImage(file);
+          const formData = new FormData();
+          formData.append("id", currentItem.id);
+          formData.append(
+            "file",
+            new File([compressed.blob], "portfolio.jpg", {
+              type: "image/jpeg",
+            }),
+          );
+          formData.append("width", String(compressed.width));
+          formData.append("height", String(compressed.height));
+          const result = await uploadPortfolioItemImageAction(formData);
+          if (!result.ok) throw new Error(result.error);
+          uploaded += 1;
+          setCurrentItem(result.item);
+        } catch (uploadError) {
+          failures.push(
+            `${file.name}：${
+              uploadError instanceof Error ? uploadError.message : "上傳失敗"
+            }`,
+          );
+        }
+      }
+    } finally {
+      setPhotoUploading(null);
+    }
+
+    if (skipped > 0) {
+      failures.push(`最多 ${PORTFOLIO_MAX_IMAGES} 張照片，已略過 ${skipped} 張`);
+    }
+    if (uploaded > 0) setPhotoNotice(`已新增 ${uploaded} 張照片`);
+    if (failures.length > 0) setError(failures.join("；"));
+  };
+
+  const handleSetCover = async (index: number) => {
+    if (photosBusy || index === coverIndex) return;
+    setError(null);
+    setPhotoNotice(null);
+    setPhotoPending(true);
+    let result;
+    try {
+      result = await setPortfolioCoverAction({
+        id: currentItem.id,
+        coverIndex: index,
+      });
+    } catch {
+      setError("設定代表圖失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPhotoPending(false);
+    }
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setCurrentItem(result.item);
+    setPhotoNotice("已更新代表圖");
+  };
+
+  const handleRemovePhoto = async (index: number) => {
+    if (photosBusy) return;
+    if (photos.length <= 1) {
+      setError("作品至少需要保留一張照片。");
+      return;
+    }
+    setError(null);
+    setPhotoNotice(null);
+    setPhotoPending(true);
+    let result;
+    try {
+      result = await removePortfolioItemImageAction({
+        id: currentItem.id,
+        index,
+      });
+    } catch {
+      setError("移除照片失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPhotoPending(false);
+    }
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setCurrentItem(result.item);
+    setPhotoNotice("已移除照片");
+  };
+
+  const handleSave = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending || deleting || photosBusy) return;
+    setError(null);
+    setPending(true);
+    let result;
+    try {
+      result = await updatePortfolioItemAction({
+        id: currentItem.id,
+        title,
+        description,
+        serviceId: serviceId || null,
+        staffId: staffId || null,
+        tags: parsePortfolioTags(tagsText),
+        consent,
+        isPublished: consent && isPublished,
+      });
+    } catch {
+      setError("儲存失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    router.push(
+      `/admin/portfolio?notice=${encodeURIComponent("已儲存作品設定")}`,
+    );
+  };
+
+  const handleDelete = async () => {
+    if (pending || deleting) return;
+    if (!window.confirm("確定要刪除這件作品嗎？照片與設定都會移除，無法復原。")) {
+      return;
+    }
+    setError(null);
+    setDeleting(true);
+    let result;
+    try {
+      result = await deletePortfolioItemAction({ id: currentItem.id });
+    } catch {
+      setError("刪除失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setDeleting(false);
+    }
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    router.push(`/admin/portfolio?notice=${encodeURIComponent("已刪除作品")}`);
+  };
+
+  return (
+    <>
+      <header className={styles.editHeader}>
+        <h1 className={styles.pageTitle}>編輯作品</h1>
+        <p className={styles.pageSubtitle}>照片 3–5 張，選一張當代表圖</p>
+      </header>
+
+      <form className={styles.editForm} onSubmit={handleSave}>
+        <section className={styles.editCard} aria-label="作品照片">
+          <div className={styles.sectionHeadRow}>
+            <h2 className={styles.sectionTitle}>作品照片</h2>
+            <span className={styles.photoCount}>
+              {photos.length} / {PORTFOLIO_MAX_IMAGES}
+            </span>
+          </div>
+
+          {photoUploading && (
+            <p className={styles.progress} role="status">
+              正在新增第 {photoUploading.done + 1}／{photoUploading.total} 張：
+              {photoUploading.current}
+            </p>
+          )}
+          {photoNotice && (
+            <p className={styles.noticeSuccess} role="status">
+              {photoNotice}
+            </p>
+          )}
+
+          <div className={styles.photoRow}>
+            {photos.map((photo, index) => {
+              const isCover = index === coverIndex;
+              return (
+                <div
+                  key={`${photo.url}-${index}`}
+                  className={styles.photoTile}
+                >
+                  <button
+                    type="button"
+                    className={`${styles.photoSelectButton} ${
+                      isCover ? styles.photoSelectCover : ""
+                    }`}
+                    onClick={() => handleSetCover(index)}
+                    disabled={photosBusy}
+                    aria-label={
+                      isCover
+                        ? `第 ${index + 1} 張照片（代表圖）`
+                        : `設為代表：第 ${index + 1} 張照片`
+                    }
+                    aria-pressed={isCover}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={photo.url}
+                      alt={`作品照片 ${index + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                      className={styles.photoThumb}
+                    />
+                    {isCover ? (
+                      <span className={styles.coverBadge}>代表圖</span>
+                    ) : (
+                      <span className={styles.setCoverChip}>設為代表</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.photoRemoveButton}
+                    onClick={() => handleRemovePhoto(index)}
+                    disabled={photosBusy || photos.length <= 1}
+                    aria-label={`移除第 ${index + 1} 張照片`}
+                  >
+                    <span className={styles.photoRemoveX} aria-hidden="true">
+                      ✕
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+
+            {photos.length < PORTFOLIO_MAX_IMAGES && (
+              <label
+                className={`${styles.photoAddTile} ${
+                  photosBusy ? styles.photoAddDisabled : ""
+                }`}
+              >
+                {photoUploading ? "上傳中…" : "＋ 加照片"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className={styles.fileInput}
+                  onChange={handleAddPhotos}
+                  disabled={photosBusy}
+                  aria-label="新增作品照片"
+                />
+              </label>
+            )}
+          </div>
+
+          <p className={styles.photoHint}>
+            客人可在作品頁左右滑動查看全部照片；點選「設為代表」的照片會顯示在首頁並作為作品頁第一張。最多{" "}
+            {PORTFOLIO_MAX_IMAGES} 張，上傳時自動壓縮為寬 1200px、JPEG、
+            2MB 以下。
+          </p>
+        </section>
+
+        <section className={styles.editCard}>
+          <h2 className={styles.sectionTitle}>作品資料</h2>
+          <div className={styles.fieldGroup}>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>作品名稱</span>
+              <input
+                className={styles.input}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                maxLength={120}
+                placeholder="例如：奶茶色霧面美甲"
+              />
+            </label>
+
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>對應服務</span>
+              <select
+                className={styles.select}
+                value={serviceId}
+                onChange={(event) => setServiceId(event.target.value)}
+              >
+                <option value="">未指定</option>
+                {services.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.categoryPath
+                      ? `${service.categoryPath} › ${service.name}`
+                      : service.name}
+                  </option>
+                ))}
+              </select>
+              <span className={styles.fieldHint}>
+                {selectedServicePath
+                  ? `目前：${selectedServicePath}`
+                  : "尚未指定對應服務"}
+              </span>
+            </label>
+
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>說明（選填）</span>
+              <textarea
+                className={styles.textarea}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                maxLength={500}
+                rows={3}
+                placeholder="補充作品特色、適合族群或注意事項"
+              />
+            </label>
+
+            <div className={styles.fieldRow}>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>美容師</span>
+                <select
+                  className={styles.select}
+                  value={staffId}
+                  onChange={(event) => setStaffId(event.target.value)}
+                >
+                  <option value="">未指定</option>
+                  {staff.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}
+                      {member.isActive ? "" : "（已停用）"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>標籤（以逗號分隔）</span>
+                <input
+                  className={styles.input}
+                  value={tagsText}
+                  onChange={(event) => setTagsText(event.target.value)}
+                  placeholder="例如：奶茶色, 霧面, 短指甲"
+                />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section className={styles.editCard}>
+          <h2 className={styles.sectionTitle}>公開設定</h2>
+          <div className={styles.switchList}>
+            <div className={styles.switchRow}>
+              <div className={styles.switchText}>
+                <span className={styles.switchTitle}>客人已同意公開</span>
+                <span className={styles.switchHint}>
+                  未開啟時，作品不會顯示在客人端，也無法發布
+                </span>
+              </div>
+              <label className={styles.switch}>
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setConsent(checked);
+                    if (!checked) setIsPublished(false);
+                  }}
+                  aria-label="客人已同意公開"
+                />
+                <span className={styles.switchTrack} />
+              </label>
+            </div>
+
+            <div className={styles.switchRow}>
+              <div className={styles.switchText}>
+                <span className={styles.switchTitle}>發布到客人首頁</span>
+                <span className={styles.switchHint}>
+                  {consent
+                    ? "關閉後暫時從客人端隱藏，可隨時再開啟"
+                    : "需先開啟「客人已同意公開」才能發布"}
+                </span>
+              </div>
+              <label
+                className={`${styles.switch} ${
+                  !consent ? styles.switchDisabled : ""
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={consent && isPublished}
+                  disabled={!consent}
+                  onChange={(event) => setIsPublished(event.target.checked)}
+                  aria-label="發布到客人首頁"
+                />
+                <span className={styles.switchTrack} />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section className={styles.deleteBlock}>
+          <BusyButton
+            type="button"
+            className={styles.deleteButton}
+            busy={deleting}
+            disabled={pending || photosBusy}
+            onClick={handleDelete}
+          >
+            刪除此作品
+          </BusyButton>
+          <p className={styles.deleteHint}>
+            刪除後照片與設定都會移除，無法復原。
+          </p>
+        </section>
+
+        <div className={styles.saveBar}>
+          <div className={styles.saveBarInner}>
+            {error && (
+              <p className={styles.formError} role="alert">
+                {error}
+              </p>
+            )}
+            <BusyButton
+              type="submit"
+              className={styles.saveButton}
+              busy={pending}
+              disabled={deleting || photosBusy}
+            >
+              儲存作品
+            </BusyButton>
+          </div>
+        </div>
+      </form>
+    </>
+  );
+}

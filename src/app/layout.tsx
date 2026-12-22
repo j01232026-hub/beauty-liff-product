@@ -41,6 +41,7 @@ export default async function RootLayout({
   return (
     <html
       lang="zh-Hant"
+      suppressHydrationWarning
       style={
         {
           ...themeVars,

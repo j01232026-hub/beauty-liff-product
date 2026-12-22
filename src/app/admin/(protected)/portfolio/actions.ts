@@ -534,6 +534,7 @@ export async function setPortfolioCoverAction(input: {
 export async function updatePortfolioItemAction(input: {
   id: string;
   title: string;
+  description?: string;
   serviceId: string | null;
   staffId: string | null;
   tags: string[];
@@ -559,6 +560,12 @@ export async function updatePortfolioItemAction(input: {
   const title = input.title.trim();
   if (title.length > 120) {
     return { ok: false, error: "標題不可超過 120 個字。" };
+  }
+
+  const description =
+    typeof input.description === "string" ? input.description.trim() : undefined;
+  if (description !== undefined && description.length > 500) {
+    return { ok: false, error: "說明不可超過 500 個字。" };
   }
 
   const tags = Array.from(
@@ -598,18 +605,25 @@ export async function updatePortfolioItemAction(input: {
     staffId = input.staffId;
   }
 
+  const consent = Boolean(input.consent);
+  const isPublished = consent && Boolean(input.isPublished);
+  const updatePayload: Record<string, unknown> = {
+    title: title || null,
+    service_id: serviceId,
+    category_id: categoryId,
+    staff_id: staffId,
+    tags,
+    consent,
+    is_published: isPublished,
+    updated_at: new Date().toISOString(),
+  };
+  if (description !== undefined) {
+    updatePayload.description = description || null;
+  }
+
   const { data: updated, error: updateError } = await supabase
     .from("portfolio_items")
-    .update({
-      title: title || null,
-      service_id: serviceId,
-      category_id: categoryId,
-      staff_id: staffId,
-      tags,
-      consent: Boolean(input.consent),
-      is_published: Boolean(input.isPublished),
-      updated_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq("id", input.id)
     .eq("shop_id", shopId)
     .select(ITEM_SELECT)

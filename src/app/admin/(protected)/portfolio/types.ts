@@ -18,10 +18,18 @@ export type PortfolioItemView = {
   createdAt: string;
 };
 
+export type PortfolioCategoryOption = {
+  id: string;
+  name: string;
+  parentId: string | null;
+};
+
 export type PortfolioServiceOption = {
   id: string;
   name: string;
   categoryPath: string;
+  rootCategoryId: string | null;
+  rootCategoryName: string;
 };
 
 export type PortfolioStaffOption = {
