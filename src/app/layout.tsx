@@ -13,9 +13,6 @@ import LineAuthProvider from "@/components/line-auth-provider";
 import RouteFeedback from "./route-feedback";
 import "./globals.css";
 
-export const instant = false;
-export const prefetch = "force-disabled";
-
 function displayName(shop: { name: string; nameEn: string } | null): string {
   if (!shop) return "線上服務";
   return [shop.name, shop.nameEn].filter(Boolean).join(" ");
