@@ -60,9 +60,6 @@ function ServiceList({
               <span className={styles.serviceMain}>
                 <span className={styles.serviceNameLine}>
                   <span className={styles.serviceName}>{service.name}</span>
-                  {service.consult_first && (
-                    <span className={styles.tagConsult}>先諮詢</span>
-                  )}
                 </span>
                 <span className={styles.serviceMeta}>
                   {formatServicePrice(service)} · {service.duration_minutes} 分鐘

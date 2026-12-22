@@ -12,7 +12,6 @@ export type ServiceListItem = {
   duration: number;
   is_active: boolean;
   is_displayed: boolean;
-  consult_first: boolean;
 };
 
 type ServicesListProps = {
@@ -128,9 +127,6 @@ export default function ServicesList({
                         {service.name}
                         {service.is_active ? "" : "（已停用）"}
                       </span>
-                      {service.consult_first && (
-                        <span className={styles.tagConsult}>先諮詢</span>
-                      )}
                       {!service.is_displayed && (
                         <span className={styles.tagHidden}>未顯示</span>
                       )}

@@ -27,7 +27,6 @@ type ServiceRow = {
   duration_minutes: number;
   is_active: boolean;
   is_displayed: boolean;
-  consult_first: boolean;
   sort_order: number;
 };
 
@@ -111,7 +110,7 @@ export default async function AdminServicesPage({
         supabase
           .from("services")
           .select(
-            "id, category_id, name, price_type, price, price_male, price_max, trial_price, duration_minutes, is_active, is_displayed, consult_first, sort_order",
+            "id, category_id, name, price_type, price, price_male, price_max, trial_price, duration_minutes, is_active, is_displayed, sort_order",
           )
           .eq("shop_id", shop.id)
           .order("sort_order", { ascending: true })
@@ -207,7 +206,6 @@ export default async function AdminServicesPage({
     duration: service.duration_minutes,
     is_active: service.is_active,
     is_displayed: service.is_displayed,
-    consult_first: service.consult_first,
   }));
 
   const roots = (childrenMap.get(null) ?? []).map((category) => ({

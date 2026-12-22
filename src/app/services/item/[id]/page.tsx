@@ -123,9 +123,6 @@ export default async function CustomerServiceItemPage({
           <h1 className={`${styles.detailTitle} ${styles.serif}`}>
             {service.name}
           </h1>
-          {service.consult_first && (
-            <span className={styles.tagConsult}>先諮詢</span>
-          )}
           <div className={styles.detailPriceRow}>
             <span className={styles.detailPrice}>
               {formatServicePrice(service)}
