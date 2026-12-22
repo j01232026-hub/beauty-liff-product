@@ -475,6 +475,20 @@
   - 阻擋 JS chunks 模擬未 hydration：1.5 秒仍顯示、8 秒後自動隱藏並出現逾時錯誤提示；LIFF 登入按鈕點擊後顯示全屏 Loading，失敗時按鈕與錯誤訊息正常恢復，overlay 至少顯示 600ms 後淡出。
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。本次無新增 migration。
 
+### M37 修正 Loading 白屏（inline critical 初始 HTML）
+- **初始 HTML 直接含 Loading**：根 layout 在 `<head>` 輸出 inline critical CSS（`#system-loading-critical`）與極小 inline script（設定 `data-admin-route`／站內換頁 `data-skip-initial-loading`），並在 `<body>` 開頭直接輸出靜態 `#system-loading` 區塊，內含伺服器端算好的店家底色、Logo（內建／上傳）、店名、三點動畫與後台字樣；不等待 JS bundle、CSS 檔或 React hydration 即可先繪製 Loading。
+- **消除渲染阻塞 CSS**：`next.config.ts` 開啟 `experimental.inlineCss: true`，production 首次載入不再有外部 CSS `<link>` 阻塞首次繪製（原本慢 3G 下 FCP 約 2180ms，修正後約 1004ms，`responseStart` 約 602ms，第一畫面即 Loading）。
+- **React 接手**：`GlobalLoadingProvider` 不再自行渲染 overlay，改接手靜態 DOM（`data-visible`／`aria-hidden`／`data-react-managed`），維持首次載入最短 600ms、最長 8 秒、站內換頁不閃 Loading、LIFF／後台登入 Loading 與 8 秒 inline fallback 錯誤提示；移除 `global-loading.module.css`，錯誤提示樣式也內含 critical CSS。
+- **Logo 不破圖、不重疊**：Logo 圖片載入完成前先顯示店名首字圓形色塊，`onload`／React effect 確認載入完成才淡入覆蓋；載入失敗（`onerror` 或 `complete && naturalWidth === 0`）維持首字色塊，避免空白圓或破圖。
+- **驗證（production 建置）**：
+  - 慢網路節流（600ms latency、約 60KB/s）：重新整理後第一張截圖即為主題底色＋首字圓形色塊＋「帑娜美學」＋三點動畫，無白屏；FCP 1004ms、無外部 CSS link；Logo 未下載完成前不重疊、不破圖。
+  - 正常首次載入：overlay 顯示後約 600ms 淡出，Logo 載入完成顯示；Console 無錯誤、hydration 無 mismatch。
+  - `prefers-reduced-motion`：三點動畫 `animationName` 為 `none`。
+  - 站內換頁 `route_progress_pending`：`data-skip-initial-loading` 立即隱藏 Loading，不閃全屏畫面。
+  - 後台頁：`data-admin-route` 讓「管理後台」字樣立即顯示；後台登入送出時 Loading 顯示、錯誤後 600ms 淡出。
+  - 阻擋 Logo 請求：`data-failed=1` 顯示店名首字色塊，不破圖；阻擋 JS chunks 模擬未 hydration：8 秒後自動隱藏並顯示 inline 逾時錯誤提示。
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。本次無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -489,4 +503,4 @@
 - `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql`：LINE 登入綁定（`customers.line_user_id` 唯一索引、`line_picture_url`）、候補 LINE 自動核准開關（`shops.waitlist_line_auto_approve` 預設 false）、`customer_favorites`、`notification_queue`、`line_push_logs`（可重複執行）；**待執行**。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；M34 修正 LINE 登入 LIFF SDK 網址、SDK 載入重試與逾時／錯誤訊息，已用 production 建置＋headless Chrome 驗證 SDK 載入與失敗後逾時恢復；M35 客人端表頭登入後只顯示 LINE 頭像；M36 進入系統全屏 Loading 畫面（店家設定動態主題／Logo／店名、後台「管理後台」字樣、600ms 最短／8 秒逾時 fallback、Logo 失敗首字色塊、reduced-motion 靜態）；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；M34 修正 LINE 登入 LIFF SDK 網址、SDK 載入重試與逾時／錯誤訊息，已用 production 建置＋headless Chrome 驗證 SDK 載入與失敗後逾時恢復；M35 客人端表頭登入後只顯示 LINE 頭像；M36 進入系統全屏 Loading 畫面（店家設定動態主題／Logo／店名、後台「管理後台」字樣、600ms 最短／8 秒逾時 fallback、Logo 失敗首字色塊、reduced-motion 靜態）；M37 修正 Loading 白屏：根 layout `<head>` inline critical CSS＋`<body>` 開頭伺服器端靜態 Loading 區塊、production `inlineCss` 消除阻塞 CSS、React 接手靜態 DOM；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**

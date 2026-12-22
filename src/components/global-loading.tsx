@@ -11,7 +11,6 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
-import styles from "./global-loading.module.css";
 
 const MIN_VISIBLE_MS = 600;
 const MAX_VISIBLE_MS = 8000;
@@ -51,25 +50,15 @@ function parseShownAt(): number {
 }
 
 export default function GlobalLoadingProvider({
-  shopName,
-  logoUrl,
   children,
 }: {
-  shopName: string;
-  logoUrl: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const isAdmin = Boolean(pathname?.startsWith("/admin"));
-  const safeShopName = shopName.trim() || "線上服務";
-  const firstChar = Array.from(safeShopName)[0] ?? "店";
 
-  // SSR 首次輸出就顯示 Loading，避免瀏覽器先畫出純白畫面
-  const [visible, setVisible] = useState(true);
   const [errorVisible, setErrorVisible] = useState(false);
-  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
 
-  const overlayRef = useRef<HTMLDivElement | null>(null);
   const visibleRef = useRef(true);
   const startedAtRef = useRef(0);
   const reasonsRef = useRef<Set<symbol>>(new Set());
@@ -99,6 +88,13 @@ export default function GlobalLoadingProvider({
     }
   }, []);
 
+  const setOverlayVisible = useCallback((next: boolean) => {
+    const overlay = document.getElementById("system-loading");
+    if (!overlay) return;
+    overlay.setAttribute("data-visible", next ? "1" : "0");
+    overlay.setAttribute("aria-hidden", next ? "false" : "true");
+  }, []);
+
   const showError = useCallback(
     (fallbackDismissed = false) => {
       clearErrorTimer();
@@ -119,8 +115,8 @@ export default function GlobalLoadingProvider({
     sessionIdRef.current += 1;
     reasonsRef.current.clear();
     visibleRef.current = false;
-    setVisible(false);
-  }, [clearHideTimer, clearMaxTimer]);
+    setOverlayVisible(false);
+  }, [clearHideTimer, clearMaxTimer, setOverlayVisible]);
 
   const scheduleHideWhenIdle = useCallback(() => {
     if (reasonsRef.current.size > 0) return;
@@ -159,7 +155,7 @@ export default function GlobalLoadingProvider({
       sessionIdRef.current += 1;
       startedAtRef.current = Date.now();
       visibleRef.current = true;
-      setVisible(true);
+      setOverlayVisible(true);
       armMaxTimer(MAX_VISIBLE_MS);
     }
     const sessionId = sessionIdRef.current;
@@ -182,11 +178,12 @@ export default function GlobalLoadingProvider({
     clearHideTimer,
     clearMaxTimer,
     scheduleHideWhenIdle,
+    setOverlayVisible,
   ]);
 
-  // 首次載入：最短顯示 600ms、最長 8 秒；內部換頁（route_progress_pending）不閃 Loading
+  // 接手伺服器輸出的靜態 Loading：首次載入最短 600ms、最長 8 秒；站內換頁不閃 Loading
   useEffect(() => {
-    const overlay = overlayRef.current;
+    const overlay = document.getElementById("system-loading");
     if (!overlay) return;
 
     overlay.setAttribute("data-react-managed", "1");
@@ -196,7 +193,7 @@ export default function GlobalLoadingProvider({
     if (rootEl.getAttribute(SKIP_ATTRIBUTE) === "1") {
       const timer = window.setTimeout(() => {
         visibleRef.current = false;
-        setVisible(false);
+        setOverlayVisible(false);
         rootEl.removeAttribute(SKIP_ATTRIBUTE);
       }, 0);
       return () => window.clearTimeout(timer);
@@ -206,7 +203,8 @@ export default function GlobalLoadingProvider({
     if (overlay.getAttribute("data-visible") === "0") {
       const timer = window.setTimeout(() => {
         visibleRef.current = false;
-        setVisible(false);
+        setOverlayVisible(false);
+        document.getElementById("system-loading-fallback-error")?.remove();
         showError(true);
       }, 0);
       return () => window.clearTimeout(timer);
@@ -232,7 +230,41 @@ export default function GlobalLoadingProvider({
       window.clearTimeout(minTimer);
       reasons.delete(initialReason);
     };
-  }, [armMaxTimer, scheduleHideWhenIdle, showError]);
+  }, [armMaxTimer, scheduleHideWhenIdle, setOverlayVisible, showError]);
+
+  // 靜態 Logo 載入完成才蓋掉首字色塊；失敗時切換首字色塊，避免破圖或空白圓
+  useEffect(() => {
+    const logo = document.querySelector<HTMLElement>(
+      "[data-system-loading-logo]",
+    );
+    const image = logo?.querySelector<HTMLImageElement>("img");
+    if (!logo || !image) return;
+    const markLoaded = () => logo.setAttribute("data-loaded", "1");
+    const markFailed = () => {
+      logo.setAttribute("data-failed", "1");
+      logo.setAttribute("data-loaded", "0");
+    };
+    if (image.complete) {
+      if (image.naturalWidth === 0) markFailed();
+      else markLoaded();
+    }
+    image.addEventListener("load", markLoaded);
+    image.addEventListener("error", markFailed);
+    return () => {
+      image.removeEventListener("load", markLoaded);
+      image.removeEventListener("error", markFailed);
+    };
+  }, []);
+
+  // 讓後台字樣在 client 端路由切換時也能即時顯示／隱藏
+  useEffect(() => {
+    const rootEl = document.documentElement;
+    if (isAdmin) {
+      rootEl.setAttribute("data-admin-route", "1");
+    } else {
+      rootEl.removeAttribute("data-admin-route");
+    }
+  }, [isAdmin]);
 
   useEffect(() => {
     return () => {
@@ -247,65 +279,16 @@ export default function GlobalLoadingProvider({
     [beginLoading],
   );
 
-  const hasLogo = Boolean(logoUrl) && failedLogoUrl !== logoUrl;
-
   return (
     <GlobalLoadingContext.Provider value={contextValue}>
       {children}
 
-      <div
-        id="system-loading"
-        ref={overlayRef}
-        className={`${styles.overlay} ${visible ? styles.visible : styles.hidden}`}
-        data-visible={visible ? "1" : "0"}
-        aria-hidden={!visible}
-        aria-label={`${safeShopName} 載入中`}
-        role="status"
-        aria-live="polite"
-        suppressHydrationWarning
-      >
-        <div className={styles.center}>
-          {hasLogo ? (
-            <span className={styles.logoCircle}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                key={logoUrl}
-                src={logoUrl}
-                alt=""
-                className={styles.logoImage}
-                decoding="async"
-                ref={(node) => {
-                  if (node && node.complete && node.naturalWidth === 0) {
-                    setFailedLogoUrl(logoUrl);
-                  }
-                }}
-                onError={() => setFailedLogoUrl(logoUrl)}
-              />
-            </span>
-          ) : (
-            <span
-              className={`${styles.logoCircle} ${styles.logoFallback} ${styles.serif}`}
-              aria-hidden="true"
-            >
-              {firstChar}
-            </span>
-          )}
-          <p className={`${styles.shopName} ${styles.serif}`}>{safeShopName}</p>
-          {isAdmin && <p className={styles.adminLabel}>管理後台</p>}
-          <div className={styles.dots} aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-        </div>
-      </div>
-
       {errorVisible && (
-        <div className={styles.errorNotice} role="alert">
+        <div className="system-loading-error" role="alert">
           <span>載入時間較長，請檢查網路後重新整理。</span>
           <button
             type="button"
-            className={styles.errorClose}
+            className="system-loading-error__close"
             onClick={() => setErrorVisible(false)}
             aria-label="關閉載入提示"
           >
