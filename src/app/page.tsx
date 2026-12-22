@@ -1,4 +1,6 @@
 import { connection } from "next/server";
+import { getCurrentCustomer } from "@/lib/customer-session";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   buildPublicTree,
   formatBusinessHours,
@@ -24,8 +26,11 @@ export const prefetch = "force-disabled";
 export default async function Home() {
   await connection();
 
-  const result = await getPublicCatalogCached();
-  const shopSettings = await getCurrentShopSettings();
+  const [result, shopSettings, customer] = await Promise.all([
+    getPublicCatalogCached(),
+    getCurrentShopSettings(),
+    getCurrentCustomer(),
+  ]);
 
   if (!result.ok) {
     return (
@@ -145,6 +150,26 @@ export default async function Home() {
       })
     : (shop.logo_url ?? "");
 
+  const favoriteKeys: string[] = [];
+  if (customer) {
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      const { data: favoriteRows, error: favoriteError } = await supabase
+        .from("customer_favorites")
+        .select("item_type, item_id")
+        .eq("shop_id", customer.shopId)
+        .eq("customer_id", customer.id);
+      if (!favoriteError) {
+        for (const row of (favoriteRows ?? []) as {
+          item_type: string;
+          item_id: string;
+        }[]) {
+          favoriteKeys.push(`${row.item_type}-${row.item_id}`);
+        }
+      }
+    }
+  }
+
   const wallShop: WallShop = {
     name: brandName,
     nameEn: brandEn,
@@ -178,6 +203,16 @@ export default async function Home() {
         services={wallServices}
         portfolio={wallPortfolio}
         shop={wallShop}
+        customer={
+          customer
+            ? {
+                name: customer.name || customer.lineDisplayName || "會員",
+                avatarUrl: customer.linePictureUrl,
+                needsPhone: !customer.phone,
+              }
+            : null
+        }
+        initialFavoriteKeys={favoriteKeys}
       />
     </>
   );

@@ -11,6 +11,7 @@ type NavIconName =
   | "return"
   | "deposits"
   | "waitlist"
+  | "notifications"
   | "checkout"
   | "portfolio"
   | "services"
@@ -23,7 +24,11 @@ type NavLink = {
   label: string;
   icon: NavIconName;
   match?: string[];
-  badge?: "depositPending" | "waitlistWaiting" | "returnReminder";
+  badge?:
+    | "depositPending"
+    | "waitlistWaiting"
+    | "returnReminder"
+    | "pendingNotifications";
 };
 
 const LINKS: NavLink[] = [
@@ -49,6 +54,12 @@ const LINKS: NavLink[] = [
     badge: "waitlistWaiting",
   },
   {
+    href: "/admin/notifications",
+    label: "待發送通知",
+    icon: "notifications",
+    badge: "pendingNotifications",
+  },
+  {
     href: "/admin/reports/daily",
     label: "結帳對帳",
     icon: "checkout",
@@ -68,6 +79,7 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/return-list", title: "回客清單" },
   { prefix: "/admin/deposits", title: "訂金核對" },
   { prefix: "/admin/waitlist", title: "候補" },
+  { prefix: "/admin/notifications", title: "待發送通知" },
   { prefix: "/admin/reports", title: "結帳對帳" },
   { prefix: "/admin/checkout", title: "結帳對帳" },
   { prefix: "/admin/portfolio", title: "作品牆" },
@@ -149,6 +161,13 @@ function NavIcon({ name }: { name: NavIconName }) {
           <path d="M12 7.5V12l3 2" />
         </svg>
       );
+    case "notifications":
+      return (
+        <svg {...shared}>
+          <path d="M6 10.5a6 6 0 0 1 12 0c0 4 1.5 5.2 2 5.7H4c.5-.5 2-1.7 2-5.7Z" />
+          <path d="M10 19a2.2 2.2 0 0 0 4 0" />
+        </svg>
+      );
     case "checkout":
       return (
         <svg {...shared}>
@@ -218,11 +237,13 @@ export default function AdminNav({
   depositPendingCount = 0,
   waitlistWaitingCount = 0,
   returnReminderCount = 0,
+  pendingNotificationCount = 0,
   mobileOnly = false,
 }: {
   depositPendingCount?: number;
   waitlistWaitingCount?: number;
   returnReminderCount?: number;
+  pendingNotificationCount?: number;
   mobileOnly?: boolean;
 }) {
   const pathname = usePathname();
@@ -254,6 +275,7 @@ export default function AdminNav({
     if (link.badge === "depositPending") return depositPendingCount;
     if (link.badge === "waitlistWaiting") return waitlistWaitingCount;
     if (link.badge === "returnReminder") return returnReminderCount;
+    if (link.badge === "pendingNotifications") return pendingNotificationCount;
     return 0;
   };
 

@@ -1,0 +1,522 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 0 48px;
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  color: var(--brand);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+}
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.noticeSuccess,
+.noticeError,
+.warningBox {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  border-radius: 14px;
+}
+
+.noticeSuccess {
+  color: #3f6b4f;
+  background: #eff6f0;
+  border: 1px solid #cfe3d4;
+}
+
+.noticeError {
+  color: #8f4038;
+  background: #fbf0ee;
+  border: 1px solid #efd3cf;
+}
+
+.warningBox {
+  color: #8a6a2f;
+  background: #fbf5e8;
+  border: 1px solid #ead8b0;
+}
+
+.quotaCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
+}
+
+.quotaHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.quotaLabel {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
+.quotaValue {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--brand);
+}
+
+.quotaRemain {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-cocoa-soft);
+}
+
+.testButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--brand);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.testButton:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.quotaTrack {
+  width: 100%;
+  height: 8px;
+  background: var(--soft);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.quotaFill {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.quotaError {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #8f4038;
+}
+
+.emptyCard {
+  padding: 24px 18px;
+  text-align: center;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--brand);
+}
+
+.emptyText {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--color-cocoa-soft);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.avatar {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.tonePeach {
+  background: color-mix(in srgb, var(--cat-1) 31%, var(--surface));
+}
+
+.toneSage {
+  background: color-mix(in srgb, var(--cat-3) 32%, var(--surface));
+}
+
+.toneRose {
+  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
+}
+
+.toneSky {
+  background: color-mix(in srgb, var(--cat-4) 26%, var(--surface));
+}
+
+.toneCream {
+  background: color-mix(in srgb, var(--cat-2) 26%, var(--surface));
+}
+
+.identity {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.customerName {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--brand);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cardMeta {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badgeStack {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.kindBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.unboundBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #8f4038;
+  background: #fbf0ee;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.contentBox {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--soft) 24%, var(--surface));
+  border-radius: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.errorReason {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #8f4038;
+  background: #fbf0ee;
+  border: 1px solid #efd3cf;
+  border-radius: 12px;
+  word-break: break-word;
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.skipButton,
+.approveButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 20px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.skipButton {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.skipButton:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.approveButton {
+  color: #ffffff;
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
+.approveButton:hover:not(:disabled) {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
+
+.skipButton:disabled,
+.approveButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.inlineHint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+  text-align: right;
+}
+
+.logSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--brand);
+}
+
+.logEmpty {
+  margin: 0;
+  padding: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+}
+
+.logCard {
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.logRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.logRow:last-child {
+  border-bottom: none;
+}
+
+.logMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.logHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.logSent,
+.logFailed {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.logSent {
+  color: #3f6b4f;
+  background: #eff6f0;
+}
+
+.logFailed {
+  color: #8f4038;
+  background: #fbf0ee;
+}
+
+.logTitle {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.logContent {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.logError {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #8f4038;
+  word-break: break-word;
+}
+
+.logMeta {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-cocoa-soft);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .logMeta {
+    font-size: 11px;
+  }
+
+  .inlineHint {
+    text-align: left;
+  }
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { LineLoginButton } from "@/components/line-auth-provider";
+import { toggleFavoriteAction, type FavoriteItemType } from "./favorites-actions";
 import CustomerAvatar from "./customer-avatar";
 import styles from "./page.module.css";
 
@@ -41,13 +43,19 @@ export type WallPortfolio = {
   rootId: string | null;
 };
 
+type WallCustomer = {
+  name: string;
+  avatarUrl: string | null;
+  needsPhone: boolean;
+};
+
 type HomeWallProps = {
   categories: WallCategory[];
   services: WallService[];
   portfolio: WallPortfolio[];
   shop: WallShop;
-  // 預留給之後 LINE 登入串接的客人頭像網址；未提供時顯示預設頭像
-  avatarUrl?: string | null;
+  customer?: WallCustomer | null;
+  initialFavoriteKeys?: string[];
 };
 
 type WallItem =
@@ -141,11 +149,17 @@ export default function HomeWall({
   services,
   portfolio,
   shop,
-  avatarUrl = null,
+  customer = null,
+  initialFavoriteKeys = [],
 }: HomeWallProps) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
-  const [liked, setLiked] = useState<Record<string, boolean>>({});
+  const [liked, setLiked] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const key of initialFavoriteKeys) initial[key] = true;
+    return initial;
+  });
   const [toast, setToast] = useState<string | null>(null);
+  const [favoritePending, setFavoritePending] = useState<Record<string, boolean>>({});
   const [headerHidden, setHeaderHidden] = useState(false);
   const [failedHeaderBgUrl, setFailedHeaderBgUrl] = useState<string | null>(
     null,
@@ -205,12 +219,43 @@ export default function HomeWall({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const toggleLike = (key: string) => {
-    setLiked((prev) => ({ ...prev, [key]: !prev[key] }));
+  const showToast = (message: string) => {
+    setToast(message);
   };
 
-  const showComingSoon = (label: string) => {
-    setToast(`${label}即將開放，敬請期待。`);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const toggleLike = async (
+    key: string,
+    persist?: { type: FavoriteItemType; id: string },
+  ) => {
+    const nextLiked = !liked[key];
+    if (!customer || !persist) {
+      setLiked((prev) => ({ ...prev, [key]: nextLiked }));
+      if (!customer) showToast("登入 LINE 後即可永久收藏作品。");
+      return;
+    }
+    if (favoritePending[key]) return;
+    setLiked((prev) => ({ ...prev, [key]: nextLiked }));
+    setFavoritePending((prev) => ({ ...prev, [key]: true }));
+    try {
+      const result = await toggleFavoriteAction(persist);
+      if (!result.ok) {
+        setLiked((prev) => ({ ...prev, [key]: !nextLiked }));
+        showToast(result.error);
+        return;
+      }
+      setLiked((prev) => ({ ...prev, [key]: result.liked }));
+    } catch {
+      setLiked((prev) => ({ ...prev, [key]: !nextLiked }));
+      showToast("收藏操作失敗，請稍後再試。");
+    } finally {
+      setFavoritePending((prev) => ({ ...prev, [key]: false }));
+    }
   };
 
   const activeCategoryEntry = categories.find(
@@ -357,14 +402,26 @@ export default function HomeWall({
               </div>
             </div>
 
-            {/* 原生連結：確保每次進入都向伺服器取得最新資料 */}
-            <a
-              href="/my-bookings"
-              className={styles.avatarLink}
-              aria-label="我的預約"
-            >
-              <CustomerAvatar avatarUrl={avatarUrl} />
-            </a>
+            {customer ? (
+              // 原生連結：確保每次進入都向伺服器取得最新資料
+              <a
+                href="/wallet"
+                className={styles.accountLink}
+                aria-label={`會員錢包，${customer.name || "會員"}`}
+              >
+                <CustomerAvatar
+                  avatarUrl={customer.avatarUrl}
+                  alt={customer.name || "會員頭像"}
+                />
+                <span className={styles.accountName}>
+                  {customer.name || "會員"}
+                </span>
+              </a>
+            ) : (
+              <LineLoginButton className={styles.headerLoginButton}>
+                LINE 登入
+              </LineLoginButton>
+            )}
           </div>
         </header>
 
@@ -448,7 +505,12 @@ export default function HomeWall({
                         </a>
                         <HeartButton
                           liked={Boolean(liked[item.key])}
-                          onToggle={() => toggleLike(item.key)}
+                          onToggle={() =>
+                            void toggleLike(item.key, {
+                              type: "portfolio",
+                              id: work.id,
+                            })
+                          }
                           label={work.title || "作品"}
                         />
                       </div>
@@ -500,7 +562,12 @@ export default function HomeWall({
                     </a>
                     <HeartButton
                       liked={Boolean(liked[item.key])}
-                      onToggle={() => toggleLike(item.key)}
+                      onToggle={() =>
+                        void toggleLike(item.key, {
+                          type: "service",
+                          id: service.id,
+                        })
+                      }
                       label={service.name}
                     />
                   </article>
@@ -528,7 +595,7 @@ export default function HomeWall({
                     </div>
                     <HeartButton
                       liked={Boolean(liked[item.key])}
-                      onToggle={() => toggleLike(item.key)}
+                      onToggle={() => void toggleLike(item.key)}
                       label="儲值回饋活動"
                     />
                   </article>
@@ -565,7 +632,7 @@ export default function HomeWall({
                   </div>
                   <HeartButton
                     liked={Boolean(liked[item.key])}
-                    onToggle={() => toggleLike(item.key)}
+                    onToggle={() => void toggleLike(item.key)}
                     label="店家資訊"
                   />
                 </article>
@@ -660,11 +727,7 @@ export default function HomeWall({
             <span>我的預約</span>
           </a>
 
-          <button
-            type="button"
-            className={styles.navItem}
-            onClick={() => showComingSoon("會員錢包")}
-          >
+          <a href="/wallet" className={styles.navItem}>
             <svg
               viewBox="0 0 24 24"
               width="22"
@@ -680,7 +743,7 @@ export default function HomeWall({
               <path d="M3 10h18M16 15h2" />
             </svg>
             <span>會員錢包</span>
-          </button>
+          </a>
         </div>
       </nav>
     </div>

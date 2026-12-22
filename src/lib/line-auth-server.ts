@@ -1,0 +1,350 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getLineLoginConfig } from "./line-config";
+import type { CurrentCustomer } from "./customer-session";
+
+export type LineVerifyResult =
+  | {
+      ok: true;
+      lineUserId: string;
+      displayName: string;
+      pictureUrl: string;
+    }
+  | { ok: false; error: string };
+
+export function normalizeCustomerPhone(value: string): string {
+  return String(value ?? "").replace(/[\s-]/g, "");
+}
+
+export function isValidCustomerPhone(value: string): boolean {
+  return /^09\d{8}$/.test(value);
+}
+
+export async function loadActiveShop(
+  supabase: SupabaseClient,
+): Promise<{ id: string; name: string } | null> {
+  const { data, error } = await supabase
+    .from("shops")
+    .select("id, name")
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return { id: String(data.id), name: String(data.name ?? "") };
+}
+
+// 只信任 LINE 官方 verify API 的結果，絕不使用前端傳來的 userId
+export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResult> {
+  const config = getLineLoginConfig();
+  if (!config.enabled) {
+    return { ok: false, error: "LINE 登入尚未設定，請稍後再試。" };
+  }
+  const token = String(idToken ?? "").trim();
+  if (!token) return { ok: false, error: "缺少 LINE 驗證資訊，請重新登入。" };
+
+  try {
+    const response = await fetch(`${config.apiBase}/oauth2/v2.1/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        id_token: token,
+        client_id: config.channelId,
+      }).toString(),
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+
+    const data = (await response.json().catch(() => null)) as {
+      sub?: unknown;
+      aud?: unknown;
+      exp?: unknown;
+      name?: unknown;
+      picture?: unknown;
+      error_description?: unknown;
+    } | null;
+
+    if (!response.ok || !data) {
+      return { ok: false, error: "LINE 驗證失敗，請重新登入。" };
+    }
+    const lineUserId = typeof data.sub === "string" ? data.sub.trim() : "";
+    if (!lineUserId) {
+      return { ok: false, error: "LINE 驗證失敗，請重新登入。" };
+    }
+    if (typeof data.aud === "string" && data.aud !== config.channelId) {
+      return { ok: false, error: "LINE 驗證頻道不符，請聯絡店家。" };
+    }
+    if (
+      typeof data.aud === "object" &&
+      Array.isArray(data.aud) &&
+      !data.aud.includes(config.channelId)
+    ) {
+      return { ok: false, error: "LINE 驗證頻道不符，請聯絡店家。" };
+    }
+    if (typeof data.exp === "number" && data.exp * 1000 <= Date.now()) {
+      return { ok: false, error: "LINE 登入已過期，請重新登入。" };
+    }
+
+    return {
+      ok: true,
+      lineUserId,
+      displayName:
+        typeof data.name === "string" && data.name.trim()
+          ? data.name.trim()
+          : "LINE 會員",
+      pictureUrl: typeof data.picture === "string" ? data.picture : "",
+    };
+  } catch {
+    return { ok: false, error: "LINE 驗證服務暫時無法使用，請稍後再試。" };
+  }
+}
+
+type CustomerRow = {
+  id: string;
+  shop_id: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  line_user_id: string | null;
+  line_display_name?: string | null;
+  line_picture_url?: string | null;
+};
+
+const CUSTOMER_SELECT =
+  "id, shop_id, name, phone, email, line_user_id, line_display_name, line_picture_url";
+
+function mapCustomer(row: CustomerRow): CurrentCustomer {
+  return {
+    id: String(row.id),
+    shopId: String(row.shop_id),
+    name: String(row.name ?? ""),
+    phone: typeof row.phone === "string" ? row.phone : null,
+    email: typeof row.email === "string" ? row.email : null,
+    lineUserId: typeof row.line_user_id === "string" ? row.line_user_id : null,
+    lineDisplayName:
+      typeof row.line_display_name === "string" ? row.line_display_name : null,
+    linePictureUrl:
+      typeof row.line_picture_url === "string" ? row.line_picture_url : null,
+  };
+}
+
+export type ResolveLineCustomerResult =
+  | { ok: true; customer: CurrentCustomer; needsPhone: boolean }
+  | { ok: false; code: "conflict" | "error"; error: string };
+
+const CONFLICT_BOUND_OTHER_LINE =
+  "這支手機對應的會員已綁定其他 LINE 帳號，請聯絡店家協助處理。";
+const CONFLICT_LINE_USED =
+  "這個 LINE 帳號已綁定其他會員，同一 LINE 不可綁定兩位客人，請聯絡店家協助處理。";
+
+async function findBoundByLine(
+  supabase: SupabaseClient,
+  shopId: string,
+  lineUserId: string,
+): Promise<CustomerRow | null> {
+  const { data, error } = await supabase
+    .from("customers")
+    .select(CUSTOMER_SELECT)
+    .eq("shop_id", shopId)
+    .eq("line_user_id", lineUserId)
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as CustomerRow;
+}
+
+export async function findBoundLineCustomer(
+  supabase: SupabaseClient,
+  shopId: string,
+  lineUserId: string,
+): Promise<CurrentCustomer | null> {
+  const bound = await findBoundByLine(supabase, shopId, lineUserId);
+  return bound ? mapCustomer(bound) : null;
+}
+
+async function findCustomersByPhone(
+  supabase: SupabaseClient,
+  shopId: string,
+  phone: string,
+): Promise<CustomerRow[]> {
+  const phonePattern = `${phone.split("").join("%")}%`;
+  const { data, error } = await supabase
+    .from("customers")
+    .select(CUSTOMER_SELECT)
+    .eq("shop_id", shopId)
+    .ilike("phone", phonePattern)
+    .limit(20);
+  if (error) return [];
+  return ((data ?? []) as CustomerRow[]).filter(
+    (row) => normalizeCustomerPhone(String(row.phone ?? "")) === phone,
+  );
+}
+
+async function bindExistingCustomer(
+  supabase: SupabaseClient,
+  customerId: string,
+  input: {
+    lineUserId: string;
+    displayName: string;
+    pictureUrl: string;
+  },
+): Promise<{ ok: true; customer: CustomerRow } | { ok: false; conflict: boolean }> {
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("customers")
+    .update({
+      line_user_id: input.lineUserId,
+      line_display_name: input.displayName,
+      line_picture_url: input.pictureUrl || null,
+      updated_at: nowIso,
+    })
+    .eq("id", customerId)
+    .is("line_user_id", null)
+    .select(CUSTOMER_SELECT)
+    .maybeSingle();
+  if (error) {
+    return { ok: false, conflict: error.code === "23505" };
+  }
+  if (!data) return { ok: false, conflict: true };
+  return { ok: true, customer: data as CustomerRow };
+}
+
+async function createCustomerWithLine(
+  supabase: SupabaseClient,
+  input: {
+    shopId: string;
+    lineUserId: string;
+    displayName: string;
+    pictureUrl: string;
+    phone: string | null;
+  },
+): Promise<{ ok: true; customer: CustomerRow } | { ok: false; code?: string; message?: string }> {
+  const { data, error } = await supabase
+    .from("customers")
+    .insert({
+      shop_id: input.shopId,
+      name: input.displayName || "LINE 會員",
+      phone: input.phone,
+      line_user_id: input.lineUserId,
+      line_display_name: input.displayName,
+      line_picture_url: input.pictureUrl || null,
+    })
+    .select(CUSTOMER_SELECT)
+    .maybeSingle();
+  if (error || !data) {
+    return { ok: false, code: error?.code, message: error?.message };
+  }
+  return { ok: true, customer: data as CustomerRow };
+}
+
+// 綁定規則：
+// 1. 以 LINE userId 找 customers.line_user_id，已綁定直接使用該客人
+// 2. 未綁定時，若手機對得上既有且未綁定的客人 → 綁到該客人
+// 3. 手機對到已綁其他 LINE 的客人 → 衝突
+// 4. 對不上 → 建立新客人（無手機時回傳 needsPhone，提醒補手機）
+export async function resolveLineCustomer(
+  supabase: SupabaseClient,
+  input: {
+    shopId: string;
+    lineUserId: string;
+    displayName: string;
+    pictureUrl: string;
+    phone?: string | null;
+  },
+): Promise<ResolveLineCustomerResult> {
+  const bound = await findBoundByLine(supabase, input.shopId, input.lineUserId);
+  if (bound) {
+    return { ok: true, customer: mapCustomer(bound), needsPhone: !bound.phone };
+  }
+
+  const phoneRaw = normalizeCustomerPhone(String(input.phone ?? ""));
+  const phone = phoneRaw ? phoneRaw : null;
+
+  if (phone) {
+    const candidates = await findCustomersByPhone(supabase, input.shopId, phone);
+    if (candidates.length > 0) {
+      const sameLine = candidates.find(
+        (row) => row.line_user_id === input.lineUserId,
+      );
+      if (sameLine) {
+        return {
+          ok: true,
+          customer: mapCustomer(sameLine),
+          needsPhone: false,
+        };
+      }
+      const boundOther = candidates.find((row) => Boolean(row.line_user_id));
+      if (boundOther) {
+        return { ok: false, code: "conflict", error: CONFLICT_BOUND_OTHER_LINE };
+      }
+      const target = candidates[0];
+      const bindResult = await bindExistingCustomer(supabase, target.id, {
+        lineUserId: input.lineUserId,
+        displayName: input.displayName,
+        pictureUrl: input.pictureUrl,
+      });
+      if (bindResult.ok) {
+        return {
+          ok: true,
+          customer: mapCustomer(bindResult.customer),
+          needsPhone: false,
+        };
+      }
+      const racedBound = await findBoundByLine(
+        supabase,
+        input.shopId,
+        input.lineUserId,
+      );
+      if (racedBound) {
+        return {
+          ok: true,
+          customer: mapCustomer(racedBound),
+          needsPhone: !racedBound.phone,
+        };
+      }
+      return { ok: false, code: "conflict", error: CONFLICT_LINE_USED };
+    }
+  }
+
+  const created = await createCustomerWithLine(supabase, {
+    shopId: input.shopId,
+    lineUserId: input.lineUserId,
+    displayName: input.displayName,
+    pictureUrl: input.pictureUrl,
+    phone,
+  });
+  if (created.ok) {
+    return {
+      ok: true,
+      customer: mapCustomer(created.customer),
+      needsPhone: !created.customer.phone,
+    };
+  }
+
+  if (created.code === "23505") {
+    const raced = await findBoundByLine(
+      supabase,
+      input.shopId,
+      input.lineUserId,
+    );
+    if (raced) {
+      return {
+        ok: true,
+        customer: mapCustomer(raced),
+        needsPhone: !raced.phone,
+      };
+    }
+    if (phone) {
+      const phoneRows = await findCustomersByPhone(supabase, input.shopId, phone);
+      if (phoneRows.some((row) => Boolean(row.line_user_id))) {
+        return { ok: false, code: "conflict", error: CONFLICT_BOUND_OTHER_LINE };
+      }
+    }
+    return { ok: false, code: "conflict", error: CONFLICT_LINE_USED };
+  }
+
+  return {
+    ok: false,
+    code: "error",
+    error: "建立會員資料失敗，請稍後再試。",
+  };
+}

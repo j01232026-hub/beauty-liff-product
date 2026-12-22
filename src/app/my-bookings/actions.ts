@@ -16,6 +16,10 @@ import {
   type AvailabilityHour,
   type BusyItem,
 } from "@/lib/availability";
+import {
+  getCurrentCustomer,
+  type CurrentCustomer,
+} from "@/lib/customer-session";
 import { computeCancelDepositUpdate } from "@/lib/deposit-server";
 import { normalizeDepositStatus } from "@/lib/deposit";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -117,11 +121,68 @@ async function getShop(supabase: SupabaseClient) {
   } | null;
 }
 
+type OwnershipScope = {
+  phone: string | null;
+  customerIds: string[];
+  session: boolean;
+};
+
+async function findCustomerIdsByPhone(
+  supabase: SupabaseClient,
+  shopId: string,
+  phone: string,
+): Promise<string[]> {
+  const phonePattern = `${phone.split("").join("%")}%`;
+  const { data: customerRows } = await supabase
+    .from("customers")
+    .select("id, phone")
+    .eq("shop_id", shopId)
+    .ilike("phone", phonePattern)
+    .limit(20);
+  return ((customerRows ?? []) as { id: string; phone: string | null }[])
+    .filter((row) => normalizePhone(String(row.phone ?? "")) === phone)
+    .map((row) => row.id);
+}
+
+// 登入後一律以 session 客人為準，忽略前端傳入的手機；未登入才走原本手機查詢流程
+async function resolveOwnershipScope(
+  supabase: SupabaseClient,
+  shopId: string,
+  phoneInput: string,
+): Promise<{ ok: true; scope: OwnershipScope } | { ok: false; error: string }> {
+  const customer = await getCurrentCustomer();
+  if (customer) {
+    if (customer.shopId !== shopId) {
+      return { ok: false, error: "登入資料與店家不符，請重新登入。" };
+    }
+    return {
+      ok: true,
+      scope: {
+        phone: customer.phone ? normalizePhone(customer.phone) : null,
+        customerIds: [customer.id],
+        session: true,
+      },
+    };
+  }
+  const phone = normalizePhone(String(phoneInput ?? ""));
+  if (!/^09\d{8}$/.test(phone)) {
+    return { ok: false, error: "手機格式不正確。" };
+  }
+  return {
+    ok: true,
+    scope: {
+      phone,
+      customerIds: await findCustomerIdsByPhone(supabase, shopId, phone),
+      session: false,
+    },
+  };
+}
+
 async function findOwnedAppointment(
   supabase: SupabaseClient,
   shopId: string,
   appointmentId: string,
-  phone: string,
+  scope: OwnershipScope,
 ) {
   const { data } = await supabase
     .from("appointments")
@@ -132,7 +193,13 @@ async function findOwnedAppointment(
     .eq("shop_id", shopId)
     .maybeSingle();
   if (!data) return null;
-  if (normalizePhone(String(data.customer_phone ?? "")) !== phone) return null;
+  const ownedByCustomer =
+    Boolean(data.customer_id) &&
+    scope.customerIds.includes(String(data.customer_id));
+  const ownedByPhone =
+    Boolean(scope.phone) &&
+    normalizePhone(String(data.customer_phone ?? "")) === scope.phone;
+  if (!ownedByCustomer && !ownedByPhone) return null;
   return data as {
     id: string;
     shop_id: string;
@@ -151,49 +218,98 @@ async function findOwnedAppointment(
   };
 }
 
-export async function lookupMyBookingsAction(
+type BookingRow = {
+  id: string;
+  service_name: string;
+  staff_id: string | null;
+  starts_at: string;
+  ends_at: string;
+  price_snapshot: number | null;
+  status: string;
+  customer_id?: string | null;
+  customer_phone: string | null;
+  deposit_amount?: number | null;
+  deposit_status?: string | null;
+  deposit_due_at?: string | null;
+  transfer_last5?: string | null;
+};
+
+async function lookupBookingsInternal(
   phoneInput: string,
+  sessionCustomer: CurrentCustomer | null,
 ): Promise<LookupBookingsResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
 
-  const phone = normalizePhone(phoneInput);
-  if (!/^09\d{8}$/.test(phone)) {
+  const rawPhone = sessionCustomer
+    ? normalizePhone(String(sessionCustomer.phone ?? ""))
+    : normalizePhone(phoneInput);
+  const phone = /^09\d{8}$/.test(rawPhone) ? rawPhone : "";
+  if (!sessionCustomer && !phone) {
     return { ok: false, error: "請輸入手機號碼，例如 0912345678。" };
   }
 
   const shop = await getShop(supabase);
   if (!shop) return { ok: false, error: "找不到店家資料。" };
+  if (sessionCustomer && sessionCustomer.shopId !== shop.id) {
+    return { ok: false, error: "登入資料與店家不符，請重新登入。" };
+  }
+
+  const customerIds = sessionCustomer
+    ? [sessionCustomer.id]
+    : phone
+      ? await findCustomerIdsByPhone(supabase, shop.id, phone)
+      : [];
 
   // 以數位間隔比對，可涵蓋含空格或連字號的舊格式手機
-  const phonePattern = `${phone.split("").join("%")}%`;
-  const { data: rows, error } = await supabase
-    .from("appointments")
-    .select(
-      "id, service_name, staff_id, starts_at, ends_at, price_snapshot, status, customer_phone, deposit_amount, deposit_status, deposit_due_at, transfer_last5",
-    )
-    .eq("shop_id", shop.id)
-    .ilike("customer_phone", phonePattern)
-    .order("starts_at", { ascending: true })
-    .limit(100);
+  const phonePattern = phone ? `${phone.split("").join("%")}%` : "";
+  const appointmentSelect =
+    "id, service_name, staff_id, starts_at, ends_at, price_snapshot, status, customer_id, customer_phone, deposit_amount, deposit_status, deposit_due_at, transfer_last5";
+  const [byCustomerRes, byPhoneRes] = await Promise.all([
+    customerIds.length > 0
+      ? supabase
+          .from("appointments")
+          .select(appointmentSelect)
+          .eq("shop_id", shop.id)
+          .in("customer_id", customerIds)
+          .order("starts_at", { ascending: true })
+          .limit(100)
+      : Promise.resolve({ data: [], error: null }),
+    phone && !sessionCustomer
+      ? supabase
+          .from("appointments")
+          .select(appointmentSelect)
+          .eq("shop_id", shop.id)
+          .ilike("customer_phone", phonePattern)
+          .order("starts_at", { ascending: true })
+          .limit(100)
+      : phone && sessionCustomer
+        ? supabase
+            .from("appointments")
+            .select(appointmentSelect)
+            .eq("shop_id", shop.id)
+            .ilike("customer_phone", phonePattern)
+            .order("starts_at", { ascending: true })
+            .limit(100)
+        : Promise.resolve({ data: [], error: null }),
+  ]);
 
-  if (error) return { ok: false, error: "查詢預約失敗，請稍後再試。" };
+  if (byCustomerRes.error && byPhoneRes.error) {
+    return { ok: false, error: "查詢預約失敗，請稍後再試。" };
+  }
 
-  const matched = ((rows ?? []) as {
-    id: string;
-    service_name: string;
-    staff_id: string | null;
-    starts_at: string;
-    ends_at: string;
-    price_snapshot: number | null;
-    status: string;
-    customer_phone: string | null;
-    deposit_amount?: number | null;
-    deposit_status?: string | null;
-    deposit_due_at?: string | null;
-    transfer_last5?: string | null;
-  }[]).filter(
-    (row) => normalizePhone(String(row.customer_phone ?? "")) === phone,
+  const merged = new Map<string, BookingRow>();
+  for (const row of (byCustomerRes.data ?? []) as BookingRow[]) {
+    merged.set(row.id, row);
+  }
+  for (const row of (byPhoneRes.data ?? []) as BookingRow[]) {
+    if (phone && normalizePhone(String(row.customer_phone ?? "")) !== phone) {
+      continue;
+    }
+    merged.set(row.id, row);
+  }
+  const matched = Array.from(merged.values()).sort(
+    (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime(),
   );
 
   const staffIds = Array.from(
@@ -236,22 +352,9 @@ export async function lookupMyBookingsAction(
     transferLast5: row.transfer_last5 ?? null,
   }));
 
-  // 我的候補：以手機對應客人檔案，列出 waiting / offered 候補
+  // 我的候補：登入以 session 客人 id、未登入以手機對應客人檔案
   const waitlist: MyWaitlistItem[] = [];
   try {
-    const { data: customerRows } = await supabase
-      .from("customers")
-      .select("id, phone")
-      .eq("shop_id", shop.id)
-      .ilike("phone", phonePattern)
-      .limit(20);
-    const customerIds = ((customerRows ?? []) as {
-      id: string;
-      phone: string | null;
-    }[])
-      .filter((row) => normalizePhone(String(row.phone ?? "")) === phone)
-      .map((row) => row.id);
-
     if (customerIds.length > 0) {
       const { data: entryRows, error: waitlistError } = await supabase
         .from("waitlist_entries")
@@ -363,32 +466,40 @@ export async function lookupMyBookingsAction(
   return { ok: true, phone, bookings, waitlist };
 }
 
+export async function lookupMyBookingsAction(
+  phoneInput: string,
+): Promise<LookupBookingsResult> {
+  // 已登入者一律查自己，不可用參數查看別人資料
+  const sessionCustomer = await getCurrentCustomer();
+  if (sessionCustomer) {
+    return lookupBookingsInternal("", sessionCustomer);
+  }
+  return lookupBookingsInternal(phoneInput, null);
+}
+
+export async function lookupMyBookingsForSessionAction(): Promise<LookupBookingsResult> {
+  const sessionCustomer = await getCurrentCustomer();
+  if (!sessionCustomer) {
+    return { ok: false, error: "請先使用 LINE 登入。" };
+  }
+  return lookupBookingsInternal("", sessionCustomer);
+}
+
 export async function cancelMyWaitlistEntryAction(input: {
   phone: string;
   entryId: string;
 }): Promise<SimpleActionResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
-  const phone = normalizePhone(String(input.phone ?? ""));
-  if (!/^09\d{8}$/.test(phone)) {
-    return { ok: false, error: "手機格式不正確。" };
-  }
   const shop = await getShop(supabase);
   if (!shop) return { ok: false, error: "找不到店家資料。" };
-
-  const phonePattern = `${phone.split("").join("%")}%`;
-  const { data: customerRows } = await supabase
-    .from("customers")
-    .select("id, phone")
-    .eq("shop_id", shop.id)
-    .ilike("phone", phonePattern)
-    .limit(20);
-  const customerIds = ((customerRows ?? []) as {
-    id: string;
-    phone: string | null;
-  }[])
-    .filter((row) => normalizePhone(String(row.phone ?? "")) === phone)
-    .map((row) => row.id);
+  const scopeResult = await resolveOwnershipScope(
+    supabase,
+    shop.id,
+    String(input.phone ?? ""),
+  );
+  if (!scopeResult.ok) return scopeResult;
+  const { customerIds } = scopeResult.scope;
   if (customerIds.length === 0) {
     return { ok: false, error: "找不到這筆候補資料。" };
   }
@@ -433,19 +544,20 @@ export async function cancelMyBookingAction(input: {
 }): Promise<SimpleActionResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
-
-  const phone = normalizePhone(input.phone);
-  if (!/^09\d{8}$/.test(phone)) {
-    return { ok: false, error: "手機格式不正確。" };
-  }
   const shop = await getShop(supabase);
   if (!shop) return { ok: false, error: "找不到店家資料。" };
+  const scopeResult = await resolveOwnershipScope(
+    supabase,
+    shop.id,
+    String(input.phone ?? ""),
+  );
+  if (!scopeResult.ok) return scopeResult;
 
   const appointment = await findOwnedAppointment(
     supabase,
     shop.id,
     input.appointmentId,
-    phone,
+    scopeResult.scope,
   );
   if (!appointment) return { ok: false, error: "找不到這筆預約。" };
   if (appointment.status !== "confirmed") {
@@ -508,19 +620,20 @@ export async function getRescheduleOptionsAction(input: {
 }): Promise<RescheduleOptionsResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
-
-  const phone = normalizePhone(input.phone);
-  if (!/^09\d{8}$/.test(phone)) {
-    return { ok: false, error: "手機格式不正確。" };
-  }
   const shop = await getShop(supabase);
   if (!shop) return { ok: false, error: "找不到店家資料。" };
+  const scopeResult = await resolveOwnershipScope(
+    supabase,
+    shop.id,
+    String(input.phone ?? ""),
+  );
+  if (!scopeResult.ok) return scopeResult;
 
   const appointment = await findOwnedAppointment(
     supabase,
     shop.id,
     input.appointmentId,
-    phone,
+    scopeResult.scope,
   );
   if (!appointment) return { ok: false, error: "找不到這筆預約。" };
   if (
@@ -646,11 +759,6 @@ export async function rescheduleMyBookingAction(input: {
 }): Promise<SimpleActionResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
-
-  const phone = normalizePhone(input.phone);
-  if (!/^09\d{8}$/.test(phone)) {
-    return { ok: false, error: "手機格式不正確。" };
-  }
   const parsedDate = parseDateString(input.date);
   if (!parsedDate) return { ok: false, error: "日期格式不正確。" };
   const today = todayInTaipei();
@@ -664,12 +772,18 @@ export async function rescheduleMyBookingAction(input: {
 
   const shop = await getShop(supabase);
   if (!shop) return { ok: false, error: "找不到店家資料。" };
+  const scopeResult = await resolveOwnershipScope(
+    supabase,
+    shop.id,
+    String(input.phone ?? ""),
+  );
+  if (!scopeResult.ok) return scopeResult;
 
   const appointment = await findOwnedAppointment(
     supabase,
     shop.id,
     input.appointmentId,
-    phone,
+    scopeResult.scope,
   );
   if (!appointment) return { ok: false, error: "找不到這筆預約。" };
   if (appointment.status !== "confirmed") {

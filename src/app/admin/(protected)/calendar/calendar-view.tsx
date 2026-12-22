@@ -35,6 +35,7 @@ import {
   createAppointmentAction,
   createBlockAction,
   deleteBlockAction,
+  rescheduleAppointmentAction,
   waiveAppointmentDepositAction,
 } from "./actions";
 import styles from "./calendar.module.css";
@@ -1429,11 +1430,43 @@ function AppointmentDetailModal({
   onDone: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [rescheduling, setRescheduling] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const start = isoToTaipeiParts(appointment.startsAt);
   const end = isoToTaipeiParts(appointment.endsAt);
+
+  const handleReschedule = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending) return;
+    if (!rescheduleDate || !rescheduleTime) {
+      setError("請選擇新的日期與時間。");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    let result;
+    try {
+      result = await rescheduleAppointmentAction({
+        appointmentId: appointment.id,
+        date: rescheduleDate,
+        startTime: rescheduleTime,
+      });
+    } catch {
+      setError("改期失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
+    if (result.ok) {
+      onDone();
+      return;
+    }
+    setError(result.error);
+  };
 
   const handleCancel = async () => {
     if (pending) return;
@@ -1594,6 +1627,57 @@ function AppointmentDetailModal({
               </BusyButton>
             </div>
           </div>
+        ) : rescheduling ? (
+          <form className={styles.confirmBox} onSubmit={handleReschedule}>
+            <p className={styles.confirmText}>
+              選擇新的日期與開始時間（維持原美容師與服務時長），改期後會建立 LINE 待核准通知。
+            </p>
+            <div className={styles.fieldRow}>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>新日期</span>
+                <input
+                  type="date"
+                  className={styles.input}
+                  value={rescheduleDate}
+                  onChange={(event) => setRescheduleDate(event.target.value)}
+                  disabled={pending}
+                  required
+                />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>開始時間</span>
+                <input
+                  type="time"
+                  className={styles.input}
+                  step={1800}
+                  value={rescheduleTime}
+                  onChange={(event) => setRescheduleTime(event.target.value)}
+                  disabled={pending}
+                  required
+                />
+              </label>
+            </div>
+            <div className={styles.buttonRow}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => {
+                  setRescheduling(false);
+                  setError(null);
+                }}
+                disabled={pending}
+              >
+                返回
+              </button>
+              <BusyButton
+                type="submit"
+                className={styles.primaryButton}
+                busy={pending}
+              >
+                確認改期
+              </BusyButton>
+            </div>
+          </form>
         ) : (
           <>
             {canWaiveDeposit && (
@@ -1613,6 +1697,20 @@ function AppointmentDetailModal({
             >
               結帳
             </a>
+            <BusyButton
+              type="button"
+              className={styles.primaryButton}
+              busy={false}
+              onClick={() => {
+                setRescheduleDate(start.date);
+                setRescheduleTime(start.time);
+                setRescheduling(true);
+                setConfirming(false);
+                setError(null);
+              }}
+            >
+              改期
+            </BusyButton>
             <div className={styles.buttonRow}>
               <button
                 type="button"

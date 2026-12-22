@@ -422,6 +422,25 @@
   - 真實首頁截圖：有特色的 photo1 顯示第二列特色與第三列價格 `NT$ 300`；其他未填特色的作品卡僅顯示名稱列＋價格列、無空白列且高度自然較短。
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過；本次無新增 migration，未更動資料庫資料。
 
+### M33 LINE 登入綁定＋緊急通知佇列（待發送通知）
+- **環境變數與 Provider 抽象**：新增 `src/lib/line-config.ts`，所有憑證僅由環境變數讀取（`LINE_LOGIN_CHANNEL_ID`、`LINE_LOGIN_CHANNEL_SECRET`、`NEXT_PUBLIC_LIFF_ID`、`LINE_MESSAGING_ACCESS_TOKEN`），程式不硬編碼；端點可用 `LINE_LOGIN_API_BASE_URL`／`LINE_MESSAGING_API_BASE_URL`／`NEXT_PUBLIC_LIFF_SDK_URL` 覆寫，日後換公司 Provider 只需改環境變數。缺變數時 LINE 登入與發送功能自動停用，頁面與 API 顯示友善提示，不報錯、不白屏；原有手機查詢預約與直接預約流程不變。
+- **LINE 登入綁定**：
+  - 新增 `/api/auth/line`、`/api/auth/line/complete`、`/api/auth/line/logout`、`/api/auth/line/phone`：前端以 LIFF（`liff.init`＋`liff.login`）取得 `idToken`，後端呼叫 LINE verify API 驗證（只信任 `sub`／`name`／`picture`，不接受前端傳入的 userId）後才簽發 session cookie（`httpOnly`＋`Secure`＋`SameSite=Lax`，30 天，HMAC 簽章）。
+  - 綁定規則：先以 `customers.line_user_id` 找已綁客人；首次登入以手機對應既有未綁定客人綁定；手機對到已綁其他 LINE 的客人顯示衝突訊息；對不上建立新客人（回應 `needsPhone` 引導補手機）；unique partial index 防止同一 LINE 綁兩位客人。登入授權待補手機使用 10 分鐘簽章暫存 token。
+  - 客人端：`LineAuthProvider`（掛根 layout）負責 LIFF 登入、授權返回自動完成、補手機彈窗與全域提示；首頁表頭／我的預約未登入顯示「LINE 登入」，登入後顯示 LINE 大頭照與名稱；新增 `/wallet` 會員錢包（三帳戶餘額、售後權益、錢包紀錄、補填／更新手機、登出）；`/my-bookings` 登入後自動載入本人預約與候補免輸入手機，保留未登入既有手機查詢；所有客人動作以 session 客人為準，已登入時忽略前端傳入手機，防止改參數看別人資料。
+  - 愛心收藏：新增 `customer_favorites` 與 `toggleFavoriteAction`（session 客人＋驗證項目屬店家）；登入後首頁作品／服務愛心持久化，未登入維持本機切換並提示登入。
+- **緊急通知佇列**：
+  - 新增 `notification_queue`（`kind`、`content`、`status` 待核准 `pending`／已發送 `sent`／已略過 `skipped`、`operator`、`error`、`send_attempts`、關聯 `appointment_id`／`waitlist_entry_id`、`dedupe_key`、`created_at`／`sent_at`）與 `line_push_logs`（每次發送嘗試紀錄 `sent`／`failed`，月度額度以成功筆數計）。
+  - 觸發：候補輪到認領（既有 Email 自動寄不變，LINE 進佇列；店家設定「候補 LINE 通知自動核准」預設關閉）；後台行事曆取消／新增改期操作；旺季預約建立與 Cron 掃描旺季出席確認；訂金到期前 2 小時建立提醒（預約建立時若剩 2 小時內也會建立）；事件去重避免重複列。
+  - 後台 `/admin/notifications`「待發送通知」頁與導覽新圖示格（徽章顯示待核准數）：頂部顯示本月 LINE 已發送 X／200 與剩餘額度進度條；清單卡顯示客人、類型標籤、內容預覽、建立時間、失敗原因；「核准發送」深色膠囊（44px、`BusyButton`）、「略過」；未綁 LINE 顯示「未綁 LINE」且不可核准；額度用完或 Messaging 未設定時核准停用並提示；提供「建立測試通知」手動建測試佇列與最近發送紀錄。
+  - 發送：核准後才呼叫 Messaging API push；成功才寫入 `line_push_logs`（`sent`）並更新佇列 `sent`、`sent_at`、`operator`，額度由發送紀錄表即時計數；失敗保留待核准、寫入 `failed` 紀錄與錯誤原因可重試；略過更新狀態與操作者。佇列 API／Server Action 皆需後台登入（`isAdminAuthenticated`／`requireAdmin`）。
+- **Migration**：新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql`（可重複執行）：`customers.line_picture_url`、`line_user_id` 唯一索引、`shops.waitlist_line_auto_approve`、`customer_favorites`、`notification_queue`、`line_push_logs`、RLS 與 service_role 權限。**本機 DB 尚未套用，請執行此 migration 以啟用；未套用時頁面顯示友善 migration 提示、既有功能不受影響。**
+- **驗證（本機缺少 LINE 環境變數與 0024 尚未套用時可驗證部分）**：
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。
+  - 缺環境變數：`/`、`/wallet`、`/my-bookings` 正常渲染；表頭／我的預約顯示「LINE 登入」，錢包顯示停用友善提示與「改用手機查詢我的預約」；`POST /api/auth/line`、`/api/auth/line/complete` 回 503 友善 JSON，`/api/auth/line/phone` 未登入回 401；`/admin/notifications` 未登入 307 至後台登入頁。
+  - 截圖自檢（500px 寬）：首頁表頭 LINE 登入膠囊與底部「會員錢包」連結、我的預約保留手機查詢＋LINE 登入按鈕、錢包未登入提示；另以暫存預覽（已刪除）檢查登入後錢包版面與待發送通知清單卡（已核准／未綁 LINE／失敗原因／額度等狀態）。
+  - **待補驗證**：需先將 `20261222_0024_line_login_and_notification_queue.sql` 套用到 Supabase，並設定四個 LINE 環境變數後，才能實測測試 LINE 帳號登入綁定、我的預約／錢包本人資料、愛心持久化、登出、候補或手動佇列核准後 LINE 收到訊息、額度扣 1、未綁 LINE 不可發送等端到端流程。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -433,6 +452,7 @@
 - `supabase/migrations/20261222_0021_shop_logo.sql`：店家 Logo 來源與內建設計編號欄位（`logo_source / logo_builtin`）與舊 `logo_url` 回填（可重複執行）。
 - `supabase/migrations/20261222_0022_service_subcategories.sql`：半永久紋繡／美容護膚課程新增次分類並以名稱關鍵字歸入既有服務（只改 `category_id`，可重複執行）。
 - `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql`：作品牆 `feature`（作品特色）、`price_override`（顯示價格覆寫）與店家 `portfolio_custom_tags`（自訂標籤，可重複執行）；**已套用**。
+- `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql`：LINE 登入綁定（`customers.line_user_id` 唯一索引、`line_picture_url`）、候補 LINE 自動核准開關（`shops.waitlist_line_auto_approve` 預設 false）、`customer_favorites`、`notification_queue`、`line_push_logs`（可重複執行）；**待執行**。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M31／M32 無新增 migration。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**

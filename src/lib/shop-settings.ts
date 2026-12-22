@@ -52,6 +52,7 @@ export type ShopSettings = {
   peakAllowDepositHold: boolean;
   peakAllowCourseVoucher: boolean;
   waitlistClaimHours: number;
+  waitlistLineAutoApprove: boolean;
   headerBgEnabled: boolean;
   headerBgSource: "builtin" | "custom" | "off";
   headerBgBuiltin: string;
@@ -148,6 +149,7 @@ function mapRow(row: Row): ShopSettings {
       const value = Number(row.waitlist_claim_hours);
       return Number.isInteger(value) && value > 0 ? value : 2;
     })(),
+    waitlistLineAutoApprove: row.waitlist_line_auto_approve === true,
     headerBgEnabled: row.header_bg_enabled !== false,
     headerBgSource: normalizeHeaderBackgroundSource(row.header_bg_source),
     headerBgBuiltin:
@@ -173,7 +175,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, logo_source, logo_builtin, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url, portfolio_custom_tags",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, logo_source, logo_builtin, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours, waitlist_line_auto_approve, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url, portfolio_custom_tags",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })

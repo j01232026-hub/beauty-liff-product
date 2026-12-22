@@ -156,6 +156,9 @@ export default function SettingsForm({
   const [waitlistClaimHours, setWaitlistClaimHours] = useState(
     String(initial.waitlistClaimHours),
   );
+  const [waitlistLineAutoApprove, setWaitlistLineAutoApprove] = useState(
+    initial.waitlistLineAutoApprove,
+  );
   const [peakDepositAmount, setPeakDepositAmount] = useState(
     String(initial.peakDepositAmount),
   );
@@ -1164,6 +1167,37 @@ export default function SettingsForm({
                   className={styles.input}
                 />
               </label>
+            </div>
+
+            <div className={styles.field}>
+              <span>候補 LINE 通知自動核准</span>
+              <label className={styles.compactSwitchRow}>
+                <span className={styles.compactSwitchLabel}>
+                  開啟後候補 LINE 通知自動發送；關閉時進待發送通知等待人工核准
+                </span>
+                <span className={styles.switch}>
+                  <input
+                    type="hidden"
+                    name="waitlist_line_auto_approve"
+                    value="off"
+                  />
+                  <input
+                    type="checkbox"
+                    name="waitlist_line_auto_approve"
+                    value="on"
+                    checked={waitlistLineAutoApprove}
+                    onChange={(event) => {
+                      markDirty();
+                      setWaitlistLineAutoApprove(event.target.checked);
+                    }}
+                    aria-label="候補 LINE 通知自動核准"
+                  />
+                  <span className={styles.switchTrack} />
+                </span>
+              </label>
+              <p className={styles.sectionHintTight}>
+                預設關閉：候補認領 Email 維持自動寄送，LINE 通知先進入「待發送通知」由店家核准後發送。
+              </p>
             </div>
 
             <div className={styles.subsectionTitle}>訂金與匯款資訊</div>

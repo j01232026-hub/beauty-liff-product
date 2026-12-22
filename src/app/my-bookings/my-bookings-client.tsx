@@ -1,7 +1,15 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import BusyButton from "@/components/busy-button";
+import { LineLogoutButton } from "@/components/line-auth-provider";
+import CustomerAvatar from "../customer-avatar";
 import bookingStyles from "../book/[serviceId]/booking.module.css";
 import {
   WEEKDAY_LABELS,
@@ -26,6 +34,7 @@ import {
   cancelMyWaitlistEntryAction,
   getRescheduleOptionsAction,
   lookupMyBookingsAction,
+  lookupMyBookingsForSessionAction,
   rescheduleMyBookingAction,
   type MyBookingItem,
   type MyWaitlistItem,
@@ -87,7 +96,17 @@ function currentTimestamp() {
   return Date.now();
 }
 
-export default function MyBookingsClient() {
+export type MyBookingsCustomer = {
+  name: string;
+  phone: string | null;
+  avatarUrl: string | null;
+};
+
+export default function MyBookingsClient({
+  customer = null,
+}: {
+  customer?: MyBookingsCustomer | null;
+}) {
   const [phone, setPhone] = useState("");
   const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
   const [bookings, setBookings] = useState<MyBookingItem[] | null>(null);
@@ -117,29 +136,41 @@ export default function MyBookingsClient() {
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedTime, setSelectedTime] = useState<number | null>(null);
 
-  const lookup = async (queryPhone: string): Promise<boolean> => {
-    setError(null);
-    setLookupPending(true);
-    let result;
-    try {
-      result = await lookupMyBookingsAction(queryPhone);
-    } catch {
-      setError("查詢失敗，請檢查網路後再試。");
-      return false;
-    } finally {
-      setLookupPending(false);
-    }
-    if (!result.ok) {
-      setError(result.error);
-      return false;
-    }
-    setSearchedPhone(result.phone);
-    setPhone(result.phone);
-    setBookings(result.bookings);
-    setWaitlist(result.waitlist ?? []);
-    setNowMs(currentTimestamp());
-    return true;
-  };
+  const lookup = useCallback(
+    async (queryPhone: string): Promise<boolean> => {
+      setError(null);
+      setLookupPending(true);
+      let result;
+      try {
+        result = customer
+          ? await lookupMyBookingsForSessionAction()
+          : await lookupMyBookingsAction(queryPhone);
+      } catch {
+        setError("查詢失敗，請檢查網路後再試。");
+        return false;
+      } finally {
+        setLookupPending(false);
+      }
+      if (!result.ok) {
+        setError(result.error);
+        return false;
+      }
+      setSearchedPhone(result.phone);
+      setPhone(result.phone);
+      setBookings(result.bookings);
+      setWaitlist(result.waitlist ?? []);
+      setNowMs(currentTimestamp());
+      return true;
+    },
+    [customer],
+  );
+
+  const autoLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!customer || autoLoadedRef.current) return;
+    autoLoadedRef.current = true;
+    void lookup("");
+  }, [customer, lookup]);
 
   const handleSearch = async (event: FormEvent) => {
     event.preventDefault();
@@ -439,31 +470,70 @@ export default function MyBookingsClient() {
         </p>
       )}
 
-      <form className={styles.searchForm} onSubmit={handleSearch}>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>手機號碼</span>
-          <input
-            className={styles.searchInput}
-            type="tel"
-            inputMode="tel"
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            placeholder="0912345678"
-            maxLength={20}
-            autoComplete="tel"
-          />
-        </label>
-        <BusyButton
-          type="submit"
-          className={styles.searchButton}
-          busy={lookupPending}
-        >
-          查詢預約
-        </BusyButton>
-      </form>
-      <p className={styles.searchHint}>
-        請輸入預約時填寫的手機號碼（之後支援 LINE 登入自動帶出）。
-      </p>
+      {customer ? (
+        <section className={styles.accountBar}>
+          <div className={styles.accountIdentity}>
+            <CustomerAvatar
+              avatarUrl={customer.avatarUrl}
+              alt={customer.name || "會員頭像"}
+            />
+            <div className={styles.accountText}>
+              <p className={styles.accountName}>{customer.name}</p>
+              <p className={styles.accountMeta}>LINE 已登入・自動顯示本人資料</p>
+            </div>
+          </div>
+          <div className={styles.accountActions}>
+            <a href="/wallet" className={styles.walletLink}>
+              會員錢包
+            </a>
+            <LineLogoutButton className={styles.logoutButton}>
+              登出
+            </LineLogoutButton>
+          </div>
+        </section>
+      ) : (
+        <>
+          <form className={styles.searchForm} onSubmit={handleSearch}>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>手機號碼</span>
+              <input
+                className={styles.searchInput}
+                type="tel"
+                inputMode="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="0912345678"
+                maxLength={20}
+                autoComplete="tel"
+              />
+            </label>
+            <BusyButton
+              type="submit"
+              className={styles.searchButton}
+              busy={lookupPending}
+            >
+              查詢預約
+            </BusyButton>
+          </form>
+          <p className={styles.searchHint}>
+            請輸入預約時填寫的手機號碼；也可使用 LINE 登入自動帶出本人資料。
+          </p>
+        </>
+      )}
+
+      {customer && !customer.phone && (
+        <p className={styles.phoneNotice}>
+          尚未補填手機號碼，預約時仍需要手機。請至
+          <a href="/wallet" className={styles.phoneNoticeLink}>
+            會員錢包
+          </a>
+          補填。
+        </p>
+      )}
+
+      {customer && bookings === null && lookupPending && (
+        <p className={styles.loadingText}>載入本人預約與候補資料…</p>
+      )}
 
       {error && (
         <p className={styles.errorBox} role="alert">
@@ -545,7 +615,9 @@ export default function MyBookingsClient() {
             <section className={styles.emptyCard}>
               <p className={styles.emptyTitle}>查無預約紀錄</p>
               <p className={styles.emptyText}>
-                請確認手機號碼是否與預約時填寫的一致，或直接重新預約。
+                {customer
+                  ? "目前沒有預約紀錄，歡迎直接線上預約。"
+                  : "請確認手機號碼是否與預約時填寫的一致，或直接重新預約。"}
               </p>
             </section>
           ) : (

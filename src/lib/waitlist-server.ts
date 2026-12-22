@@ -12,6 +12,7 @@ import {
 import { isEmailConfigured, sendEmail } from "./email";
 import { resolveAppBaseUrl } from "./email-links";
 import { renderWaitlistOfferEmail } from "./email-templates";
+import { enqueueWaitlistClaimLineNotification } from "./line-queue";
 import { loadShopSettings } from "./shop-settings";
 
 export type WaitlistEntryRow = {
@@ -564,6 +565,14 @@ export async function offerNextWaitlistForReleasedSlot(
         claimDeadline: deadlineIso,
         claimToken: token,
       });
+      await enqueueWaitlistClaimLineNotification(supabase, {
+        entryId: raw.id,
+        shopId: raw.shop_id,
+        customerId: raw.customer_id,
+        serviceId: raw.service_id,
+        offeredStart: desiredStartIso,
+        claimDeadline: deadlineIso,
+      });
       return raw.id;
     }
   } catch {
@@ -861,6 +870,14 @@ export async function manualOfferWaitlistEntry(
     offeredStart: slot.startIso,
     claimDeadline: deadlineIso,
     claimToken: token,
+  });
+  await enqueueWaitlistClaimLineNotification(supabase, {
+    entryId: entry.id,
+    shopId: entry.shop_id,
+    customerId: entry.customer_id,
+    serviceId: entry.service_id,
+    offeredStart: slot.startIso,
+    claimDeadline: deadlineIso,
   });
   return { ok: true };
 }

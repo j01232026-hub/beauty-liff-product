@@ -14,6 +14,10 @@ import { reserveWalletDepositWithBalance } from "@/lib/deposit-server";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
+  enqueueDepositDueReminderLineNotification,
+  enqueuePeakAttendanceLineNotification,
+} from "@/lib/line-queue";
+import {
   dispatchBookingConfirmationNotification,
   enqueueBookingCreatedNotifications,
 } from "@/lib/notifications";
@@ -659,6 +663,31 @@ export async function createBookingAction(input: {
           supabase,
           confirmationNotificationId,
         );
+      }
+      if (peakApplies) {
+        await enqueuePeakAttendanceLineNotification(supabase, {
+          shopId,
+          appointmentId,
+          customerId,
+          customerPhone: phone,
+          serviceName: service.name,
+          startsAt,
+        });
+      }
+      if (peakApplies && depositDueAt && depositAmount > 0) {
+        const dueMs = new Date(depositDueAt).getTime();
+        if (dueMs > Date.now() && dueMs <= Date.now() + 2 * 3_600_000) {
+          await enqueueDepositDueReminderLineNotification(supabase, {
+            shopId,
+            appointmentId,
+            customerId,
+            customerPhone: phone,
+            serviceName: service.name,
+            startsAt,
+            depositAmount,
+            depositDueAt,
+          });
+        }
       }
     } catch (error) {
       console.error("[create-booking] 背景通知排程失敗（不影響預約）", {

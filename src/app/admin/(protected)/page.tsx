@@ -232,6 +232,7 @@ export default async function AdminPage() {
         depositPendingCount={badgeCounts.depositPending}
         waitlistWaitingCount={badgeCounts.waitlistWaiting}
         returnReminderCount={badgeCounts.returnReminder}
+        pendingNotificationCount={badgeCounts.pendingNotifications}
       />
 
       <section className={styles.statsGrid} aria-label="本月與回客統計">

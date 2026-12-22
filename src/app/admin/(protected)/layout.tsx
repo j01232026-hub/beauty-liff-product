@@ -75,6 +75,7 @@ export default async function AdminProtectedLayout({
           depositPendingCount={badgeCounts.depositPending}
           waitlistWaitingCount={badgeCounts.waitlistWaiting}
           returnReminderCount={badgeCounts.returnReminder}
+          pendingNotificationCount={badgeCounts.pendingNotifications}
         />
         <div className={styles.content}>{children}</div>
       </div>

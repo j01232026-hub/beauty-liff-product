@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { enqueueScheduledLineNotifications } from "@/lib/line-queue";
 import { processDueNotifications } from "@/lib/notifications";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -32,7 +33,8 @@ async function handleCronRequest(request: Request) {
   if (!result.ok) {
     return Response.json(result, { status: 500 });
   }
-  return Response.json(result, { status: 200 });
+  const lineQueue = await enqueueScheduledLineNotifications(supabase);
+  return Response.json({ ...result, lineQueue }, { status: 200 });
 }
 
 export async function GET(request: Request) {

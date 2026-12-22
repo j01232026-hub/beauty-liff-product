@@ -31,7 +31,7 @@ import type { SettingsFormState } from "./form-state";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MIGRATION_HINT =
-  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql 與 supabase/migrations/20261222_0021_shop_logo.sql。";
+  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql、supabase/migrations/20261222_0021_shop_logo.sql 與 supabase/migrations/20261222_0024_line_login_and_notification_queue.sql。";
 
 function text(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -427,6 +427,11 @@ export async function updateShopSettingsAction(
         "peak_allow_course_voucher",
       ),
       waitlist_claim_hours: waitlistClaimHours,
+      waitlist_line_auto_approve: optionalToggle(
+        formData,
+        "waitlist_line_auto_approve",
+        false,
+      ),
       header_bg_enabled: headerBgEnabled,
       header_bg_source: headerBgSource,
       header_bg_builtin: headerBgBuiltin,
