@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import styles from "./admin.module.css";
 
@@ -62,6 +62,28 @@ const LINKS: NavLink[] = [
 ];
 
 const PAGES = [LINKS.slice(0, 10), LINKS.slice(10)];
+
+const PAGE_TITLES: { prefix: string; title: string }[] = [
+  { prefix: "/admin/calendar", title: "行事曆" },
+  { prefix: "/admin/customers", title: "客人" },
+  { prefix: "/admin/return-list", title: "回客清單" },
+  { prefix: "/admin/deposits", title: "訂金核對" },
+  { prefix: "/admin/waitlist", title: "候補" },
+  { prefix: "/admin/reports", title: "結帳對帳" },
+  { prefix: "/admin/checkout", title: "結帳對帳" },
+  { prefix: "/admin/portfolio", title: "作品牆" },
+  { prefix: "/admin/services", title: "服務項目" },
+  { prefix: "/admin/categories", title: "分類" },
+  { prefix: "/admin/staff", title: "人員與班表" },
+  { prefix: "/admin/settings", title: "店家設定" },
+];
+
+function getPageTitle(pathname: string): string {
+  const matched = PAGE_TITLES.find(
+    (item) => pathname === item.prefix || pathname.startsWith(`${item.prefix}/`),
+  );
+  return matched?.title ?? "管理後台";
+}
 
 function NavIcon({ name }: { name: NavIconName }) {
   const shared = {
@@ -200,12 +222,22 @@ export default function AdminNav({
   mobileOnly?: boolean;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const pagerRef = useRef<HTMLDivElement | null>(null);
   const [page, setPage] = useState(0);
   // 總覽頁的行動版圖示格放在今日卡下方，由總覽頁自己渲染；
-  // 其他後台頁面維持由外框渲染在表頭下方。
-  const showMobileNav = mobileOnly || pathname !== "/admin";
+  // 其他後台頁面在行動版改顯示緊湊頂欄，電腦版固定顯示左側直欄選單。
+  const showMobileNav = mobileOnly;
+  const showCompactBar = !mobileOnly && pathname !== "/admin";
   const showDesktopNav = !mobileOnly;
+  const pageTitle = getPageTitle(pathname);
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/admin");
+    }
+  };
   const toneClasses = [
     styles.tonePeach,
     styles.toneSage,
@@ -314,6 +346,29 @@ export default function AdminNav({
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {showCompactBar && (
+        <div className={styles.compactBar}>
+          <button
+            type="button"
+            className={styles.compactBackButton}
+            onClick={handleBack}
+          >
+            <span aria-hidden="true">←</span> 返回
+          </button>
+          <p className={styles.compactBarTitle}>{pageTitle}</p>
+          <a
+            href="/admin"
+            className={styles.compactHomeButton}
+            aria-label="回到後台總覽"
+          >
+            <span className={styles.compactHomeIcon} aria-hidden="true">
+              <NavIcon name="overview" />
+            </span>
+            <span className={styles.compactHomeText}>總覽</span>
+          </a>
         </div>
       )}
 
