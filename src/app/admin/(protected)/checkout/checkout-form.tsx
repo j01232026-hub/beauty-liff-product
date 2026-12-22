@@ -416,22 +416,11 @@ export default function CheckoutForm({
           {mode === "appointment" ? "結帳" : "快速結帳"}
         </h1>
         <p className={styles.subtitle}>
-          {mode === "appointment"
-            ? "確認項目與金額、選擇付款方式後完成結帳。"
+          {mode === "appointment" && appointment
+            ? `${appointment.timeLabel}・${appointment.customerName}・${appointment.staffName}`
             : "散客結帳：新增項目、選擇美容師並完成付款。"}
         </p>
       </header>
-
-      {mode === "appointment" && appointment && (
-        <section className={styles.infoCard} aria-label="預約資訊">
-          <p className={styles.infoTitle}>
-            {appointment.customerName}・{appointment.serviceName}
-          </p>
-          <p className={styles.infoText}>
-            {appointment.timeLabel}・{appointment.staffName}
-          </p>
-        </section>
-      )}
 
       {mode === "walkin" && (
         <label className={styles.field}>
@@ -481,47 +470,49 @@ export default function CheckoutForm({
 
       <section className={styles.section} aria-label="結帳項目">
         <h2 className={styles.sectionTitle}>項目</h2>
-        <div className={styles.itemList}>
-          {items.map((item) => (
-            <div key={item.key} className={styles.itemRow}>
-              <input
-                className={styles.itemNameInput}
-                value={item.name}
-                onChange={(event) =>
-                  updateItem(item.key, { name: event.target.value })
-                }
-                placeholder="項目名稱"
-                aria-label="項目名稱"
-                maxLength={120}
-              />
-              <input
-                className={styles.amountInput}
-                value={item.unitPrice}
-                onChange={(event) =>
-                  updateItem(item.key, {
-                    unitPrice: digitsOnly(event.target.value),
-                  })
-                }
-                inputMode="numeric"
-                pattern="[0-9]*"
-                placeholder="0"
-                aria-label="單價"
-              />
-              <button
-                type="button"
-                className={styles.removeButton}
-                onClick={() => removeItem(item.key)}
-                disabled={items.length <= 1}
-                aria-label="移除項目"
-              >
-                ×
-              </button>
-            </div>
-          ))}
+        <div className={styles.detailCard}>
+          <div className={styles.itemList}>
+            {items.map((item) => (
+              <div key={item.key} className={styles.itemRow}>
+                <input
+                  className={styles.itemNameInput}
+                  value={item.name}
+                  onChange={(event) =>
+                    updateItem(item.key, { name: event.target.value })
+                  }
+                  placeholder="項目名稱"
+                  aria-label="項目名稱"
+                  maxLength={120}
+                />
+                <input
+                  className={styles.amountInput}
+                  value={item.unitPrice}
+                  onChange={(event) =>
+                    updateItem(item.key, {
+                      unitPrice: digitsOnly(event.target.value),
+                    })
+                  }
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="0"
+                  aria-label="單價"
+                />
+                <button
+                  type="button"
+                  className={styles.removeButton}
+                  onClick={() => removeItem(item.key)}
+                  disabled={items.length <= 1}
+                  aria-label="移除項目"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <button type="button" className={styles.addButton} onClick={addItem}>
+            ＋ 新增項目
+          </button>
         </div>
-        <button type="button" className={styles.addButton} onClick={addItem}>
-          ＋ 新增項目
-        </button>
       </section>
 
       <section className={styles.summaryCard} aria-label="金額結算">
@@ -559,7 +550,10 @@ export default function CheckoutForm({
                   餘額 {formatTwd(balances.stored_value)}
                 </span>
               </span>
-              <div className={styles.discountWrap}>
+              <div className={`${styles.discountWrap} ${styles.deductionWrap}`}>
+                <span className={styles.deductionSign} aria-hidden="true">
+                  −
+                </span>
                 <span className={styles.currency}>NT$</span>
                 <input
                   id="checkout-stored"
@@ -609,7 +603,10 @@ export default function CheckoutForm({
                   餘額 {formatTwd(balances.product_voucher)}
                 </span>
               </span>
-              <div className={styles.discountWrap}>
+              <div className={`${styles.discountWrap} ${styles.deductionWrap}`}>
+                <span className={styles.deductionSign} aria-hidden="true">
+                  −
+                </span>
                 <span className={styles.currency}>NT$</span>
                 <input
                   id="checkout-voucher"
@@ -696,10 +693,18 @@ export default function CheckoutForm({
             )}
           </>
         )}
+        {courseCoverage > 0 && (
+          <div className={styles.summaryRow}>
+            <span>課程扣抵</span>
+            <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
+              -{formatMoney(courseCoverage)}
+            </span>
+          </div>
+        )}
         {depositDeduction > 0 && (
           <div className={styles.summaryRow}>
             <span>已付訂金</span>
-            <span className={styles.summaryValue}>
+            <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
               -{formatMoney(depositApplied)}
             </span>
           </div>
@@ -710,7 +715,10 @@ export default function CheckoutForm({
         </div>
       </section>
 
-      <section className={styles.section} aria-label="付款方式">
+      <section
+        className={`${styles.section} ${styles.paymentSection}`}
+        aria-label="付款方式"
+      >
         <h2 className={styles.sectionTitle}>付款方式</h2>
         <div className={styles.paymentList}>
           {payments.map((payment, paymentIndex) => (
@@ -792,42 +800,46 @@ export default function CheckoutForm({
       </section>
 
       {showAftercare && (
-        <section className={styles.section} aria-label="售後服務">
-          <h2 className={styles.sectionTitle}>售後服務</h2>
-          <div className={styles.aftercareCard}>
-            <p className={styles.aftercareText}>
-              此服務含 {aftercareDays} 天售後（免費補色），是否提供給客人？
-            </p>
-            <div
-              className={styles.choicePills}
-              role="group"
-              aria-label="是否含免費補"
-            >
-              <button
-                type="button"
-                aria-pressed={aftercareChoice === "include"}
-                className={
-                  aftercareChoice === "include"
-                    ? styles.choicePillActive
-                    : styles.choicePill
-                }
-                onClick={() => setAftercareChoice("include")}
-              >
-                含免費補
-              </button>
-              <button
-                type="button"
-                aria-pressed={aftercareChoice === "exclude"}
-                className={
-                  aftercareChoice === "exclude"
-                    ? styles.choicePillActive
-                    : styles.choicePill
-                }
-                onClick={() => setAftercareChoice("exclude")}
-              >
-                不含
-              </button>
+        <section className={styles.aftercareCard} aria-label="售後服務">
+          <div className={styles.aftercareHeader}>
+            <div className={styles.aftercareInfo}>
+              <h2 className={styles.aftercareTitle}>含免費補</h2>
+              <p className={styles.aftercareText}>
+                此服務含 {aftercareDays} 天售後（免費補色），是否提供給客人？
+              </p>
             </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={aftercareChoice === "include"}
+              aria-label="含免費補"
+              className={
+                aftercareChoice === "include"
+                  ? styles.switchOn
+                  : styles.switchOff
+              }
+              onClick={() =>
+                setAftercareChoice(
+                  aftercareChoice === "include" ? "exclude" : "include",
+                )
+              }
+            >
+              <span className={styles.switchThumb} />
+            </button>
+          </div>
+          <div className={styles.aftercareOptions} role="group" aria-label="是否含免費補">
+            <button
+              type="button"
+              aria-pressed={aftercareChoice === "exclude"}
+              className={
+                aftercareChoice === "exclude"
+                  ? styles.aftercareExcludeActive
+                  : styles.aftercareExclude
+              }
+              onClick={() => setAftercareChoice("exclude")}
+            >
+              不含（折價或單次）
+            </button>
           </div>
         </section>
       )}
@@ -856,7 +868,9 @@ export default function CheckoutForm({
           className={styles.completeButton}
           disabled={pending}
         >
-          {pending ? "處理中…" : "完成結帳"}
+          {pending
+            ? "處理中…"
+            : `完成結帳 · 應收 ${formatMoney(total)}`}
         </button>
       </div>
     </form>

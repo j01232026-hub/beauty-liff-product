@@ -232,6 +232,12 @@ export default async function DailyReportPage({
     transfer: 0,
     card: 0,
   };
+  const countsByMethod: Record<PaymentMethod, number> = {
+    cash: 0,
+    line_pay: 0,
+    transfer: 0,
+    card: 0,
+  };
   let completedCount = 0;
   let voidedCount = 0;
   let revenueTotal = 0;
@@ -243,6 +249,7 @@ export default async function DailyReportPage({
       for (const payment of paymentsByCheckout.get(checkout.id) ?? []) {
         if (payment.method in totalsByMethod) {
           totalsByMethod[payment.method] += payment.amount;
+          countsByMethod[payment.method] += 1;
         }
       }
     } else {
@@ -317,6 +324,9 @@ export default async function DailyReportPage({
                 </p>
                 <p className={styles.statValue}>
                   {formatMoney(totalsByMethod[method])}
+                </p>
+                <p className={styles.statCount}>
+                  {countsByMethod[method]} 筆
                 </p>
               </div>
             ))}

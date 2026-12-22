@@ -1,7 +1,11 @@
 .content {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .header {
@@ -13,17 +17,20 @@
 }
 
 .title {
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--color-cocoa);
-  line-height: 1.4;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--brand);
+  line-height: 1.35;
 }
 
 .sub {
   margin-top: 2px;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
+  line-height: 1.55;
 }
 
 .quickLink {
@@ -33,14 +40,14 @@
   justify-content: center;
   min-height: 44px;
   padding: 0 18px;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   color: #ffffff;
   background: var(--brand);
-  border: 1px solid var(--brand);
   border-radius: 999px;
   text-decoration: none;
   white-space: nowrap;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 18%, transparent);
 }
 
 .quickLink:hover {
@@ -49,11 +56,10 @@
 
 .notice {
   padding: 12px 14px;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.6;
-  color: #5c6b4a;
-  background: #eef2e6;
-  border: 1px solid #d9e2cb;
+  color: color-mix(in srgb, var(--cat-3) 36%, var(--brand));
+  background: color-mix(in srgb, var(--cat-3) 18%, var(--surface));
   border-radius: 12px;
 }
 
@@ -64,23 +70,29 @@
 }
 
 .dayNavLink {
+  position: relative;
   flex: 0 0 auto;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
-  color: var(--color-cocoa);
-  background: var(--surface);
-  border: 1px solid var(--color-blush);
+  color: var(--brand);
+  background: var(--soft);
   border-radius: 50%;
   text-decoration: none;
 }
 
+.dayNavLink::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
 .dayNavLink:hover {
-  background: var(--color-latte);
+  background: color-mix(in srgb, var(--brand-soft) 28%, var(--bg));
 }
 
 .dateForm {
@@ -95,15 +107,22 @@
   flex: 1 1 auto;
   min-width: 0;
   max-width: 220px;
-  min-height: 44px;
+  height: 44px;
   padding: 0 12px;
   font-family: inherit;
   font-size: 16px;
-  color: var(--color-cocoa);
+  color: var(--brand);
   background: var(--surface);
-  border: 1px solid var(--color-blush);
+  border: 1px solid var(--line-soft);
   border-radius: 12px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
+}
+
+.dateInput:focus {
+  outline: 2px solid color-mix(in srgb, var(--brand-soft) 36%, transparent);
+  outline-offset: 1px;
+  border-color: var(--brand-soft);
 }
 
 .queryButton {
@@ -111,11 +130,11 @@
   min-height: 44px;
   padding: 0 18px;
   font-family: inherit;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   color: #ffffff;
-  background: var(--color-cocoa);
-  border: 1px solid var(--color-cocoa);
+  background: var(--brand);
+  border: none;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -126,11 +145,10 @@
 
 .errorBox {
   padding: 18px 16px;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.7;
-  color: #8f4038;
-  background: #fbf0ee;
-  border: 1px solid #efd3cf;
+  color: #8f5a52;
+  background: color-mix(in srgb, var(--brand-soft) 14%, var(--surface));
   border-radius: 16px;
 }
 
@@ -141,25 +159,34 @@
 }
 
 .statCard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   padding: 14px 16px;
   background: var(--surface);
-  border: 1px solid var(--color-latte);
   border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
 }
 
 .statLabel {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .statValue {
-  margin-top: 2px;
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--color-cocoa);
-  line-height: 1.4;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--brand);
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
+}
+
+.statCount {
+  font-size: 12px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.4;
 }
 
 .summaryCard {
@@ -170,8 +197,9 @@
   flex-wrap: wrap;
   padding: 16px;
   background: var(--surface);
-  border: 1px solid var(--color-latte);
   border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
 }
 
 .summaryItem {
@@ -180,24 +208,24 @@
 }
 
 .summaryLabel {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .summaryValue {
   margin-top: 2px;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--color-cocoa);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--brand);
   line-height: 1.4;
 }
 
 .revenueValue {
   margin-top: 2px;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
-  color: var(--color-cocoa);
+  color: var(--brand);
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
 }
@@ -205,14 +233,15 @@
 .listSection {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .sectionTitle {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--color-cocoa);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--brand);
+  line-height: 1.4;
 }
 
 .list {
@@ -222,13 +251,13 @@
 }
 
 .empty {
-  padding: 24px 16px;
+  padding: 26px 16px;
   font-size: 15px;
   line-height: 1.6;
   text-align: center;
   color: var(--color-cocoa-soft);
-  background: var(--surface);
-  border: 1px dashed var(--color-blush);
+  background: color-mix(in srgb, var(--soft) 30%, var(--surface));
+  border: 1.5px dashed var(--line);
   border-radius: 16px;
 }
 
@@ -236,15 +265,24 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 16px;
+  padding: 16px;
   background: var(--surface);
-  border: 1px solid var(--color-latte);
   border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
 }
 
 .cardVoided {
-  background: var(--color-cream);
-  border-style: dashed;
+  background: color-mix(in srgb, var(--soft) 26%, var(--surface));
+}
+
+.cardVoided .customerName,
+.cardVoided .meta,
+.cardVoided .itemLine,
+.cardVoided .payLine,
+.cardVoided .noteText,
+.cardVoided .totalText {
+  color: var(--color-cocoa-soft);
 }
 
 .cardTop {
@@ -260,14 +298,14 @@
 
 .customerName {
   font-size: 16px;
-  font-weight: 600;
-  color: var(--color-cocoa);
-  line-height: 1.5;
+  font-weight: 700;
+  color: var(--brand);
+  line-height: 1.45;
   word-break: break-word;
 }
 
 .meta {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
   line-height: 1.5;
 }
@@ -275,23 +313,22 @@
 .badgeDone,
 .badgeVoided {
   flex: 0 0 auto;
-  padding: 2px 10px;
-  font-size: 15px;
-  line-height: 1.5;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
   border-radius: 999px;
   white-space: nowrap;
 }
 
 .badgeDone {
-  color: #5c6b4a;
-  background: #eef2e6;
-  border: 1px solid #d9e2cb;
+  color: color-mix(in srgb, var(--cat-3) 36%, var(--brand));
+  background: color-mix(in srgb, var(--cat-3) 20%, var(--surface));
 }
 
 .badgeVoided {
-  color: #8f4038;
-  background: #fbf0ee;
-  border: 1px solid #efd3cf;
+  color: var(--color-cocoa-soft);
+  background: var(--soft);
 }
 
 .itemList {
@@ -309,15 +346,21 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 15px;
-  color: var(--color-cocoa);
-  line-height: 1.6;
+  color: var(--brand);
+  line-height: 1.55;
+}
+
+.itemLine span:last-child {
+  flex: 0 0 auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .payLine,
 .noteText {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
-  line-height: 1.6;
+  line-height: 1.55;
   word-break: break-word;
 }
 
@@ -327,31 +370,32 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding-top: 8px;
-  border-top: 1px solid var(--color-latte);
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .totalText {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--color-cocoa);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--brand);
   font-variant-numeric: tabular-nums;
 }
 
 .voidButton {
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 18px;
   font-family: inherit;
-  font-size: 15px;
-  color: #8f4038;
-  background: #fbf0ee;
-  border: 1px solid #efd3cf;
+  font-size: 14px;
+  font-weight: 600;
+  color: #8f5a52;
+  background: color-mix(in srgb, var(--brand-soft) 16%, var(--surface));
+  border: none;
   border-radius: 999px;
   cursor: pointer;
 }
 
 .voidButton:hover {
-  background: #f6e2df;
+  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
 }
 
 .confirmBox {
@@ -359,16 +403,15 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
-  background: var(--color-cream);
-  border: 1px solid var(--color-latte);
-  border-radius: 12px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--soft) 40%, var(--surface));
+  border-radius: 14px;
 }
 
 .confirmText {
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--color-cocoa);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--brand);
 }
 
 .confirmActions {
@@ -383,22 +426,29 @@
   min-height: 44px;
   padding: 0 14px;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
   border-radius: 999px;
   cursor: pointer;
 }
 
 .confirmCancelButton {
-  color: var(--color-cocoa);
+  color: var(--brand);
   background: var(--surface);
-  border: 1px solid var(--color-blush);
+}
+
+.confirmCancelButton:hover:not(:disabled) {
+  background: var(--soft);
 }
 
 .confirmVoidButton {
-  color: #8f4038;
-  background: #fbf0ee;
-  border: 1px solid #efd3cf;
-  font-weight: 500;
+  color: #8f5a52;
+  background: color-mix(in srgb, var(--brand-soft) 16%, var(--surface));
+}
+
+.confirmVoidButton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
 }
 
 .confirmCancelButton:disabled,
@@ -408,9 +458,9 @@
 }
 
 .errorText {
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.6;
-  color: #8f4038;
+  color: #8f5a52;
 }
 
 @media (min-width: 720px) {
