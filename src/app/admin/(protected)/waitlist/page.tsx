@@ -199,15 +199,11 @@ export default async function AdminWaitlistPage() {
     return 0;
   });
 
-  const offeredCount = items.filter((item) => item.status === "offered").length;
-
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>候補名單</h1>
-        <p className={styles.subtitle}>
-          {items.length} 位候補中・{offeredCount} 位認領中
-        </p>
+        <p className={styles.subtitle}>待處理 {items.length} 筆</p>
       </header>
       <WaitlistClient initialItems={items} />
     </div>

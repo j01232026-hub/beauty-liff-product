@@ -33,12 +33,33 @@ export type DepositCardItem = {
 
 type Notice = { type: "success" | "error"; text: string } | null;
 
+const AVATAR_TONES = [
+  styles.tonePeach,
+  styles.toneSage,
+  styles.toneRose,
+  styles.toneSky,
+  styles.toneCream,
+];
+
 function statusBadgeClass(status: DepositStatus): string {
-  if (status === "confirmed") return styles.badgeGreen;
   if (status === "submitted") return styles.badgeRed;
-  if (status === "pending" || status === "refunded") return styles.badgeAmber;
-  if (status === "forfeited" || status === "expired") return styles.badgeGray;
+  if (status === "confirmed") return styles.badgeGreen;
+  if (status === "pending") return styles.badgePink;
   return styles.badgeGray;
+}
+
+function formatDueCountdown(dueAt: string | null): string | null {
+  if (!dueAt) return null;
+  const diffMs = new Date(dueAt).getTime() - Date.now();
+  if (Number.isNaN(diffMs)) return null;
+  if (diffMs <= 0) return "已逾時";
+  const totalMinutes = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `剩餘 ${days} 天 ${hours} 小時`;
+  if (hours > 0) return `剩餘 ${hours} 小時 ${minutes} 分`;
+  return `剩餘 ${minutes} 分`;
 }
 
 export default function DepositsClient({
@@ -108,17 +129,36 @@ export default function DepositsClient({
         </div>
       ) : (
         <div className={styles.list}>
-          {items.map((item) => {
+          {items.map((item, index) => {
             const status = normalizeDepositStatus(item.depositStatus);
             const pending = pendingId === item.id;
+            const isMuted =
+              status !== "submitted" && status !== "pending";
+            const avatarTone = AVATAR_TONES[index % AVATAR_TONES.length];
+            const initial = Array.from(item.customerName.trim())[0] ?? "客";
+            const dueCountdown =
+              status === "pending" ? formatDueCountdown(item.depositDueAt) : null;
             return (
-              <article key={item.id} className={styles.card}>
+              <article
+                key={item.id}
+                className={
+                  isMuted ? `${styles.card} ${styles.cardMuted}` : styles.card
+                }
+              >
                 <div className={styles.cardTop}>
-                  <div>
-                    <h2 className={styles.customerName}>{item.customerName}</h2>
-                    <p className={styles.cardMeta}>
-                      {item.serviceName}・{formatTaipeiDateTime(item.startsAt)}
-                    </p>
+                  <div className={styles.person}>
+                    <span
+                      className={`${styles.avatar} ${avatarTone}`}
+                      aria-hidden="true"
+                    >
+                      {initial}
+                    </span>
+                    <div className={styles.personInfo}>
+                      <h2 className={styles.customerName}>{item.customerName}</h2>
+                      <p className={styles.cardMeta}>
+                        {item.serviceName}・{formatTaipeiDateTime(item.startsAt)}
+                      </p>
+                    </div>
                   </div>
                   <span className={`${styles.badge} ${statusBadgeClass(status)}`}>
                     {status === "refunded" && !item.depositRefundedAt
@@ -130,26 +170,35 @@ export default function DepositsClient({
                 <dl className={styles.metaList}>
                   <div className={styles.metaRow}>
                     <dt>訂金</dt>
-                    <dd>NT$ {item.depositAmount.toLocaleString("zh-TW")}</dd>
+                    <dd className={styles.amountValue}>
+                      NT$ {item.depositAmount.toLocaleString("zh-TW")}
+                    </dd>
                   </div>
                   <div className={styles.metaRow}>
                     <dt>匯款末五碼</dt>
-                    <dd>{item.transferLast5 || "—"}</dd>
+                    <dd className={styles.last5Value}>{item.transferLast5 || "—"}</dd>
                   </div>
                   {status === "pending" && (
                     <div className={styles.metaRow}>
                       <dt>匯款期限</dt>
-                      <dd>
-                        {item.depositDueAt
-                          ? formatTaipeiDateTime(item.depositDueAt)
-                          : "—"}
+                      <dd className={styles.dueBlock}>
+                        <span>
+                          {item.depositDueAt
+                            ? formatTaipeiDateTime(item.depositDueAt)
+                            : "—"}
+                        </span>
+                        {dueCountdown && (
+                          <span className={styles.dueCountdown}>
+                            {dueCountdown}
+                          </span>
+                        )}
                       </dd>
                     </div>
                   )}
                   {!item.hasEmail && (
                     <div className={styles.metaRow}>
                       <dt>Email</dt>
-                      <dd>無 Email</dd>
+                      <dd className={styles.metaValue}>無 Email</dd>
                     </div>
                   )}
                 </dl>
@@ -262,20 +311,33 @@ export default function DepositsClient({
             手動建立的預約預設免付訂金（waived），可在此調整。
           </p>
           <div className={styles.list}>
-            {manual.map((item) => {
+            {manual.map((item, index) => {
               const status = normalizeDepositStatus(item.depositStatus);
               const pending = pendingId === item.id;
+              const avatarTone = AVATAR_TONES[index % AVATAR_TONES.length];
+              const initial = Array.from(item.customerName.trim())[0] ?? "客";
               return (
-                <article key={item.id} className={styles.card}>
+                <article
+                  key={item.id}
+                  className={`${styles.card} ${styles.cardMuted}`}
+                >
                   <div className={styles.cardTop}>
-                    <div>
-                      <h2 className={styles.customerName}>
-                        {item.customerName}
-                      </h2>
-                      <p className={styles.cardMeta}>
-                        {item.serviceName}・
-                        {formatTaipeiDateTime(item.startsAt)}
-                      </p>
+                    <div className={styles.person}>
+                      <span
+                        className={`${styles.avatar} ${avatarTone}`}
+                        aria-hidden="true"
+                      >
+                        {initial}
+                      </span>
+                      <div className={styles.personInfo}>
+                        <h2 className={styles.customerName}>
+                          {item.customerName}
+                        </h2>
+                        <p className={styles.cardMeta}>
+                          {item.serviceName}・
+                          {formatTaipeiDateTime(item.startsAt)}
+                        </p>
+                      </div>
                     </div>
                     <span
                       className={`${styles.badge} ${statusBadgeClass(status)}`}

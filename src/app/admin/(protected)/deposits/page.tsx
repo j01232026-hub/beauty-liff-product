@@ -154,13 +154,16 @@ export default async function AdminDepositsPage() {
     })
     .map(mapRow);
 
+  const pendingCount = items.filter(
+    (item) =>
+      item.depositStatus === "submitted" || item.depositStatus === "pending",
+  ).length;
+
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>訂金核對</h1>
-        <p className={styles.subtitle}>
-          核對客人匯款末五碼與旺季訂金，確認後寄信通知客人
-        </p>
+        <p className={styles.subtitle}>待處理 {pendingCount} 筆</p>
       </header>
       <DepositsClient initialItems={items} manualItems={manualItems} />
     </div>

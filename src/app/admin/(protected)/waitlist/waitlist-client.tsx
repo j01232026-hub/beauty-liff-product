@@ -30,6 +30,28 @@ export type AdminWaitlistItem = {
 
 type Notice = { type: "success" | "error"; text: string } | null;
 
+const AVATAR_TONES = [
+  styles.tonePeach,
+  styles.toneSage,
+  styles.toneRose,
+  styles.toneSky,
+  styles.toneCream,
+];
+
+function formatDeadlineCountdown(value: string | null): string | null {
+  if (!value) return null;
+  const diffMs = new Date(value).getTime() - Date.now();
+  if (Number.isNaN(diffMs)) return null;
+  if (diffMs <= 0) return "已截止";
+  const totalMinutes = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `剩餘 ${days} 天 ${hours} 小時`;
+  if (hours > 0) return `剩餘 ${hours} 小時 ${minutes} 分`;
+  return `剩餘 ${minutes} 分`;
+}
+
 export default function WaitlistClient({
   initialItems,
 }: {
@@ -93,22 +115,32 @@ export default function WaitlistClient({
 
       {items.length === 0 ? (
         <div className={styles.emptyCard}>
-          <p className={styles.emptyTitle}>目前沒有候補名單</p>
+          <p className={styles.emptyTitle}>目前沒有候補</p>
           <p className={styles.emptyText}>
             額滿時段有客人登記候補，或空位釋出時，會出現在這裡。
           </p>
         </div>
       ) : (
         <div className={styles.list}>
-          {items.map((item) => {
+          {items.map((item, index) => {
             const pending = pendingId === item.id;
+            const avatarTone = AVATAR_TONES[index % AVATAR_TONES.length];
+            const initial = item.avatarInitial || "客";
+            const countdown =
+              item.status === "offered"
+                ? formatDeadlineCountdown(item.claimDeadline)
+                : null;
             return (
               <article key={item.id} className={styles.card}>
                 <div className={styles.cardTop}>
-                  <span className={styles.avatar}>{item.avatarInitial}</span>
+                  <span className={`${styles.avatar} ${avatarTone}`}>
+                    {initial}
+                  </span>
                   <div className={styles.identity}>
                     <h2 className={styles.name}>{item.customerName}</h2>
-                    <p className={styles.phone}>{item.phone || "—"}</p>
+                    <p className={styles.subline}>
+                      {item.serviceName}・{item.date}
+                    </p>
                   </div>
                   <span
                     className={
@@ -121,25 +153,32 @@ export default function WaitlistClient({
                   </span>
                 </div>
 
-                <p className={styles.line}>
-                  {item.serviceName}・{item.date}
-                </p>
-                <p className={styles.line}>
-                  固定時段 {item.desiredStart}–{item.desiredEnd}（
-                  {item.durationMinutes}分鐘）
-                </p>
+                <div className={styles.slotBox}>
+                  <p className={styles.slotLabel}>鎖定時段</p>
+                  <p className={styles.slotTime}>
+                    {item.date} {item.desiredStart}–{item.desiredEnd}
+                  </p>
+                  <p className={styles.slotMeta}>
+                    {item.durationMinutes} 分鐘
+                    {item.phone ? `・${item.phone}` : ""}
+                  </p>
+                </div>
+
                 {item.status === "offered" ? (
-                  <p className={styles.highlight}>
-                    認領期限：
-                    {item.claimDeadline
-                      ? formatTaipeiDateTime(item.claimDeadline)
-                      : "—"}
-                    {item.staffName ? `・${item.staffName}` : ""}
-                  </p>
+                  <div className={styles.statusRow}>
+                    <p className={styles.highlight}>
+                      認領期限：
+                      {item.claimDeadline
+                        ? formatTaipeiDateTime(item.claimDeadline)
+                        : "—"}
+                      {item.staffName ? `・${item.staffName}` : ""}
+                    </p>
+                    {countdown && (
+                      <span className={styles.countdown}>{countdown}</span>
+                    )}
+                  </div>
                 ) : (
-                  <p className={styles.rank}>
-                    候補第 {item.rank ?? 1} 位
-                  </p>
+                  <p className={styles.rank}>候補第 {item.rank ?? 1} 位</p>
                 )}
 
                 {item.status === "offered" ? (
