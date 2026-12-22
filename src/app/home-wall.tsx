@@ -61,8 +61,11 @@ const BLOCK_HEIGHTS = [128, 168, 104, 150, 184, 116];
 
 // 兩欄等寬，以固定基準寬度估算卡片高度（不隨視窗寬度改變，避免 resize 時跳版）
 const ESTIMATE_COLUMN_WIDTH = 160;
-// 作品卡固定三列版式（名稱／特色／價格）的本體高度，與有無內容無關
-const PORTFOLIO_CARD_BODY_HEIGHT = 112;
+// 作品卡有內容才顯示特色／價格列；上下內距 12px、名稱列 24px、特色／價格列 20px、列距 4px
+const PORTFOLIO_CARD_PADDING_Y = 12;
+const PORTFOLIO_TITLE_ROW_HEIGHT = 24;
+const PORTFOLIO_META_ROW_HEIGHT = 20;
+const PORTFOLIO_ROW_GAP = 4;
 
 function estimateWallItemHeight(item: WallItem): number {
   if (item.type === "portfolio") {
@@ -71,7 +74,18 @@ function estimateWallItemHeight(item: WallItem): number {
         ? item.portfolio.height / item.portfolio.width
         : 1;
     const imageHeight = ESTIMATE_COLUMN_WIDTH * ratio;
-    return imageHeight + PORTFOLIO_CARD_BODY_HEIGHT;
+    const metaRows =
+      (item.portfolio.feature ? 1 : 0) +
+      (item.portfolio.priceLabel ? 1 : 0);
+    let bodyHeight =
+      PORTFOLIO_CARD_PADDING_Y * 2 + PORTFOLIO_TITLE_ROW_HEIGHT;
+    if (metaRows > 0) {
+      bodyHeight +=
+        PORTFOLIO_ROW_GAP +
+        metaRows * PORTFOLIO_META_ROW_HEIGHT +
+        (metaRows - 1) * PORTFOLIO_ROW_GAP;
+    }
+    return imageHeight + bodyHeight;
   }
   if (item.type === "service") {
     return item.height + 104;
@@ -418,34 +432,44 @@ export default function HomeWall({
                           aspectRatio: `${work.width} / ${work.height}`,
                         }}
                       />
-                      <div className={styles.portfolioBody}>
-                        <div className={styles.portfolioHead}>
+                    </a>
+                    <div className={styles.portfolioBody}>
+                      <div className={styles.portfolioHead}>
+                        <a
+                          href={`/portfolio/${work.id}`}
+                          className={styles.portfolioTitleLink}
+                        >
                           <h2
                             className={styles.cardName}
                             aria-hidden={!work.title}
                           >
                             {work.title || ""}
                           </h2>
-                        </div>
-                        <p
-                          className={styles.portfolioFeature}
-                          aria-hidden={!work.feature}
-                        >
-                          {work.feature || ""}
-                        </p>
-                        <span
-                          className={styles.portfolioPrice}
-                          aria-hidden={!work.priceLabel}
-                        >
-                          {work.priceLabel || ""}
-                        </span>
+                        </a>
+                        <HeartButton
+                          liked={Boolean(liked[item.key])}
+                          onToggle={() => toggleLike(item.key)}
+                          label={work.title || "作品"}
+                        />
                       </div>
-                    </a>
-                    <HeartButton
-                      liked={Boolean(liked[item.key])}
-                      onToggle={() => toggleLike(item.key)}
-                      label={work.title || "作品"}
-                    />
+                      {(work.feature || work.priceLabel) && (
+                        <a
+                          href={`/portfolio/${work.id}`}
+                          className={styles.portfolioMetaLink}
+                        >
+                          {work.feature && (
+                            <p className={styles.portfolioFeature}>
+                              {work.feature}
+                            </p>
+                          )}
+                          {work.priceLabel && (
+                            <span className={styles.portfolioPrice}>
+                              {work.priceLabel}
+                            </span>
+                          )}
+                        </a>
+                      )}
+                    </div>
                   </article>
                 );
               }

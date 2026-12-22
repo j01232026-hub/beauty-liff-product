@@ -294,32 +294,45 @@
   object-fit: cover;
 }
 
-/* 作品卡固定三列：名稱＋愛心／特色／價格，內容有無都保留同高 */
+/* 作品卡：名稱＋愛心列固定 24px；特色／價格有填才出現，卡片高度自然隨內容增減 */
 .portfolioBody {
   box-sizing: border-box;
-  height: 112px;
-  padding: 12px 14px 14px;
-  display: grid;
-  grid-template-rows: 36px 20px 22px;
-  row-gap: 4px;
-  align-content: start;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .portfolioHead {
   display: flex;
   align-items: center;
+  gap: 4px;
   min-width: 0;
-  height: 36px;
-  padding-right: 36px;
+  height: 24px;
+}
+
+.portfolioTitleLink {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-decoration: none;
 }
 
 .portfolioHead .cardName {
-  flex: 1 1 auto;
-  min-width: 0;
   margin: 0;
+  min-height: 24px;
+  font-size: 16px;
+  line-height: 24px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.portfolioMetaLink {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  text-decoration: none;
 }
 
 .portfolioFeature {
@@ -334,11 +347,12 @@
 }
 
 .portfolioPrice {
+  display: block;
   margin: 0;
-  height: 22px;
+  height: 20px;
   font-size: 15px;
   font-weight: 700;
-  line-height: 22px;
+  line-height: 20px;
   color: var(--ink);
   text-align: left;
   white-space: nowrap;
@@ -348,15 +362,15 @@
 }
 
 .portfolioCard .heartButton {
-  right: 8px;
-  bottom: 64px;
-  width: 36px;
-  height: 36px;
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  position: static;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
 }
 
-.portfolioCard .heartButton:hover {
-  background: var(--surface);
+.portfolioCard .heartButton svg {
+  width: 20px;
+  height: 20px;
 }
 
 .cardBody {
