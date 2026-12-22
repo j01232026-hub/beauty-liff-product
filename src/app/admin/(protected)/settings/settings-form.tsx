@@ -1,10 +1,17 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
   resolveHeaderBanner,
   type HeaderBackgroundSource,
 } from "@/lib/header-background";
+import {
+  buildBuiltinLogoCode,
+  normalizeLogoState,
+  parseBuiltinLogoCode,
+  resolveLogoPalette,
+  resolveShopLogoUrl,
+} from "@/lib/shop-logo";
 import type { ShopSettings } from "@/lib/shop-settings";
 import {
   DEFAULT_THEME,
@@ -13,6 +20,7 @@ import {
 } from "@/lib/theme";
 import { updateShopSettingsAction } from "./actions";
 import HeaderBackgroundField from "../header-background-field";
+import ShopLogoField from "../shop-logo-field";
 import styles from "./settings.module.css";
 
 const WEEKDAYS = [
@@ -96,6 +104,13 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   const [headerBgImageUrl, setHeaderBgImageUrl] = useState(
     initial.headerBgImageUrl,
   );
+  const [logoState, setLogoState] = useState(() =>
+    normalizeLogoState({
+      source: initial.logoSource,
+      customUrl: initial.logoUrl,
+      builtinCode: initial.logoBuiltin,
+    }),
+  );
 
   const updateTopupPlan = (
     index: number,
@@ -117,6 +132,24 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
     categoryColors,
   };
   const activeHeaderBanner = resolveHeaderBanner(currentColors);
+  const activeLogoPalette = resolveLogoPalette(currentColors);
+  const logoPreviewUrl = resolveShopLogoUrl(logoState);
+  const previousThemePaletteRef = useRef(activeLogoPalette);
+
+  // 換主題配色時，內建 Logo 自動跟到新配色的同圖案版本；上傳的 Logo 不動
+  useEffect(() => {
+    if (previousThemePaletteRef.current === activeLogoPalette) return;
+    previousThemePaletteRef.current = activeLogoPalette;
+    setLogoState((prev) => {
+      if (prev.source !== "builtin") return prev;
+      const parsed = parseBuiltinLogoCode(prev.builtinCode);
+      if (!parsed) return prev;
+      return {
+        ...prev,
+        builtinCode: buildBuiltinLogoCode(activeLogoPalette, parsed.pattern),
+      };
+    });
+  }, [activeLogoPalette]);
 
   const applyPreset = (presetColors: ThemeColors) => {
     setPrimary(presetColors.primary);
@@ -342,36 +375,37 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
       <section className={styles.card}>
         <h2 className={styles.sectionTitle}>圖像與連結</h2>
         <div className={styles.fieldGroup}>
-          <label className={styles.field}>
-            <span>Logo 網址</span>
-            <input
-              name="logo_url"
-              type="url"
-              defaultValue={initial.logoUrl}
-              className={styles.input}
-              placeholder="https://..."
-            />
-          </label>
-          <label className={styles.field}>
-            <span>首頁主視覺網址</span>
-            <input
-              name="hero_image_url"
-              type="url"
-              defaultValue={initial.heroImageUrl}
-              className={styles.input}
-              placeholder="https://...（可留空）"
-            />
-          </label>
-          <label className={styles.field}>
-            <span>LINE 官方帳號連結</span>
-            <input
-              name="line_oa_url"
-              type="url"
-              defaultValue={initial.lineOaUrl}
-              className={styles.input}
-              placeholder="https://lin.ee/...（可留空）"
-            />
-          </label>
+          <ShopLogoField
+            source={logoState.source}
+            customUrl={logoState.customUrl}
+            builtinCode={logoState.builtinCode}
+            activePalette={activeLogoPalette}
+            shopName={name}
+            shopNameEn={nameEn}
+            themePrimary={primary}
+            themeBackground={background}
+            onSelectCustom={(url) =>
+              setLogoState({
+                source: "custom",
+                customUrl: url,
+                builtinCode: "",
+              })
+            }
+            onSelectBuiltin={(code) =>
+              setLogoState({
+                source: "builtin",
+                customUrl: "",
+                builtinCode: code,
+              })
+            }
+            onRemove={() =>
+              setLogoState({
+                source: "none",
+                customUrl: "",
+                builtinCode: "",
+              })
+            }
+          />
           <label className={styles.field}>
             <span>Messenger 連結</span>
             <input
@@ -921,10 +955,21 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               <span className={styles.headerPreviewContent}>
                 <span
                   className={styles.headerPreviewLogo}
-                  style={{ background: primary }}
+                  style={{
+                    background: logoPreviewUrl ? "var(--surface)" : primary,
+                  }}
                   aria-hidden="true"
                 >
-                  {(name || "店").trim().slice(0, 1)}
+                  {logoPreviewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={logoPreviewUrl}
+                      alt=""
+                      className={styles.headerPreviewLogoImg}
+                    />
+                  ) : (
+                    (name || "店").trim().slice(0, 1)
+                  )}
                 </span>
                 <span className={styles.headerPreviewNames}>
                   <span

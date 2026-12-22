@@ -10,6 +10,16 @@ import {
   resolveHeaderBannerId,
   type HeaderBackgroundSource,
 } from "@/lib/header-background";
+import {
+  buildBuiltinLogoCode,
+  deleteShopLogoByUrl,
+  isShopLogoPublicUrl,
+  normalizeLogoState,
+  parseBuiltinLogoCode,
+  parseLogoSource,
+  resolveLogoPalette,
+  type ShopLogoSource,
+} from "@/lib/shop-logo";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   DEFAULT_THEME,
@@ -21,7 +31,7 @@ import type { SettingsFormState } from "./form-state";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MIGRATION_HINT =
-  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql 與 supabase/migrations/20261222_0020_header_background.sql。";
+  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql 與 supabase/migrations/20261222_0021_shop_logo.sql。";
 
 function text(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -69,7 +79,7 @@ export async function updateShopSettingsAction(
   const { data: shop, error: shopError } = await supabase
     .from("shops")
     .select(
-      "id, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
+      "id, theme_color, accent_color, background_color, category_colors, logo_url, logo_source, logo_builtin, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })
@@ -94,6 +104,13 @@ export async function updateShopSettingsAction(
 
   const existingShop = shop as {
     id: string;
+    theme_color: string | null;
+    accent_color: string | null;
+    background_color: string | null;
+    category_colors: string[] | null;
+    logo_url: string | null;
+    logo_source: string | null;
+    logo_builtin: string | null;
     header_bg_enabled: boolean | null;
     header_bg_source: string | null;
     header_bg_builtin: string | null;
@@ -242,9 +259,6 @@ export async function updateShopSettingsAction(
     return { error: "候補認領期限小時數需為 1–72 的整數。" };
   }
 
-  const logoUrl = text(formData, "logo_url");
-  const heroImageUrl = text(formData, "hero_image_url");
-  const lineOaUrl = text(formData, "line_oa_url");
   const messengerUrl = text(formData, "messenger_url");
 
   const normalizedPrimary = normalizeHex(rawPrimary, DEFAULT_THEME.primary);
@@ -288,18 +302,83 @@ export async function updateShopSettingsAction(
   if (headerBgEnabled && headerBgSource === "custom" && !headerBgImageUrl) {
     return { error: "請先上傳表頭背景圖片，或改選其他背景來源。" };
   }
-  const headerBgBuiltin = resolveHeaderBannerId({
+  const nextThemeColors = {
     primary: normalizedPrimary,
     secondary: normalizedSecondary,
     background: normalizedBackground,
     categoryColors,
-  });
+  };
+  const headerBgBuiltin = resolveHeaderBannerId(nextThemeColors);
 
-  const urlError =
-    validateUrl(logoUrl, "Logo 網址") ||
-    validateUrl(heroImageUrl, "首頁主視覺網址") ||
-    validateUrl(lineOaUrl, "LINE 官方帳號連結") ||
-    validateUrl(messengerUrl, "Messenger 連結");
+  // Logo「自己上傳」與「內建設計」二選一；舊版表單未帶新欄位時保留既有設定。
+  // 舊的 logo_url / hero_image_url / line_oa_url 參數一律忽略、不報錯。
+  const existingLogoState = normalizeLogoState({
+    source: existingShop.logo_source,
+    customUrl: existingShop.logo_url,
+    builtinCode: existingShop.logo_builtin,
+  });
+  let logoSource: ShopLogoSource = existingLogoState.source;
+  let logoUrl = existingLogoState.customUrl;
+  let logoBuiltin = existingLogoState.builtinCode;
+
+  if (formData.has("logo_source")) {
+    const parsedLogoSource = parseLogoSource(formData.get("logo_source"));
+    if (!parsedLogoSource) {
+      return { error: "Logo 來源不正確，請重新選擇。" };
+    }
+    logoSource = parsedLogoSource;
+    logoUrl = "";
+    logoBuiltin = "";
+    if (logoSource === "custom") {
+      const rawLogoUrl = text(formData, "logo_custom_url");
+      const existingLogoUrl = (existingShop.logo_url ?? "").trim();
+      if (!rawLogoUrl) {
+        return { error: "請先上傳 Logo 圖片，或改用內建 Logo。" };
+      }
+      if (
+        !isShopLogoPublicUrl(rawLogoUrl) &&
+        rawLogoUrl !== existingLogoUrl
+      ) {
+        return { error: "Logo 圖片網址不正確，請重新上傳。" };
+      }
+      logoUrl = rawLogoUrl;
+    } else if (logoSource === "builtin") {
+      const parsedBuiltin = parseBuiltinLogoCode(
+        text(formData, "logo_builtin"),
+      );
+      if (!parsedBuiltin) {
+        return { error: "內建 Logo 編號不正確，請重新選擇。" };
+      }
+      logoBuiltin = buildBuiltinLogoCode(
+        parsedBuiltin.palette,
+        parsedBuiltin.pattern,
+      );
+    }
+  } else if (logoSource === "builtin" && logoBuiltin) {
+    // 舊版表單沒送 Logo 欄位但換了主題配色：內建 Logo 自動換成新配色同圖案
+    const previousPalette = resolveLogoPalette({
+      primary: normalizeHex(existingShop.theme_color, DEFAULT_THEME.primary),
+      secondary: normalizeHex(
+        existingShop.accent_color,
+        DEFAULT_THEME.secondary,
+      ),
+      background: normalizeHex(
+        existingShop.background_color,
+        DEFAULT_THEME.background,
+      ),
+      categoryColors: normalizeCategoryColors(existingShop.category_colors),
+    });
+    const nextPalette = resolveLogoPalette(nextThemeColors);
+    const parsedBuiltin = parseBuiltinLogoCode(logoBuiltin);
+    if (previousPalette !== nextPalette && parsedBuiltin) {
+      logoBuiltin = buildBuiltinLogoCode(
+        nextPalette,
+        parsedBuiltin.pattern,
+      );
+    }
+  }
+
+  const urlError = validateUrl(messengerUrl, "Messenger 連結");
   if (urlError) return { error: urlError };
 
   const { error: updateError } = await supabase
@@ -352,9 +431,9 @@ export async function updateShopSettingsAction(
       header_bg_source: headerBgSource,
       header_bg_builtin: headerBgBuiltin,
       header_bg_image_url: headerBgImageUrl || null,
+      logo_source: logoSource,
+      logo_builtin: logoBuiltin || null,
       logo_url: logoUrl || null,
-      hero_image_url: heroImageUrl || null,
-      line_oa_url: lineOaUrl || null,
       messenger_url: messengerUrl || null,
       updated_at: new Date().toISOString(),
     })
@@ -377,6 +456,11 @@ export async function updateShopSettingsAction(
     await deleteHeaderBackgroundByUrl(supabase, previousHeaderImage).catch(
       () => {},
     );
+  }
+
+  const previousLogoUrl = (existingShop.logo_url ?? "").trim();
+  if (previousLogoUrl && previousLogoUrl !== logoUrl) {
+    await deleteShopLogoByUrl(supabase, previousLogoUrl).catch(() => {});
   }
 
   updateTag("shop-settings");

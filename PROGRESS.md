@@ -184,6 +184,23 @@
   - 量測調整前留白：膠囊距表頭 12px＋距作品卡 13.2px＝合計 25.2px。改成總和約為原本一半並上下平均分配：膠囊列改為上下各 6px 內距（`padding: 6px 16px`）、主內容上距改為 122px；調整後膠囊距表頭 6px、距作品卡 7.2px（含 1px 分隔線），合計 13.2px（約原本 52%），整排更緊湊並維持垂直置中；膠囊本身 44px 高度與樣式不變。
   - 智慧表頭收起／出現時實測表頭與膠囊相對位移固定（64.8px），兩者一起移動不跳動。
 
+### M18 店家 Logo 上傳與內建 Logo、移除死欄位
+- **Logo 上傳與表頭顯示**
+  - 店家設定「圖像與連結」移除 Logo 網址欄位，改為頭像式上傳區（點圓形預覽或按鈕上傳、即時預覽、更換、移除）；沿用服務主圖上傳的 `service-images` Storage bucket 與伺服器驗證（大小、MIME、JPEG／PNG／WebP 魔術位元組），前端 canvas 壓縮為最長邊 600px 的 JPEG、2MB 以內並重新編碼去除 EXIF／GPS。
+  - 客人首頁表頭左側顯示 Logo（自己上傳或內建設計）；未設定時顯示店名首字主題色塊，表頭高度維持 64.8px 不破版，並以 `preload` 預載 Logo。
+- **內建 Logo 20 種**
+  - 使用 `public/logos/{milk-tea,sage,rose,mist}/logo{1..5}-{lotus,profile,lashes,camellia,butterfly}.png` 共 20 個圓形去背 PNG；後台以格子呈現，依目前主題配色優先顯示該配色的 5 個，可切換四種配色或「全部 20 個」；點選即套用並即時預覽表頭，選中狀態為主色框＋勾勾。
+  - 內建 Logo 只存設計編號 `配色:圖案`（例如 `milk-tea:lashes`）於 `logo_builtin`，不把圖片複製進資料庫或 Storage；上傳自己的 Logo 與內建設計二選一、後選覆蓋，移除回到店名首字色塊。
+  - 換主題配色時，內建 Logo 自動改成新配色的同圖案版本（例如奶茶眉眼→鼠尾草眉眼）；自己上傳的 Logo 不受影響。
+- **移除死欄位與舊資料相容**
+  - 店家設定移除「首頁主視覺網址」與「LINE 官方帳號連結」欄位，Messenger 連結保留；`hero_image_url`／`line_oa_url` 資料庫欄位與既有值保留不動，舊版表單送出的 `hero_image_url`／`line_oa_url`／`logo_url` 參數忽略不報錯。
+  - 新增 migration `supabase/migrations/20261222_0021_shop_logo.sql`（可重複執行）：`shops.logo_source`（`none`／`custom`／`builtin`，預設 `none`）與 `shops.logo_builtin`；既有 `logo_url` 非空者回填 `logo_source='custom'` 沿用顯示，舊設定頁面儲存時保留既有 Logo。
+  - 設定讀取分層 fallback：尚未套用 0021 時退回有表頭背景但沒有 Logo 新欄位的設定，Logo 由舊 `logo_url` 推得；舊欄位值不會造成錯誤。
+- **驗證**
+  - 後台實測：選「奶茶可可・眉眼」→ 換主題「鼠尾草綠」自動變成 `sage:lashes`、再切「霧藍灰」選「蝴蝶」為 `mist:butterfly`；上傳 900×600 含 EXIF＋GPS 測試圖，前端壓縮為 600×400 JPEG（2KB、EXIF 0 筆、無 GPS），預覽即時更新，換主題配色後上傳 Logo 不變；再選內建設計覆蓋上傳、按移除回到店名首字色塊；「全部 20 個」格子與選中主色框＋勾勾截圖自檢正常。
+  - 首頁表頭以自己上傳 Logo、內建 Logo、未設定三種狀態截圖確認左側顯示正確、高度 64.8px；設定頁確認已無主視覺網址、LINE 官方帳號連結與 Logo 網址欄位，Messenger 欄位保留。
+  - 本機 DB 尚未套用 migration（REST 無 DDL 權限），正式持久化需執行 0021；測試上傳檔、暫存測試路由已清除。`npx tsc --noEmit`、`npm run lint`、`npm run build` 通過。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -192,6 +209,7 @@
 - `supabase/migrations/20261221_0018_portfolio_multi_images.sql`：作品牆 `images`／`cover_index` 欄位與舊資料回填（可重複執行）。
 - `supabase/migrations/20261221_0019_peak_payment_rules.sql`：店家旺季三個付款開關、`appointments.deposit_waived_at/by`、`checkouts.peak_override*` 稽核欄位與 `deposit_waived` 通知類型（可重複執行）。
 - `supabase/migrations/20261222_0020_header_background.sql`：店家表頭背景欄位（`header_bg_enabled / source / builtin / image_url`）與 `shop-assets` Storage bucket（可重複執行）。
+- `supabase/migrations/20261222_0021_shop_logo.sql`：店家 Logo 來源與內建設計編號欄位（`logo_source / logo_builtin`）與舊 `logo_url` 回填（可重複執行）。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**最新需要執行的 migration：`supabase/migrations/20261222_0020_header_background.sql`。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**最新需要執行的 migration：`supabase/migrations/20261222_0021_shop_logo.sql`（若尚未執行 0020 表頭背景，請一併執行 `20261222_0020_header_background.sql`）。**

@@ -7,6 +7,7 @@ import {
 } from "@/lib/customer-catalog";
 import { resolveHeaderBackground } from "@/lib/header-background";
 import { formatServicePrice } from "@/lib/price-format";
+import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import HomeWall, {
   type WallCategory,
@@ -105,11 +106,18 @@ export default async function Home() {
         },
       })
     : null;
+  const logoUrl = shopSettings
+    ? resolveShopLogoUrl({
+        source: shopSettings.logoSource,
+        customUrl: shopSettings.logoUrl,
+        builtinCode: shopSettings.logoBuiltin,
+      })
+    : (shop.logo_url ?? "");
 
   const wallShop: WallShop = {
     name: brandName,
     nameEn: brandEn,
-    logoUrl: shop.logo_url ?? "",
+    logoUrl,
     hours: formatBusinessHours(shop.open_time, shop.close_time),
     address: shop.address ?? "",
     phone: shop.phone ?? "",
@@ -123,6 +131,14 @@ export default async function Home() {
           rel="preload"
           as="image"
           href={headerBackground.imageUrl}
+          fetchPriority="high"
+        />
+      )}
+      {logoUrl && (
+        <link
+          rel="preload"
+          as="image"
+          href={logoUrl}
           fetchPriority="high"
         />
       )}

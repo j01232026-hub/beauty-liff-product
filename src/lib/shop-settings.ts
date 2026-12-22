@@ -4,6 +4,7 @@ import {
   normalizeHeaderBannerId,
   resolveHeaderBannerId,
 } from "./header-background";
+import { normalizeLogoState, type ShopLogoSource } from "./shop-logo";
 import {
   DEFAULT_THEME,
   normalizeCategoryColors,
@@ -25,6 +26,8 @@ export type ShopSettings = {
   backgroundColor: string;
   categoryColors: string[];
   logoUrl: string;
+  logoSource: ShopLogoSource;
+  logoBuiltin: string;
   heroImageUrl: string;
   lineOaUrl: string;
   messengerUrl: string;
@@ -82,6 +85,11 @@ function mapRow(row: Row): ShopSettings {
     background: backgroundColor,
     categoryColors,
   };
+  const logoState = normalizeLogoState({
+    source: row.logo_source,
+    customUrl: row.logo_url,
+    builtinCode: row.logo_builtin,
+  });
   return {
     id: String(row.id ?? ""),
     name: text(row.name),
@@ -99,7 +107,9 @@ function mapRow(row: Row): ShopSettings {
     accentColor,
     backgroundColor,
     categoryColors,
-    logoUrl: text(row.logo_url),
+    logoUrl: logoState.customUrl,
+    logoSource: logoState.source,
+    logoBuiltin: logoState.builtinCode,
     heroImageUrl: text(row.hero_image_url),
     lineOaUrl: text(row.line_oa_url),
     messengerUrl: text(row.messenger_url),
@@ -153,7 +163,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, logo_source, logo_builtin, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })
@@ -164,7 +174,23 @@ export async function loadShopSettings(
     return extended.data ? mapRow(extended.data as Row) : null;
   }
 
-  // 尚未執行最新 migration 時，先退回沒有表頭背景欄位的完整設定，
+  // 尚未執行 Logo migration 時，退回有表頭背景但沒有 Logo 新欄位的設定，
+  // Logo 由舊 logo_url 推得，確保其他設定仍可運作。
+  const withoutLogo = await supabase
+    .from("shops")
+    .select(
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
+    )
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!withoutLogo.error) {
+    return withoutLogo.data ? mapRow(withoutLogo.data as Row) : null;
+  }
+
+  // 尚未執行表頭背景 migration 時，退回沒有表頭背景欄位的完整設定，
   // 表頭背景採預設值（開啟＋內建背景），確保前台仍可運作。
   const previous = await supabase
     .from("shops")
