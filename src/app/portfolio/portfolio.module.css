@@ -145,12 +145,41 @@
   gap: 10px;
 }
 
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
 .title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 24px;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.4;
   color: var(--ink);
+  word-break: break-word;
+}
+
+.detailPrice {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.feature {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-soft);
   word-break: break-word;
 }
 
@@ -160,27 +189,6 @@
   color: var(--ink-soft);
   white-space: pre-line;
   word-break: break-word;
-}
-
-.tags {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 3px 12px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-soft);
-  background: var(--soft);
-  border-radius: 12px;
 }
 
 .serviceCard {
@@ -307,6 +315,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+.actionButtonsSingle {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .primaryButton,

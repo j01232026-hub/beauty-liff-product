@@ -1,7 +1,7 @@
 "use server";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import {
@@ -13,12 +13,14 @@ import {
   coverImageOf,
   detectPortfolioImageExtension,
   getPortfolioStoragePath,
+  isMissingColumnError,
   normalizePortfolioImages,
   type PortfolioImage,
 } from "@/lib/portfolio";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type {
   PortfolioActionResult,
+  PortfolioCustomTagResult,
   PortfolioItemView,
   PortfolioSimpleResult,
 } from "./types";
@@ -31,6 +33,8 @@ type PortfolioRow = {
   category_id: string | null;
   title: string | null;
   description: string | null;
+  feature?: string | null;
+  price_override?: string | null;
   image_url: string;
   width: number;
   height: number;
@@ -41,6 +45,70 @@ type PortfolioRow = {
   is_published: boolean;
   created_at: string;
 };
+
+function normalizeTagList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(
+    new Set(
+      value
+        .map((tag) => (typeof tag === "string" ? tag.trim() : ""))
+        .filter(Boolean),
+    ),
+  );
+}
+
+async function loadRootCategoryNames(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<Set<string> | null> {
+  const { data, error } = await supabase
+    .from("service_categories")
+    .select("name, parent_id")
+    .eq("shop_id", shopId)
+    .is("parent_id", null);
+  if (error || !data) return null;
+  return new Set(
+    (data as { name: string }[])
+      .map((row) => String(row.name).trim())
+      .filter(Boolean),
+  );
+}
+
+// 將作品中不屬於大分類的標籤累加到店家自訂標籤；尚未執行 0023 migration 時略過
+async function syncShopCustomTags(
+  supabase: SupabaseClient,
+  shopId: string,
+  tags: string[],
+): Promise<void> {
+  try {
+    const rootNames = await loadRootCategoryNames(supabase, shopId);
+    if (!rootNames) return;
+    const customTags = tags.filter((tag) => !rootNames.has(tag));
+    if (customTags.length === 0) return;
+
+    const currentResult = await supabase
+      .from("shops")
+      .select("portfolio_custom_tags")
+      .eq("id", shopId)
+      .maybeSingle();
+    if (currentResult.error) return;
+
+    const current = normalizeTagList(
+      (currentResult.data as { portfolio_custom_tags?: unknown } | null)
+        ?.portfolio_custom_tags,
+    );
+    const merged = Array.from(new Set([...current, ...customTags])).slice(0, 50);
+    if (merged.length === current.length) return;
+
+    const { error } = await supabase
+      .from("shops")
+      .update({ portfolio_custom_tags: merged })
+      .eq("id", shopId);
+    if (!error) updateTag("shop-settings");
+  } catch {
+    // 自訂標籤同步失敗不影響作品儲存
+  }
+}
 
 type PortfolioPhotoState = {
   images: PortfolioImage[];
@@ -81,6 +149,9 @@ function mapRow(row: PortfolioRow): PortfolioItemView {
     id: row.id,
     title: row.title ?? "",
     description: row.description ?? "",
+    feature: typeof row.feature === "string" ? row.feature : "",
+    priceOverride:
+      typeof row.price_override === "string" ? row.price_override : "",
     imageUrl: photoState.imageUrl,
     width: photoState.width,
     height: photoState.height,
@@ -535,6 +606,8 @@ export async function updatePortfolioItemAction(input: {
   id: string;
   title: string;
   description?: string;
+  feature?: string;
+  priceOverride?: string;
   serviceId: string | null;
   staffId: string | null;
   tags: string[];
@@ -566,6 +639,22 @@ export async function updatePortfolioItemAction(input: {
     typeof input.description === "string" ? input.description.trim() : undefined;
   if (description !== undefined && description.length > 500) {
     return { ok: false, error: "說明不可超過 500 個字。" };
+  }
+
+  const feature =
+    typeof input.feature === "string"
+      ? input.feature.trim().replace(/\s+/g, " ")
+      : undefined;
+  if (feature !== undefined && feature.length > 30) {
+    return { ok: false, error: "作品特色不可超過 30 個字。" };
+  }
+
+  const priceOverride =
+    typeof input.priceOverride === "string"
+      ? input.priceOverride.trim().replace(/\s+/g, " ")
+      : undefined;
+  if (priceOverride !== undefined && priceOverride.length > 40) {
+    return { ok: false, error: "顯示價格覆寫不可超過 40 個字。" };
   }
 
   const tags = Array.from(
@@ -620,21 +709,118 @@ export async function updatePortfolioItemAction(input: {
   if (description !== undefined) {
     updatePayload.description = description || null;
   }
+  const extrasPayload: Record<string, unknown> = {};
+  if (feature !== undefined) extrasPayload.feature = feature || null;
+  if (priceOverride !== undefined) {
+    extrasPayload.price_override = priceOverride || null;
+  }
+  const hasExtrasPayload = Object.keys(extrasPayload).length > 0;
 
-  const { data: updated, error: updateError } = await supabase
-    .from("portfolio_items")
-    .update(updatePayload)
-    .eq("id", input.id)
-    .eq("shop_id", shopId)
-    .select(ITEM_SELECT)
-    .single();
+  const applyUpdate = (payload: Record<string, unknown>) =>
+    supabase
+      .from("portfolio_items")
+      .update(payload)
+      .eq("id", input.id)
+      .eq("shop_id", shopId)
+      .select(ITEM_SELECT)
+      .single();
+
+  let extrasSaved = true;
+  let { data: updated, error: updateError } = await applyUpdate({
+    ...updatePayload,
+    ...extrasPayload,
+  });
+
+  if (updateError && hasExtrasPayload && isMissingColumnError(updateError)) {
+    if ((feature ?? "") || (priceOverride ?? "")) {
+      return {
+        ok: false,
+        error:
+          "請先執行 migration（20261222_0023_portfolio_feature_price_tags.sql）後再儲存作品特色或顯示價格覆寫。",
+      };
+    }
+    // 尚未執行 0023 migration 且兩欄皆為空值時，退回舊欄位更新，其餘設定照常儲存
+    ({ data: updated, error: updateError } = await applyUpdate(updatePayload));
+    extrasSaved = false;
+  }
 
   if (updateError || !updated) {
     return { ok: false, error: "儲存作品失敗，請稍後再試。" };
   }
 
+  await syncShopCustomTags(supabase, shopId, tags);
+
+  const item = mapRow(updated as PortfolioRow);
+  if (extrasSaved) {
+    if (feature !== undefined) item.feature = feature;
+    if (priceOverride !== undefined) item.priceOverride = priceOverride;
+  }
+
   revalidatePortfolio(input.id);
-  return { ok: true, item: mapRow(updated as PortfolioRow) };
+  return { ok: true, item };
+}
+
+export async function addPortfolioCustomTagAction(input: {
+  name: string;
+}): Promise<PortfolioCustomTagResult> {
+  await ensureAdmin();
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
+
+  const shopId = await getShopId(supabase);
+  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+
+  const name =
+    typeof input?.name === "string"
+      ? input.name.trim().replace(/\s+/g, " ")
+      : "";
+  if (!name) return { ok: false, error: "請輸入自訂標籤名稱。" };
+  if (name.length > 30) {
+    return { ok: false, error: "自訂標籤不可超過 30 個字。" };
+  }
+
+  const rootNames = await loadRootCategoryNames(supabase, shopId);
+  if (rootNames?.has(name)) {
+    return { ok: false, error: "此名稱已是分類標籤，請直接勾選。" };
+  }
+
+  const currentResult = await supabase
+    .from("shops")
+    .select("portfolio_custom_tags")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (currentResult.error) {
+    return {
+      ok: false,
+      error: isMissingColumnError(currentResult.error)
+        ? "請先執行 migration（20261222_0023_portfolio_feature_price_tags.sql）後再新增自訂標籤。"
+        : "讀取自訂標籤失敗，請稍後再試。",
+    };
+  }
+
+  const current = normalizeTagList(
+    (currentResult.data as { portfolio_custom_tags?: unknown } | null)
+      ?.portfolio_custom_tags,
+  );
+  if (current.includes(name)) return { ok: true, customTags: current };
+  if (current.length >= 30) {
+    return { ok: false, error: "自訂標籤最多 30 個。" };
+  }
+
+  const next = [...current, name];
+  const { error } = await supabase
+    .from("shops")
+    .update({ portfolio_custom_tags: next })
+    .eq("id", shopId);
+  if (error) {
+    return { ok: false, error: "儲存自訂標籤失敗，請稍後再試。" };
+  }
+
+  updateTag("shop-settings");
+  revalidatePath("/admin/portfolio");
+  revalidatePath("/");
+  return { ok: true, customTags: next };
 }
 
 export async function deletePortfolioItemAction(input: {

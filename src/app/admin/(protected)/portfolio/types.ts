@@ -4,6 +4,8 @@ export type PortfolioItemView = {
   id: string;
   title: string;
   description: string;
+  feature: string;
+  priceOverride: string;
   imageUrl: string;
   width: number;
   height: number;
@@ -30,6 +32,7 @@ export type PortfolioServiceOption = {
   categoryPath: string;
   rootCategoryId: string | null;
   rootCategoryName: string;
+  priceLabel: string | null;
 };
 
 export type PortfolioStaffOption = {
@@ -43,3 +46,7 @@ export type PortfolioActionResult =
   | { ok: false; error: string };
 
 export type PortfolioSimpleResult = { ok: true } | { ok: false; error: string };
+
+export type PortfolioCustomTagResult =
+  | { ok: true; customTags: string[] }
+  | { ok: false; error: string };

@@ -18,6 +18,8 @@ export type PublicPortfolioItem = {
   id: string;
   title: string | null;
   description: string | null;
+  feature: string;
+  priceOverride: string;
   imageUrl: string;
   width: number;
   height: number;
@@ -29,10 +31,12 @@ export type PublicPortfolioItem = {
   staffId: string | null;
 };
 
-type PortfolioRow = {
+export type PortfolioRow = {
   id: string;
   title: string | null;
   description: string | null;
+  feature?: string | null;
+  price_override?: string | null;
   image_url: string;
   width: number;
   height: number;
@@ -45,6 +49,22 @@ type PortfolioRow = {
 };
 
 export const PORTFOLIO_MAX_IMAGES = 5;
+
+const PORTFOLIO_PUBLIC_SELECT =
+  "id, title, description, image_url, width, height, images, cover_index, tags, service_id, category_id, staff_id";
+const PORTFOLIO_PUBLIC_SELECT_EXTENDED = `${PORTFOLIO_PUBLIC_SELECT}, feature, price_override`;
+
+const MISSING_COLUMN_CODES = new Set(["42703", "PGRST204"]);
+
+export function isMissingColumnError(
+  error: { code?: string | null; message?: string | null } | null,
+): boolean {
+  if (!error) return false;
+  if (error.code && MISSING_COLUMN_CODES.has(error.code)) return true;
+  return /column .* does not exist|schema cache|could not find the .* column/i.test(
+    error.message ?? "",
+  );
+}
 
 export function isPortfolioImage(value: unknown): value is PortfolioImage {
   if (!value || typeof value !== "object") return false;
@@ -100,6 +120,9 @@ export function mapPortfolioRow(row: PortfolioRow): PublicPortfolioItem {
     id: row.id,
     title: row.title,
     description: row.description,
+    feature: typeof row.feature === "string" ? row.feature : "",
+    priceOverride:
+      typeof row.price_override === "string" ? row.price_override : "",
     imageUrl: cover?.url ?? row.image_url,
     width: cover?.width ?? row.width,
     height: cover?.height ?? row.height,
@@ -150,19 +173,47 @@ export async function loadPublishedPortfolio(
   supabase: SupabaseClient,
   shopId: string,
 ): Promise<PublicPortfolioItem[]> {
-  const { data, error } = await supabase
-    .from("portfolio_items")
-    .select(
-      "id, title, description, image_url, width, height, images, cover_index, tags, service_id, category_id, staff_id",
-    )
-    .eq("shop_id", shopId)
-    .eq("consent", true)
-    .eq("is_published", true)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: false })
-    .limit(60);
+  const fetchItems = (select: string) =>
+    supabase
+      .from("portfolio_items")
+      .select(select)
+      .eq("shop_id", shopId)
+      .eq("consent", true)
+      .eq("is_published", true)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(60);
 
-  if (error || !data) return [];
+  let result = await fetchItems(PORTFOLIO_PUBLIC_SELECT_EXTENDED);
+  if (result.error && isMissingColumnError(result.error)) {
+    // 尚未執行 0023 migration 時退回舊欄位，特色與價格覆寫採空值
+    result = await fetchItems(PORTFOLIO_PUBLIC_SELECT);
+  }
+  if (result.error || !result.data) return [];
 
-  return (data as PortfolioRow[]).map(mapPortfolioRow);
+  return (result.data as unknown as PortfolioRow[]).map(mapPortfolioRow);
+}
+
+export async function loadPublishedPortfolioItem(
+  supabase: SupabaseClient,
+  shopId: string,
+  itemId: string,
+): Promise<PublicPortfolioItem | null> {
+  const fetchItem = (select: string) =>
+    supabase
+      .from("portfolio_items")
+      .select(select)
+      .eq("id", itemId)
+      .eq("shop_id", shopId)
+      .eq("consent", true)
+      .eq("is_published", true)
+      .maybeSingle();
+
+  let result = await fetchItem(PORTFOLIO_PUBLIC_SELECT_EXTENDED);
+  if (result.error && isMissingColumnError(result.error)) {
+    result = await fetchItem(PORTFOLIO_PUBLIC_SELECT);
+  }
+  if (result.error || !result.data) return null;
+
+  return mapPortfolioRow(result.data as unknown as PortfolioRow);
 }

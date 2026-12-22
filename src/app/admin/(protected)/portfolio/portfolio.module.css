@@ -633,6 +633,114 @@
   color: var(--color-cocoa-soft);
 }
 
+.tagChipList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tagChipGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tagChipGroupLabel {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
+.tagChipWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tagChip,
+.tagChipActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.tagChip {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.tagChip:hover {
+  background: var(--soft);
+}
+
+.tagChipActive {
+  color: #ffffff;
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  font-weight: 500;
+}
+
+.tagAddRow {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.tagAddRow .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tagAddButton {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 0 18px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--surface);
+  background: var(--brand);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.tagAddButton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand) 88%, var(--ink));
+}
+
+.tagAddButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.inlineError,
+.inlineNotice {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.inlineError {
+  color: color-mix(in srgb, var(--brand-soft) 60%, var(--brand));
+}
+
+.inlineNotice {
+  color: color-mix(in srgb, var(--brand) 85%, var(--ink));
+}
+
 .switchList {
   display: flex;
   flex-direction: column;

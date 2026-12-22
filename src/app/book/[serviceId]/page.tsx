@@ -15,6 +15,7 @@ export const prefetch = "force-disabled";
 
 type BookPageProps = {
   params: Promise<{ serviceId: string }>;
+  searchParams?: Promise<{ note?: string | string[] }>;
 };
 
 function NoticePage({ message }: { message: string }) {
@@ -34,10 +35,15 @@ function NoticePage({ message }: { message: string }) {
   );
 }
 
-export default async function BookPage({ params }: BookPageProps) {
+export default async function BookPage({ params, searchParams }: BookPageProps) {
   await connection();
 
   const { serviceId } = await params;
+  const query = searchParams ? await searchParams : {};
+  const noteParam = query.note;
+  const rawNote = Array.isArray(noteParam) ? noteParam[0] : noteParam;
+  const initialNote =
+    typeof rawNote === "string" ? rawNote.trim().slice(0, 500) : "";
   const supabase = getSupabaseAdmin();
   const shop = await getCurrentShopSettings();
 
@@ -311,6 +317,7 @@ export default async function BookPage({ params }: BookPageProps) {
           hours={hours}
           busy={busy}
           today={todayInTaipei()}
+          initialNote={initialNote}
         />
       </div>
     </main>

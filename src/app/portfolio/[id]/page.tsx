@@ -4,8 +4,8 @@ import {
   getCategoryPath,
   getPublicCatalogCached,
 } from "@/lib/customer-catalog";
-import { mapPortfolioRow, type PublicPortfolioItem } from "@/lib/portfolio";
-import { formatServicePrice } from "@/lib/price-format";
+import { loadPublishedPortfolioItem } from "@/lib/portfolio";
+import { formatPortfolioPrice } from "@/lib/portfolio-price";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import PortfolioActions from "./portfolio-actions";
 import PortfolioGallery from "./portfolio-gallery";
@@ -62,18 +62,9 @@ export default async function PortfolioDetailPage({
   }
 
   const { shop, categories, services } = result.catalog;
-  const { data: itemData, error: itemError } = await supabase
-    .from("portfolio_items")
-    .select(
-      "id, title, description, image_url, width, height, images, cover_index, tags, service_id, category_id, staff_id",
-    )
-    .eq("id", id)
-    .eq("shop_id", shop.id)
-    .eq("consent", true)
-    .eq("is_published", true)
-    .maybeSingle();
+  const item = await loadPublishedPortfolioItem(supabase, shop.id, id);
 
-  if (itemError || !itemData) {
+  if (!item) {
     return (
       <NoticePage
         message="此作品目前未公開或不存在。"
@@ -83,10 +74,6 @@ export default async function PortfolioDetailPage({
     );
   }
 
-  const item: PublicPortfolioItem = mapPortfolioRow(
-    itemData as Parameters<typeof mapPortfolioRow>[0],
-  );
-
   const tree = buildPublicTree(categories);
   const service = item.serviceId
     ? services.find(
@@ -95,6 +82,7 @@ export default async function PortfolioDetailPage({
           tree.byId.has(candidate.category_id),
       ) ?? null
     : null;
+  const priceLabel = formatPortfolioPrice(service, item.priceOverride);
 
   const categoryPath = service
     ? getCategoryPath(tree.byId, service.category_id)
@@ -118,20 +106,19 @@ export default async function PortfolioDetailPage({
             title={item.title ?? ""}
           />
           <div className={styles.body}>
-            <h1 className={`${styles.title} ${styles.serif}`}>
-              {item.title || "作品欣賞"}
-            </h1>
+            <div className={styles.titleRow}>
+              <h1 className={`${styles.title} ${styles.serif}`}>
+                {item.title || "作品欣賞"}
+              </h1>
+              {priceLabel && (
+                <span className={styles.detailPrice}>{priceLabel}</span>
+              )}
+            </div>
+            {item.feature && (
+              <p className={styles.feature}>{item.feature}</p>
+            )}
             {item.description && (
               <p className={styles.description}>{item.description}</p>
-            )}
-            {item.tags.length > 0 && (
-              <ul className={styles.tags} aria-label="作品標籤">
-                {item.tags.map((tag) => (
-                  <li key={tag} className={styles.tag}>
-                    {tag}
-                  </li>
-                ))}
-              </ul>
             )}
           </div>
         </article>
@@ -154,9 +141,9 @@ export default async function PortfolioDetailPage({
                     : `時長 ${service.duration_minutes} 分鐘`}
                 </span>
               </span>
-              <span className={styles.servicePrice}>
-                {formatServicePrice(service)}
-              </span>
+              {priceLabel && (
+                <span className={styles.servicePrice}>{priceLabel}</span>
+              )}
             </a>
           </section>
         ) : (
@@ -170,6 +157,7 @@ export default async function PortfolioDetailPage({
         portfolioTitle={item.title ?? ""}
         serviceId={service?.id ?? null}
         serviceName={service?.name ?? ""}
+        imageUrl={item.imageUrl}
         lineOaUrl={shop.line_oa_url ?? ""}
       />
     </main>

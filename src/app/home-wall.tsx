@@ -7,6 +7,7 @@ import styles from "./page.module.css";
 export type WallCategory = {
   id: string;
   name: string;
+  kind: "category" | "tag";
 };
 
 export type WallService = {
@@ -31,6 +32,8 @@ export type WallShop = {
 export type WallPortfolio = {
   id: string;
   title: string;
+  feature: string;
+  priceLabel: string | null;
   imageUrl: string;
   width: number;
   height: number;
@@ -67,8 +70,11 @@ function estimateWallItemHeight(item: WallItem): number {
         : 1;
     const imageHeight = ESTIMATE_COLUMN_WIDTH * ratio;
     const hasBody =
-      Boolean(item.portfolio.title) || item.portfolio.tags.length > 0;
-    return imageHeight + (hasBody ? 62 : 0);
+      Boolean(item.portfolio.title) ||
+      Boolean(item.portfolio.feature) ||
+      Boolean(item.portfolio.priceLabel);
+    const bodyHeight = item.portfolio.feature ? 82 : 62;
+    return imageHeight + (hasBody ? bodyHeight : 0);
   }
   if (item.type === "service") {
     return item.height + 104;
@@ -196,20 +202,31 @@ export default function HomeWall({
     setToast(`${label}即將開放，敬請期待。`);
   };
 
+  const activeCategoryEntry = categories.find(
+    (category) => category.id === activeCategory,
+  );
+  const activeTagName =
+    activeCategory === "all" ? null : (activeCategoryEntry?.name ?? null);
+  const activeIsCustomTag = activeCategoryEntry?.kind === "tag";
+
   const visibleServices = useMemo(
     () =>
       activeCategory === "all"
         ? services
-        : services.filter((service) => service.rootId === activeCategory),
-    [services, activeCategory],
+        : activeIsCustomTag
+          ? []
+          : services.filter((service) => service.rootId === activeCategory),
+    [services, activeCategory, activeIsCustomTag],
   );
 
   const visiblePortfolio = useMemo(
     () =>
       activeCategory === "all"
         ? portfolio
-        : portfolio.filter((item) => item.rootId === activeCategory),
-    [portfolio, activeCategory],
+        : activeTagName
+          ? portfolio.filter((item) => item.tags.includes(activeTagName))
+          : [],
+    [portfolio, activeCategory, activeTagName],
   );
 
   const items = useMemo<WallItem[]>(() => {
@@ -404,14 +421,25 @@ export default function HomeWall({
                           aspectRatio: `${work.width} / ${work.height}`,
                         }}
                       />
-                      {(work.title || work.tags.length > 0) && (
+                      {(work.title || work.feature || work.priceLabel) && (
                         <div className={styles.portfolioBody}>
-                          {work.title && (
-                            <h2 className={styles.cardName}>{work.title}</h2>
+                          {(work.title || work.priceLabel) && (
+                            <div className={styles.portfolioHead}>
+                              {work.title && (
+                                <h2 className={styles.cardName}>
+                                  {work.title}
+                                </h2>
+                              )}
+                              {work.priceLabel && (
+                                <span className={styles.portfolioPrice}>
+                                  {work.priceLabel}
+                                </span>
+                              )}
+                            </div>
                           )}
-                          {work.tags.length > 0 && (
-                            <p className={styles.portfolioTags}>
-                              {work.tags.join("・")}
+                          {work.feature && (
+                            <p className={styles.portfolioFeature}>
+                              {work.feature}
                             </p>
                           )}
                         </div>

@@ -6,6 +6,7 @@ import {
   getPublicCatalogCached,
 } from "@/lib/customer-catalog";
 import { resolveHeaderBackground } from "@/lib/header-background";
+import { formatPortfolioPrice } from "@/lib/portfolio-price";
 import { formatServicePrice } from "@/lib/price-format";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
@@ -57,10 +58,35 @@ export default async function Home() {
     });
   }
 
-  const wallCategories: WallCategory[] = tree.roots.map((category) => ({
-    id: category.id,
-    name: category.name,
-  }));
+  const rootCategoryNames = new Set(
+    tree.roots.map((category) => category.name.trim()).filter(Boolean),
+  );
+  const customFilterTagNames = Array.from(
+    new Set(
+      [
+        ...(shopSettings?.portfolioCustomTags ?? []),
+        ...portfolio.flatMap((item) => item.tags),
+      ]
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    ),
+  ).filter((name) => !rootCategoryNames.has(name));
+  const wallCategories: WallCategory[] = [
+    ...tree.roots.map(
+      (category): WallCategory => ({
+        id: category.id,
+        name: category.name,
+        kind: "category",
+      }),
+    ),
+    ...customFilterTagNames.map(
+      (name): WallCategory => ({
+        id: `tag:${name}`,
+        name,
+        kind: "tag",
+      }),
+    ),
+  ];
 
   const serviceById = new Map(services.map((service) => [service.id, service]));
   const wallPortfolio: WallPortfolio[] = portfolio.map((item) => {
@@ -75,9 +101,14 @@ export default async function Home() {
           getCategoryPath(tree.byId, linkedService.category_id)[0]?.id ?? null;
       }
     }
+    const service = item.serviceId
+      ? serviceById.get(item.serviceId) ?? null
+      : null;
     return {
       id: item.id,
       title: item.title ?? "",
+      feature: item.feature,
+      priceLabel: formatPortfolioPrice(service, item.priceOverride),
       imageUrl: item.imageUrl,
       width: item.width,
       height: item.height,

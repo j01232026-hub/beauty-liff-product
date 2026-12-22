@@ -295,17 +295,39 @@
 }
 
 .portfolioBody {
-  padding: 12px 44px 12px 14px;
+  padding: 12px 56px 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
-.portfolioTags {
+.portfolioHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.portfolioPrice {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.portfolioFeature {
   font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .portfolioCard .heartButton {

@@ -64,6 +64,7 @@ export type BookingFlowProps = {
   hours: BookingWorkingHour[];
   busy: BookingBusyItem[];
   today: string;
+  initialNote?: string;
 };
 
 export default function BookingFlow(props: BookingFlowProps) {
@@ -198,7 +199,7 @@ export default function BookingFlow(props: BookingFlowProps) {
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(props.initialNote ?? "");
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);

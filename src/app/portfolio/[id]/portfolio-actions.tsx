@@ -1,22 +1,30 @@
 "use client";
 
 import { useState } from "react";
+import { buildPortfolioBookingNote } from "@/lib/portfolio-price";
 import styles from "../portfolio.module.css";
 
 export default function PortfolioActions({
   portfolioTitle,
   serviceId,
   serviceName,
+  imageUrl,
   lineOaUrl,
 }: {
   portfolioTitle: string;
   serviceId: string | null;
   serviceName: string;
+  imageUrl: string;
   lineOaUrl: string;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const consultLabel = portfolioTitle || serviceName || "作品";
   const consultText = `我想諮詢「${consultLabel}」這個款式`;
+  const bookingHref = serviceId
+    ? `/book/${serviceId}?note=${encodeURIComponent(
+        buildPortfolioBookingNote(portfolioTitle, imageUrl),
+      )}`
+    : null;
 
   const handleConsult = () => {
     if (!lineOaUrl) {
@@ -29,6 +37,30 @@ export default function PortfolioActions({
     setMessage(`已複製「${consultText}」，開啟 LINE 後可直接貼上給店家。`);
   };
 
+  const consultButton = lineOaUrl ? (
+    <a
+      href={lineOaUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={
+        serviceId ? styles.secondaryButton : styles.primaryButton
+      }
+      onClick={handleConsult}
+    >
+      先諮詢
+    </a>
+  ) : (
+    <button
+      type="button"
+      className={
+        serviceId ? styles.secondaryButton : styles.primaryButton
+      }
+      onClick={handleConsult}
+    >
+      先諮詢
+    </button>
+  );
+
   return (
     <div className={styles.actionBar}>
       <div className={styles.actionBarInner}>
@@ -37,40 +69,17 @@ export default function PortfolioActions({
             {message}
           </p>
         )}
-        <div className={styles.actionButtons}>
-          {serviceId ? (
-            <a href={`/book/${serviceId}`} className={styles.primaryButton}>
+        <div
+          className={`${styles.actionButtons} ${
+            bookingHref ? "" : styles.actionButtonsSingle
+          }`}
+        >
+          {bookingHref && (
+            <a href={bookingHref} className={styles.primaryButton}>
               預約這個款式
             </a>
-          ) : (
-            <button
-              type="button"
-              className={styles.primaryButton}
-              disabled
-              title="此作品尚未對應可預約的服務"
-            >
-              預約這個款式
-            </button>
           )}
-          {lineOaUrl ? (
-            <a
-              href={lineOaUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={styles.secondaryButton}
-              onClick={handleConsult}
-            >
-              先諮詢
-            </a>
-          ) : (
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={handleConsult}
-            >
-              先諮詢
-            </button>
-          )}
+          {consultButton}
         </div>
       </div>
     </div>

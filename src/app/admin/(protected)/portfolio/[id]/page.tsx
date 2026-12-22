@@ -57,6 +57,8 @@ export default async function AdminPortfolioEditPage({
           item={item}
           services={data.services}
           staff={data.staff}
+          categories={data.categories}
+          customTags={data.customTags}
         />
       )}
     </div>

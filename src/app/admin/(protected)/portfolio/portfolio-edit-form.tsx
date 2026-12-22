@@ -10,6 +10,7 @@ import {
 import BusyButton from "@/components/busy-button";
 import { PORTFOLIO_MAX_IMAGES, type PortfolioImage } from "@/lib/portfolio";
 import {
+  addPortfolioCustomTagAction,
   removePortfolioItemImageAction,
   setPortfolioCoverAction,
   deletePortfolioItemAction,
@@ -19,9 +20,9 @@ import {
 import {
   PORTFOLIO_ALLOWED_MIME_TYPES,
   compressPortfolioImage,
-  parsePortfolioTags,
 } from "./image-utils";
 import type {
+  PortfolioCategoryOption,
   PortfolioItemView,
   PortfolioServiceOption,
   PortfolioStaffOption,
@@ -32,18 +33,51 @@ export default function PortfolioEditForm({
   item,
   services,
   staff,
+  categories,
+  customTags,
 }: {
   item: PortfolioItemView;
   services: PortfolioServiceOption[];
   staff: PortfolioStaffOption[];
+  categories: PortfolioCategoryOption[];
+  customTags: string[];
 }) {
   const router = useRouter();
+  const rootCategoryNames = Array.from(
+    new Set(
+      categories
+        .filter((category) => category.parentId === null)
+        .map((category) => category.name.trim())
+        .filter(Boolean),
+    ),
+  );
   const [currentItem, setCurrentItem] = useState(item);
   const [title, setTitle] = useState(item.title);
+  const [feature, setFeature] = useState(item.feature);
+  const [priceOverride, setPriceOverride] = useState(item.priceOverride);
   const [description, setDescription] = useState(item.description);
   const [serviceId, setServiceId] = useState(item.serviceId ?? "");
   const [staffId, setStaffId] = useState(item.staffId ?? "");
-  const [tagsText, setTagsText] = useState(item.tags.join(", "));
+  const [selectedTags, setSelectedTags] = useState<string[]>(() =>
+    Array.from(
+      new Set(item.tags.map((tag) => tag.trim()).filter(Boolean)),
+    ),
+  );
+  const [customTagList, setCustomTagList] = useState<string[]>(() => {
+    const roots = new Set(rootCategoryNames);
+    return Array.from(
+      new Set(
+        [...customTags, ...item.tags]
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+          .filter((tag) => !roots.has(tag)),
+      ),
+    );
+  });
+  const [newTag, setNewTag] = useState("");
+  const [tagPending, setTagPending] = useState(false);
+  const [tagError, setTagError] = useState<string | null>(null);
+  const [tagNotice, setTagNotice] = useState<string | null>(null);
   const [consent, setConsent] = useState(item.consent);
   const [isPublished, setIsPublished] = useState(
     Boolean(item.consent && item.isPublished),
@@ -83,6 +117,65 @@ export default function PortfolioEditForm({
       ? `${selectedService.categoryPath} › ${selectedService.name}`
       : selectedService.name
     : "";
+
+  const toggleTag = (tag: string) => {
+    setTagError(null);
+    setTagNotice(null);
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((entry) => entry !== tag) : [...prev, tag],
+    );
+  };
+
+  const handleAddCustomTag = async () => {
+    if (tagPending || pending || deleting || photosBusy) return;
+    const name = newTag.trim().replace(/\s+/g, " ");
+    setTagError(null);
+    setTagNotice(null);
+    if (!name) {
+      setTagError("請輸入自訂標籤名稱。");
+      return;
+    }
+    if (name.length > 30) {
+      setTagError("自訂標籤不可超過 30 個字。");
+      return;
+    }
+    if (rootCategoryNames.includes(name) || customTagList.includes(name)) {
+      setSelectedTags((prev) =>
+        prev.includes(name) ? prev : [...prev, name],
+      );
+      setNewTag("");
+      setTagNotice(`已勾選「${name}」`);
+      return;
+    }
+    if (customTagList.length >= 30) {
+      setTagError("自訂標籤最多 30 個。");
+      return;
+    }
+
+    setTagPending(true);
+    let result;
+    try {
+      result = await addPortfolioCustomTagAction({ name });
+    } catch {
+      setTagError("新增自訂標籤失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setTagPending(false);
+    }
+    if (!result.ok) {
+      setTagError(result.error);
+      return;
+    }
+    setCustomTagList(
+      Array.from(new Set([...customTagList, ...result.customTags]))
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+        .filter((tag) => !rootCategoryNames.includes(tag)),
+    );
+    setSelectedTags((prev) => (prev.includes(name) ? prev : [...prev, name]));
+    setNewTag("");
+    setTagNotice(`已新增並勾選自訂標籤「${name}」`);
+  };
 
   const handleAddPhotos = async (event: ChangeEvent<HTMLInputElement>) => {
     const fileList = event.target.files;
@@ -220,10 +313,12 @@ export default function PortfolioEditForm({
       result = await updatePortfolioItemAction({
         id: currentItem.id,
         title,
+        feature,
+        priceOverride,
         description,
         serviceId: serviceId || null,
         staffId: staffId || null,
-        tags: parsePortfolioTags(tagsText),
+        tags: selectedTags,
         consent,
         isPublished: consent && isPublished,
       });
@@ -386,6 +481,20 @@ export default function PortfolioEditForm({
             </label>
 
             <label className={styles.field}>
+              <span className={styles.fieldLabel}>作品特色（選填）</span>
+              <input
+                className={styles.input}
+                value={feature}
+                onChange={(event) => setFeature(event.target.value)}
+                maxLength={30}
+                placeholder="例如：奶茶色霧面、顯白不挑膚"
+              />
+              <span className={styles.fieldHint}>
+                顯示在客人端作品卡名稱下方與作品詳情，建議 20 字內；未填則不顯示。
+              </span>
+            </label>
+
+            <label className={styles.field}>
               <span className={styles.fieldLabel}>對應服務</span>
               <select
                 className={styles.select}
@@ -403,21 +512,13 @@ export default function PortfolioEditForm({
               </select>
               <span className={styles.fieldHint}>
                 {selectedServicePath
-                  ? `目前：${selectedServicePath}`
-                  : "尚未指定對應服務"}
+                  ? `目前：${selectedServicePath}${
+                      selectedService?.priceLabel
+                        ? `・自動價格 ${selectedService.priceLabel}`
+                        : ""
+                    }`
+                  : "尚未指定對應服務；未指定且未填價格覆寫時，客人端不顯示價格"}
               </span>
-            </label>
-
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>說明（選填）</span>
-              <textarea
-                className={styles.textarea}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                maxLength={500}
-                rows={3}
-                placeholder="補充作品特色、適合族群或注意事項"
-              />
             </label>
 
             <div className={styles.fieldRow}>
@@ -439,14 +540,136 @@ export default function PortfolioEditForm({
               </label>
 
               <label className={styles.field}>
-                <span className={styles.fieldLabel}>標籤（以逗號分隔）</span>
+                <span className={styles.fieldLabel}>顯示價格覆寫（選填）</span>
                 <input
                   className={styles.input}
-                  value={tagsText}
-                  onChange={(event) => setTagsText(event.target.value)}
-                  placeholder="例如：奶茶色, 霧面, 短指甲"
+                  value={priceOverride}
+                  onChange={(event) => setPriceOverride(event.target.value)}
+                  maxLength={40}
+                  placeholder="例如：NT$ 1,200 起"
                 />
+                <span className={styles.fieldHint}>
+                  {priceOverride.trim()
+                    ? `客人端將優先顯示「${priceOverride.trim()}」`
+                    : selectedService?.priceLabel
+                      ? `留空時自動顯示：${selectedService.priceLabel}`
+                      : selectedService
+                        ? "此服務尚未設定價格，留空時不顯示價格"
+                        : "未指定服務且未填覆寫時，不顯示價格"}
+                </span>
               </label>
+            </div>
+
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>說明（選填）</span>
+              <textarea
+                className={styles.textarea}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                maxLength={500}
+                rows={3}
+                placeholder="補充作品細節、適合族群或注意事項"
+              />
+            </label>
+
+            <div className={styles.field}>
+              <span className={styles.fieldLabel}>
+                標籤（用於客人端分類篩選）
+              </span>
+              <div
+                className={styles.tagChipList}
+                role="group"
+                aria-label="作品標籤"
+              >
+                <div className={styles.tagChipGroup}>
+                  <span className={styles.tagChipGroupLabel}>分類</span>
+                  <div className={styles.tagChipWrap}>
+                    {rootCategoryNames.map((tag) => (
+                      <button
+                        key={`root-${tag}`}
+                        type="button"
+                        className={
+                          selectedTags.includes(tag)
+                            ? styles.tagChipActive
+                            : styles.tagChip
+                        }
+                        aria-pressed={selectedTags.includes(tag)}
+                        onClick={() => toggleTag(tag)}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.tagChipGroup}>
+                  <span className={styles.tagChipGroupLabel}>自訂標籤</span>
+                  {customTagList.length > 0 ? (
+                    <div className={styles.tagChipWrap}>
+                      {customTagList.map((tag) => (
+                        <button
+                          key={`custom-${tag}`}
+                          type="button"
+                          className={
+                            selectedTags.includes(tag)
+                              ? styles.tagChipActive
+                              : styles.tagChip
+                          }
+                          aria-pressed={selectedTags.includes(tag)}
+                          onClick={() => toggleTag(tag)}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className={styles.fieldHint}>
+                      尚無自訂標籤，可在下方新增。
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className={styles.tagAddRow}>
+                <input
+                  className={styles.input}
+                  value={newTag}
+                  onChange={(event) => setNewTag(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handleAddCustomTag();
+                    }
+                  }}
+                  maxLength={30}
+                  placeholder="新增自訂標籤，例如：奶茶色"
+                  aria-label="新增自訂標籤名稱"
+                />
+                <BusyButton
+                  type="button"
+                  className={styles.tagAddButton}
+                  busy={tagPending}
+                  disabled={
+                    !newTag.trim() || pending || deleting || photosBusy
+                  }
+                  onClick={() => {
+                    void handleAddCustomTag();
+                  }}
+                >
+                  新增
+                </BusyButton>
+              </div>
+              {tagError && (
+                <p className={styles.inlineError} role="alert">
+                  {tagError}
+                </p>
+              )}
+              {tagNotice && (
+                <p className={styles.inlineNotice} role="status">
+                  {tagNotice}
+                </p>
+              )}
+              <span className={styles.fieldHint}>
+                標籤只用於客人端分類篩選，不會顯示在作品卡上；既有標籤若對不上選項，會保留為自訂標籤。
+              </span>
             </div>
           </div>
         </section>
