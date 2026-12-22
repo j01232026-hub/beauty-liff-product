@@ -194,14 +194,14 @@
   height: 22px;
 }
 
-/* 主要內容（避開固定表頭＋膠囊列） */
+/* 主要內容（避開固定表頭＋膠囊列；膠囊區上下留白總和約為原本一半） */
 .main {
   max-width: 680px;
   margin: 0 auto;
-  padding-top: calc(134px + env(safe-area-inset-top, 0px));
+  padding-top: calc(122px + env(safe-area-inset-top, 0px));
 }
 
-/* 分類膠囊：上下留白相等（各 12px），在表頭與瀑布流之間垂直置中 */
+/* 分類膠囊：上下留白相等（各 6px），在表頭與瀑布流之間垂直置中 */
 .pills {
   max-width: 680px;
   margin: 0 auto;
@@ -209,7 +209,7 @@
   align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding: 12px 16px;
+  padding: 6px 16px;
   background: var(--bg);
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
