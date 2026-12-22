@@ -6,6 +6,24 @@ function formatAmount(value: number): string {
   return `NT$ ${amountFormatter.format(value)}`;
 }
 
+// 顯示價格覆寫格式：只填數字或「300 起」時自動補 NT$ 前綴與千分位；
+// 已含 NT$ 或 $ 時不重複加前綴。
+export function formatPriceOverride(
+  priceOverride?: string | null,
+): string | null {
+  const text = typeof priceOverride === "string" ? priceOverride.trim() : "";
+  if (!text) return null;
+  if (/NT\s*\$|NT＄|[$＄]/i.test(text)) return text;
+  if (!/\d/.test(text)) return text;
+  const normalized = text.replace(/(\d)(?=起)/g, "$1 ");
+  const formatted = normalized.replace(/\d+(?:\.\d+)?/g, (match) => {
+    const value = Number(match);
+    if (!Number.isFinite(value)) return match;
+    return amountFormatter.format(value);
+  });
+  return `NT$ ${formatted}`;
+}
+
 // 客人端作品卡與作品詳情使用的價格顯示：
 // 有填「顯示價格覆寫」時優先顯示覆寫文字；否則依對應服務的價格型態顯示。
 // 沒有對應服務且沒有覆寫時回傳 null（不顯示價格）。
@@ -13,7 +31,7 @@ export function formatPortfolioPrice(
   service: PriceFields | null,
   priceOverride?: string | null,
 ): string | null {
-  const override = typeof priceOverride === "string" ? priceOverride.trim() : "";
+  const override = formatPriceOverride(priceOverride);
   if (override) return override;
   if (!service) return null;
 

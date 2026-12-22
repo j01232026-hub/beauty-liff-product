@@ -61,6 +61,8 @@ const BLOCK_HEIGHTS = [128, 168, 104, 150, 184, 116];
 
 // 兩欄等寬，以固定基準寬度估算卡片高度（不隨視窗寬度改變，避免 resize 時跳版）
 const ESTIMATE_COLUMN_WIDTH = 160;
+// 作品卡固定三列版式（名稱／特色／價格）的本體高度，與有無內容無關
+const PORTFOLIO_CARD_BODY_HEIGHT = 112;
 
 function estimateWallItemHeight(item: WallItem): number {
   if (item.type === "portfolio") {
@@ -69,12 +71,7 @@ function estimateWallItemHeight(item: WallItem): number {
         ? item.portfolio.height / item.portfolio.width
         : 1;
     const imageHeight = ESTIMATE_COLUMN_WIDTH * ratio;
-    const hasBody =
-      Boolean(item.portfolio.title) ||
-      Boolean(item.portfolio.feature) ||
-      Boolean(item.portfolio.priceLabel);
-    const bodyHeight = item.portfolio.feature ? 82 : 62;
-    return imageHeight + (hasBody ? bodyHeight : 0);
+    return imageHeight + PORTFOLIO_CARD_BODY_HEIGHT;
   }
   if (item.type === "service") {
     return item.height + 104;
@@ -421,29 +418,28 @@ export default function HomeWall({
                           aspectRatio: `${work.width} / ${work.height}`,
                         }}
                       />
-                      {(work.title || work.feature || work.priceLabel) && (
-                        <div className={styles.portfolioBody}>
-                          {(work.title || work.priceLabel) && (
-                            <div className={styles.portfolioHead}>
-                              {work.title && (
-                                <h2 className={styles.cardName}>
-                                  {work.title}
-                                </h2>
-                              )}
-                              {work.priceLabel && (
-                                <span className={styles.portfolioPrice}>
-                                  {work.priceLabel}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          {work.feature && (
-                            <p className={styles.portfolioFeature}>
-                              {work.feature}
-                            </p>
-                          )}
+                      <div className={styles.portfolioBody}>
+                        <div className={styles.portfolioHead}>
+                          <h2
+                            className={styles.cardName}
+                            aria-hidden={!work.title}
+                          >
+                            {work.title || ""}
+                          </h2>
                         </div>
-                      )}
+                        <p
+                          className={styles.portfolioFeature}
+                          aria-hidden={!work.feature}
+                        >
+                          {work.feature || ""}
+                        </p>
+                        <span
+                          className={styles.portfolioPrice}
+                          aria-hidden={!work.priceLabel}
+                        >
+                          {work.priceLabel || ""}
+                        </span>
+                      </div>
                     </a>
                     <HeartButton
                       liked={Boolean(liked[item.key])}

@@ -403,6 +403,16 @@
   - 尚未套用 0023 時，新增自訂標籤與儲存非空特色／覆寫皆顯示明確的 migration 提示，不影響其餘欄位儲存。
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。
 
+### M31 作品牆卡片版式與價格覆寫格式（後台＋客人端）
+- **卡片固定三列版式**：所有作品卡統一本體高度 112px（padding 12／14px、三列高 36／20／22px、列距 4px）。第一列作品名稱靠左單行截斷＋愛心靠右同列垂直置中；第二列特色 13px 輔助色單行截斷，未填特色保留 20px 同高空白；第三列價格 15px 粗體靠左單行，未填價格保留 22px 同高空白；價格不跟在名稱後、不置中。`estimateWallItemHeight` 改為圖片高度＋固定 112px；插入卡（服務／優惠／空位等）樣式與高度估算未改，瀑布流兩欄不等高維持。
+- **特色顯示修復**：確認 `portfolio_items.feature`（migration 0023）已存在且資料流以實際欄位讀寫：後台編輯表單 → `updatePortfolioItemAction` 寫入 `feature` → admin data／公開 `loadPublishedPortfolio`、`loadPublishedPortfolioItem` 讀回 `feature` → 首頁卡第二列與詳情頁顯示，未以 `description` 冒充。根因為 0023 欄位未套用時 extended select 會 fallback 舊欄位而讀不到特色；目前已套用並以真實作品存讀驗證正常。
+- **價格覆寫自動補 NT$**：新增 `formatPriceOverride`，只填數字或「300 起」「300起」等會自動加 `NT$ ` 前綴與千分位（`300 → NT$ 300`、`1200 起 → NT$ 1,200 起`）；若已含 `NT$` 或 `$` 不重複加前綴；自動帶出的服務價格維持既有格式。後台「顯示價格覆寫」改為帶 `NT$` 前綴提示的輸入框（placeholder：例如 300 或 1200 起），說明文字改為「只需填數字，NT$ 自動加上」，並即時預覽客人端將顯示的格式化價格。
+- **驗證（真實資料＋截圖自檢；測試改動已還原）**：
+  - 截圖四種組合（短名＋有特色＋有價格、長名＋有特色＋無價格、短名＋無特色＋有價格、長名＋無特色＋無價格）：實測每張作品卡本體皆 112px、三列位置固定、標題與愛心中心同高、價格靠左粗體、長名稱與長特色皆單行省略號；無特色／無價格時空列保留不跳版；插入服務卡外觀正常、兩欄不等高瀑布流維持。
+  - 真實 DB：photo1 原覆寫 `300` 在首頁卡與詳情頁顯示 `NT$ 300`；暫改 `1200 起` 後皆顯示 `NT$ 1,200 起`，已改回 `300`；護膚09 暫存特色後首頁第二列與詳情頁皆顯示、未改動說明欄位，已清回空值（各作品特色已還原空值）。
+  - 後台欄位確認 `NT$` 前綴提示、說明文字「只需填數字，NT$ 自動加上」與即時格式化提示（輸入 `1200 起` 提示顯示 `NT$ 1,200 起`）。
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。本次無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -413,7 +423,7 @@
 - `supabase/migrations/20261222_0020_header_background.sql`：店家表頭背景欄位（`header_bg_enabled / source / builtin / image_url`）與 `shop-assets` Storage bucket（可重複執行）。
 - `supabase/migrations/20261222_0021_shop_logo.sql`：店家 Logo 來源與內建設計編號欄位（`logo_source / logo_builtin`）與舊 `logo_url` 回填（可重複執行）。
 - `supabase/migrations/20261222_0022_service_subcategories.sql`：半永久紋繡／美容護膚課程新增次分類並以名稱關鍵字歸入既有服務（只改 `category_id`，可重複執行）。
-- `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql`：作品牆 `feature`（作品特色）、`price_override`（顯示價格覆寫）與店家 `portfolio_custom_tags`（自訂標籤，可重複執行）；**本機尚未執行，請手動套用**。
+- `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql`：作品牆 `feature`（作品特色）、`price_override`（顯示價格覆寫）與店家 `portfolio_custom_tags`（自訂標籤，可重複執行）；**已套用**。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**最新需要執行的 migration：`supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql`（若尚未執行 0022／0021／0020，請依序執行 `20261222_0022_service_subcategories.sql`、`20261222_0021_shop_logo.sql`、`20261222_0020_header_background.sql`）；作品特色、價格覆寫與自訂標籤的正式持久化需先執行 0023（本機 REST 無 DDL 權限，未套用時既有欄位與瀏覽不受影響）。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片固定三列版式與價格覆寫格式完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M31 無新增 migration。**

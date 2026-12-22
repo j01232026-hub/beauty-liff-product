@@ -633,6 +633,51 @@
   color: var(--color-cocoa-soft);
 }
 
+.priceInputWrap {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 48px;
+  padding-left: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.priceInputWrap:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--brand) 18%, transparent);
+  outline-offset: 1px;
+  border-color: var(--brand-soft);
+}
+
+.priceInputPrefix {
+  flex: 0 0 auto;
+  padding-right: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-cocoa-soft);
+  user-select: none;
+}
+
+.priceInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px 0 0;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+.priceInput::placeholder {
+  color: var(--muted);
+}
+
 .tagChipList {
   display: flex;
   flex-direction: column;

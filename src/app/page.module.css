@@ -294,43 +294,64 @@
   object-fit: cover;
 }
 
+/* 作品卡固定三列：名稱＋愛心／特色／價格，內容有無都保留同高 */
 .portfolioBody {
-  padding: 12px 56px 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  box-sizing: border-box;
+  height: 112px;
+  padding: 12px 14px 14px;
+  display: grid;
+  grid-template-rows: 36px 20px 22px;
+  row-gap: 4px;
+  align-content: start;
 }
 
 .portfolioHead {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 2px 8px;
+  align-items: center;
+  min-width: 0;
+  height: 36px;
+  padding-right: 36px;
 }
 
-.portfolioPrice {
-  flex: 0 0 auto;
-  margin-left: auto;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.45;
-  color: var(--ink);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  word-break: break-word;
+.portfolioHead .cardName {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .portfolioFeature {
+  margin: 0;
+  height: 20px;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 20px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.portfolioPrice {
+  margin: 0;
+  height: 22px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
 .portfolioCard .heartButton {
+  right: 8px;
+  bottom: 64px;
+  width: 36px;
+  height: 36px;
   background: color-mix(in srgb, var(--surface) 84%, transparent);
 }
 

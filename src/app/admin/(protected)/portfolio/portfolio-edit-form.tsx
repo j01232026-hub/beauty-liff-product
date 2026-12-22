@@ -9,6 +9,7 @@ import {
 } from "react";
 import BusyButton from "@/components/busy-button";
 import { PORTFOLIO_MAX_IMAGES, type PortfolioImage } from "@/lib/portfolio";
+import { formatPriceOverride } from "@/lib/portfolio-price";
 import {
   addPortfolioCustomTagAction,
   removePortfolioItemImageAction,
@@ -117,6 +118,7 @@ export default function PortfolioEditForm({
       ? `${selectedService.categoryPath} › ${selectedService.name}`
       : selectedService.name
     : "";
+  const formattedPriceOverride = formatPriceOverride(priceOverride);
 
   const toggleTag = (tag: string) => {
     setTagError(null);
@@ -541,21 +543,30 @@ export default function PortfolioEditForm({
 
               <label className={styles.field}>
                 <span className={styles.fieldLabel}>顯示價格覆寫（選填）</span>
-                <input
-                  className={styles.input}
-                  value={priceOverride}
-                  onChange={(event) => setPriceOverride(event.target.value)}
-                  maxLength={40}
-                  placeholder="例如：NT$ 1,200 起"
-                />
+                <span className={styles.priceInputWrap}>
+                  <span className={styles.priceInputPrefix} aria-hidden="true">
+                    NT$
+                  </span>
+                  <input
+                    className={styles.priceInput}
+                    value={priceOverride}
+                    onChange={(event) => setPriceOverride(event.target.value)}
+                    maxLength={40}
+                    placeholder="例如：300 或 1200 起"
+                    aria-label="顯示價格覆寫"
+                  />
+                </span>
                 <span className={styles.fieldHint}>
+                  只需填數字，NT$ 自動加上
                   {priceOverride.trim()
-                    ? `客人端將優先顯示「${priceOverride.trim()}」`
+                    ? `；客人端將顯示「${
+                        formattedPriceOverride ?? priceOverride.trim()
+                      }」`
                     : selectedService?.priceLabel
-                      ? `留空時自動顯示：${selectedService.priceLabel}`
+                      ? `；留空時自動顯示 ${selectedService.priceLabel}`
                       : selectedService
-                        ? "此服務尚未設定價格，留空時不顯示價格"
-                        : "未指定服務且未填覆寫時，不顯示價格"}
+                        ? "；此服務尚未設定價格，留空時不顯示價格"
+                        : "；未指定服務且未填時不顯示價格"}
                 </span>
               </label>
             </div>
