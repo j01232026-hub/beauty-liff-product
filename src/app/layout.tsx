@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import type { CSSProperties } from "react";
+import { Suspense, type CSSProperties } from "react";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { buildThemeCssVars } from "@/lib/theme";
+import RouteFeedback from "./route-feedback";
 import "./globals.css";
 
 export const instant = false;
@@ -38,8 +39,27 @@ export default async function RootLayout({
   );
 
   return (
-    <html lang="zh-Hant" style={themeVars as CSSProperties}>
-      <body>{children}</body>
+    <html
+      lang="zh-Hant"
+      style={
+        {
+          ...themeVars,
+          backgroundColor: "var(--bg)",
+        } as CSSProperties
+      }
+    >
+      <body>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(sessionStorage.getItem('route_progress_pending'))document.documentElement.classList.add('route-enter')}catch(e){}",
+          }}
+        />
+        <Suspense fallback={null}>
+          <RouteFeedback />
+        </Suspense>
+        {children}
+      </body>
     </html>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import BusyButton from "@/components/busy-button";
 import {
   claimWaitlistEntryAction,
   declineWaitlistEntryAction,
@@ -68,22 +69,24 @@ export default function ClaimButtons({ token }: { token: string }) {
           {error}
         </p>
       )}
-      <button
+      <BusyButton
         type="button"
         className={styles.primaryButton}
-        disabled={pending !== null || closed}
+        busy={pending === "claim"}
+        disabled={pending === "decline" || closed}
         onClick={handleClaim}
       >
-        {pending === "claim" ? "處理中…" : "我要預約這個時段"}
-      </button>
-      <button
+        我要預約這個時段
+      </BusyButton>
+      <BusyButton
         type="button"
         className={styles.secondaryButton}
-        disabled={pending !== null || closed}
+        busy={pending === "decline"}
+        disabled={pending === "claim" || closed}
         onClick={handleDecline}
       >
-        {pending === "decline" ? "處理中…" : "放棄，給下一位"}
-      </button>
+        放棄，給下一位
+      </BusyButton>
     </div>
   );
 }

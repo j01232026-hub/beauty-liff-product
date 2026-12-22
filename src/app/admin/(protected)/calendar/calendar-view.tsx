@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import {
   DAY_END_MINUTES,
   DAY_START_MINUTES,
@@ -1113,16 +1114,23 @@ function AppointmentModal({
       return;
     }
     setPending(true);
-    const result = await createAppointmentAction({
-      staffId,
-      serviceId: selectedService.id,
-      date,
-      startTime,
-      customerName,
-      customerPhone,
-      note,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await createAppointmentAction({
+        staffId,
+        serviceId: selectedService.id,
+        date,
+        startTime,
+        customerName,
+        customerPhone,
+        note,
+      });
+    } catch {
+      setError("新增預約失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (result.ok) {
       onDone();
       return;
@@ -1245,13 +1253,13 @@ function AppointmentModal({
             >
               返回
             </button>
-            <button
+            <BusyButton
               type="submit"
               className={styles.primaryButton}
-              disabled={pending}
+              busy={pending}
             >
-              {pending ? "儲存中…" : "新增預約"}
-            </button>
+              新增預約
+            </BusyButton>
           </div>
         </form>
       )}
@@ -1288,14 +1296,21 @@ function BlockModal({
     setError(null);
     setConflicts([]);
     setPending(true);
-    const result = await createBlockAction({
-      staffId: scope === "shop" ? null : staffId,
-      date,
-      title,
-      startTime,
-      endTime,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await createBlockAction({
+        staffId: scope === "shop" ? null : staffId,
+        date,
+        title,
+        startTime,
+        endTime,
+      });
+    } catch {
+      setError("新增卡時段失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (result.ok) {
       onDone();
       return;
@@ -1389,13 +1404,13 @@ function BlockModal({
           >
             返回
           </button>
-          <button
+          <BusyButton
             type="submit"
             className={styles.primaryButton}
-            disabled={pending}
+            busy={pending}
           >
-            {pending ? "儲存中…" : "卡住時段"}
-          </button>
+            卡住時段
+          </BusyButton>
         </div>
       </form>
     </ModalShell>
@@ -1421,12 +1436,20 @@ function AppointmentDetailModal({
   const end = isoToTaipeiParts(appointment.endsAt);
 
   const handleCancel = async () => {
+    if (pending) return;
     setPending(true);
     setError(null);
-    const result = await cancelAppointmentAction({
-      appointmentId: appointment.id,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await cancelAppointmentAction({
+        appointmentId: appointment.id,
+      });
+    } catch {
+      setError("取消失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (result.ok) {
       onDone();
       return;
@@ -1435,12 +1458,20 @@ function AppointmentDetailModal({
   };
 
   const handleWaiveDeposit = async () => {
+    if (pending) return;
     setPending(true);
     setError(null);
-    const result = await waiveAppointmentDepositAction({
-      appointmentId: appointment.id,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await waiveAppointmentDepositAction({
+        appointmentId: appointment.id,
+      });
+    } catch {
+      setError("操作失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (result.ok) {
       onDone();
       return;
@@ -1553,27 +1584,27 @@ function AppointmentDetailModal({
               >
                 返回
               </button>
-              <button
+              <BusyButton
                 type="button"
                 className={styles.dangerButton}
+                busy={pending}
                 onClick={handleCancel}
-                disabled={pending}
               >
-                {pending ? "處理中…" : "確認取消"}
-              </button>
+                確認取消
+              </BusyButton>
             </div>
           </div>
         ) : (
           <>
             {canWaiveDeposit && (
-              <button
+              <BusyButton
                 type="button"
                 className={styles.waiveDepositButton}
+                busy={pending}
                 onClick={handleWaiveDeposit}
-                disabled={pending}
               >
-                {pending ? "處理中…" : "免收訂金"}
-              </button>
+                免收訂金
+              </BusyButton>
             )}
             {/* 原生連結：前往結帳頁 */}
             <a
@@ -1623,10 +1654,18 @@ function BlockDetailModal({
   const end = isoToTaipeiParts(block.endsAt);
 
   const handleDelete = async () => {
+    if (pending) return;
     setPending(true);
     setError(null);
-    const result = await deleteBlockAction({ blockId: block.id });
-    setPending(false);
+    let result;
+    try {
+      result = await deleteBlockAction({ blockId: block.id });
+    } catch {
+      setError("刪除失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (result.ok) {
       onDone();
       return;
@@ -1679,14 +1718,14 @@ function BlockDetailModal({
             >
               返回
             </button>
-            <button
+            <BusyButton
               type="button"
               className={styles.dangerButton}
+              busy={pending}
               onClick={handleDelete}
-              disabled={pending}
             >
-              {pending ? "處理中…" : "確認刪除"}
-            </button>
+              確認刪除
+            </BusyButton>
           </div>
         </div>
       ) : (
@@ -1705,6 +1744,7 @@ function BlockDetailModal({
           >
             刪除卡時段
           </button>
+
         </div>
       )}
     </ModalShell>

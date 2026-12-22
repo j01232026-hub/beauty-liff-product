@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import BusyButton from "@/components/busy-button";
 import type { ReturnReason } from "@/lib/return-list";
 import {
   recordReturnContactAction,
@@ -96,12 +97,19 @@ export default function ReturnListClient({
     if (pendingId) return;
     setPendingId(card.customerId);
     setNotice(null);
-    const result = await recordReturnContactAction({
-      customerId: card.customerId,
-      reason: card.primaryReason,
-      action: "skip",
-    });
-    setPendingId(null);
+    let result;
+    try {
+      result = await recordReturnContactAction({
+        customerId: card.customerId,
+        reason: card.primaryReason,
+        action: "skip",
+      });
+    } catch {
+      setNotice({ type: "error", text: "操作失敗，請檢查網路後再試。" });
+      return;
+    } finally {
+      setPendingId(null);
+    }
     if (!result.ok) {
       setNotice({ type: "error", text: result.error });
       return;
@@ -126,11 +134,18 @@ export default function ReturnListClient({
     if (!emailCard || sendingEmail) return;
     setSendingEmail(true);
     setEmailError(null);
-    const result = await sendReturnReminderAction({
-      customerId: emailCard.customerId,
-      reason: emailCard.primaryReason,
-    });
-    setSendingEmail(false);
+    let result;
+    try {
+      result = await sendReturnReminderAction({
+        customerId: emailCard.customerId,
+        reason: emailCard.primaryReason,
+      });
+    } catch {
+      setEmailError("寄送失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setSendingEmail(false);
+    }
     if (!result.ok) {
       setEmailError(result.error);
       return;
@@ -248,14 +263,14 @@ export default function ReturnListClient({
                       ? "已複製"
                       : "複製 LINE 訊息"}
                   </button>
-                  <button
+                  <BusyButton
                     type="button"
                     className={`${styles.secondaryButton} ${styles.skipButton}`}
-                    disabled={pendingId === card.customerId}
+                    busy={pendingId === card.customerId}
                     onClick={() => handleSkip(card)}
                   >
                     略過
-                  </button>
+                  </BusyButton>
                 </div>
               </article>
             );
@@ -304,14 +319,14 @@ export default function ReturnListClient({
             )}
 
             <div className={styles.modalActions}>
-              <button
+              <BusyButton
                 type="button"
                 className={styles.primaryButton}
-                disabled={sendingEmail}
+                busy={sendingEmail}
                 onClick={handleConfirmEmail}
               >
-                {sendingEmail ? "寄送中…" : "確認寄出"}
-              </button>
+                確認寄出
+              </BusyButton>
               <button
                 type="button"
                 className={styles.secondaryButton}

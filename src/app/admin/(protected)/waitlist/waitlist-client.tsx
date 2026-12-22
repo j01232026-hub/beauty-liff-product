@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import BusyButton from "@/components/busy-button";
 import { formatTaipeiDateTime } from "@/lib/deposit";
 import {
   cancelAdminWaitlistEntryAction,
@@ -68,8 +69,15 @@ export default function WaitlistClient({
     if (pendingId) return;
     setPendingId(id);
     setNotice(null);
-    const result = await action();
-    setPendingId(null);
+    let result;
+    try {
+      result = await action();
+    } catch {
+      setNotice({ type: "error", text: "操作失敗，請檢查網路後再試。" });
+      return;
+    } finally {
+      setPendingId(null);
+    }
     if (!result.ok) {
       setNotice({ type: "error", text: result.error });
       return;
@@ -190,25 +198,26 @@ export default function WaitlistClient({
                     >
                       複製認領連結
                     </button>
-                    <button
+                    <BusyButton
                       type="button"
                       className={styles.secondaryButton}
-                      disabled={pending}
+                      busy={pending}
                       onClick={() =>
                         runAction(item.id, () =>
                           releaseWaitlistOfferAction({ entryId: item.id }),
                         )
                       }
                     >
-                      {pending ? "處理中…" : "釋出給下一位"}
-                    </button>
+                      釋出給下一位
+                    </BusyButton>
                   </div>
                 ) : (
                   <div className={styles.actions}>
-                    <button
+                    <BusyButton
                       type="button"
                       className={styles.primaryButton}
-                      disabled={pending || !item.canManualOffer}
+                      busy={pending}
+                      disabled={!item.canManualOffer}
                       title={
                         item.canManualOffer
                           ? undefined
@@ -222,8 +231,8 @@ export default function WaitlistClient({
                         )
                       }
                     >
-                      {pending ? "處理中…" : "手動通知"}
-                    </button>
+                      手動通知
+                    </BusyButton>
                     <button
                       type="button"
                       className={styles.secondaryButton}

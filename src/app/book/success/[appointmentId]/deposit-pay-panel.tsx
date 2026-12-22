@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import { submitTransferLast5Action } from "./actions";
 import styles from "../../[serviceId]/booking.module.css";
 
@@ -120,13 +121,13 @@ export default function DepositPayPanel({
               {error}
             </p>
           )}
-          <button
+          <BusyButton
             type="submit"
             className={styles.depositSubmitButton}
-            disabled={pending}
+            busy={pending}
           >
-            {pending ? "送出中…" : "送出核對"}
-          </button>
+            送出核對
+          </BusyButton>
         </form>
       )}
     </section>

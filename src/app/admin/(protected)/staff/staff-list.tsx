@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import { createStaffAction } from "./actions";
 import styles from "./staff.module.css";
 
@@ -27,10 +28,18 @@ export default function StaffList({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (pending) return;
     setError(null);
     setPending(true);
-    const result = await createStaffAction({ name, isServiceProvider });
-    setPending(false);
+    let result;
+    try {
+      result = await createStaffAction({ name, isServiceProvider });
+    } catch {
+      setError("新增失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return;
@@ -104,13 +113,14 @@ export default function StaffList({
             >
               取消
             </button>
-            <button
+            <BusyButton
               type="submit"
               className={styles.primaryButton}
-              disabled={pending || !name.trim()}
+              busy={pending}
+              disabled={!name.trim()}
             >
-              {pending ? "新增中…" : "新增人員"}
-            </button>
+              新增人員
+            </BusyButton>
           </div>
         </form>
       )}

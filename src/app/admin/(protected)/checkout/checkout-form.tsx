@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import {
   WALLET_ACCOUNTS,
   WALLET_ACCOUNT_LABELS,
@@ -863,15 +864,13 @@ export default function CheckoutForm({
       )}
 
       <div className={styles.fixedBar}>
-        <button
+        <BusyButton
           type="submit"
           className={styles.completeButton}
-          disabled={pending}
+          busy={pending}
         >
-          {pending
-            ? "處理中…"
-            : `完成結帳 · 應收 ${formatMoney(total)}`}
-        </button>
+          {`完成結帳 · 應收 ${formatMoney(total)}`}
+        </BusyButton>
       </div>
     </form>
   );

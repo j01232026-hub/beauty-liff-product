@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import { formatMinutes, timeToMinutes } from "@/lib/calendar";
 import {
   lookupWaitlistCustomerAction,
@@ -202,13 +203,13 @@ export default function WaitlistForm({
           </p>
         )}
 
-        <button
+        <BusyButton
           type="submit"
           className={styles.depositSubmitButton}
-          disabled={pending}
+          busy={pending}
         >
-          {pending ? "送出中…" : "登記候補"}
-        </button>
+          登記候補
+        </BusyButton>
       </form>
     </section>
   );

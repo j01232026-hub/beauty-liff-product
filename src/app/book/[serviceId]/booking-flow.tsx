@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -645,13 +646,13 @@ export default function BookingFlow(props: BookingFlowProps) {
           {selectionSummary && (
             <p className={styles.selectionSummary}>{selectionSummary}</p>
           )}
-          <button
+          <BusyButton
             type="submit"
             className={styles.submitButton}
-            disabled={pending}
+            busy={pending}
           >
-            {pending ? "預約中…" : "送出預約"}
-          </button>
+            送出預約
+          </BusyButton>
         </div>
       </div>
     </form>

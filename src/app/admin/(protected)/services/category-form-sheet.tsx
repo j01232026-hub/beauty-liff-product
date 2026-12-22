@@ -4,9 +4,8 @@ import {
   useMemo,
   useState,
   type FormEvent,
-  type ReactNode,
 } from "react";
-import { useFormStatus } from "react-dom";
+import BusyButton from "@/components/busy-button";
 import type { AdminCategoryRow } from "@/lib/service-admin";
 import {
   createCategoryAction,
@@ -25,23 +24,6 @@ type CategoryFormSheetProps = {
   directCounts: Record<string, number>;
   onClose: () => void;
 };
-
-function SubmitButton({
-  children,
-  className,
-  disabled,
-}: {
-  children: ReactNode;
-  className: string;
-  disabled?: boolean;
-}) {
-  const { pending } = useFormStatus();
-  return (
-    <button type="submit" className={className} disabled={pending || disabled}>
-      {pending ? "儲存中…" : children}
-    </button>
-  );
-}
 
 export default function CategoryFormSheet({
   mode,
@@ -197,9 +179,9 @@ export default function CategoryFormSheet({
               </p>
             )}
 
-            <SubmitButton className={styles.sheetPrimaryButton}>
+            <BusyButton type="submit" className={styles.sheetPrimaryButton}>
               {mode === "create" ? "新增分類" : "儲存變更"}
-            </SubmitButton>
+            </BusyButton>
           </form>
         ) : (
           <>
@@ -307,9 +289,9 @@ export default function CategoryFormSheet({
                 </p>
               )}
 
-              <SubmitButton className={styles.sheetPrimaryButton}>
+              <BusyButton type="submit" className={styles.sheetPrimaryButton}>
                 儲存變更
-              </SubmitButton>
+              </BusyButton>
             </form>
 
             <form action={deleteCategoryAction} className={styles.deleteForm}>

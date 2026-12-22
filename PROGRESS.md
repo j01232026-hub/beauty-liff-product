@@ -346,6 +346,19 @@
   - 最終真實資料：半永久 12 項、護膚 8 項，三層分組完整；客人價目頁／分類頁／服務明細的價格、時長、諮詢／預約雙按鈕不變。
   - 手機 390px 與桌機截圖自檢（服務樹展開、服務清單、編輯頁、固定儲存列不遮最後一區；桌機頁面最大寬 880 置中、單欄）與附圖及客人首頁風格一致。
 
+### M27 全站互動回饋（客人端＋後台，無 migration）
+- **按壓感（全站 CSS）**：在 `globals.css` 以統一選擇器（`button`、`a[href]`、`[role="button"]`、`[role="tab"]`、`[role="switch"]`、`[role="menuitem"]`、`[role="option"]`、`summary`）加入 `:active` 回饋：使用獨立的 `scale` 屬性縮放至 0.97（不覆蓋既有 `transform` 定位，例如置中浮動按鈕不位移）＋ `filter: brightness(0.95)`，`transition` 統一 120ms；清單列（服務列等）按下同時以 `color-mix` 加深底色，整列背景與亮度一起回饋；不改變任何元素尺寸與版面，不會造成跳動。`prefers-reduced-motion: reduce` 時 `scale: none !important` 停用縮放、同時停用新頁淡入。
+- **換頁進度條＋內容淡入**：新增 `src/app/route-feedback.tsx`（掛在根 layout，包在 Suspense 內），點站內連結（含 query 導覽）時在最上方顯示 3px 主題色 `var(--brand)` 進度條，快速跑到 82%、載入完成跑到 100% 後淡出；原生 `<a>` 跨文件導覽以 `sessionStorage` 標記接續，在新頁面載完時接續跑滿消失，並以 `route-enter` class 讓新頁 `main` 淡入 150ms；快速連點不同連結維持單一進度條並重置計時，不會重疊或卡住（12 秒安全計時清除標記）。`html` 內聯設定 `background-color: var(--bg)` 避免新頁載入白屏；不加入整頁 loading 遮罩、骨架屏或轉圈遮罩。
+- **按鈕忙碌狀態共用元件**：新增 `src/components/busy-button.tsx` 與樣式模組，提供共用 `BusyButton`：`busy` 未指定時自動讀取所屬 `<form action>` 的 `useFormStatus().pending`，也支援自訂 handler 傳入 `busy`；按下立即顯示小轉圈＋「處理中…」、`disabled` 防連點、`aria-busy="true"`，完成或失敗恢復原文字與可按狀態。已套用於後台：登入、登出、服務儲存／刪除、分類新增／編輯／刪除、設定儲存、作品牆儲存／刪除、人員新增／儲存／停用、客人資料／錢包調整／儲存調整／購課儲值、行事曆新增預約／卡時段／取消／免收訂金／刪除、結帳完成、每日對帳作廢、訂金確認收到／免收／退款、候補手動通知／釋出、回客清單略過／確認寄提醒信；客人端：送出預約、候補登記、送出訂金核對、候補認領／放棄、我的預約查詢／取消／改期／取消候補。原本沒有 `try/finally` 的非同步 handler 同步補上失敗恢復（包含網路錯誤訊息），避免按鈕卡死。
+- **觸控優化**：全站 `*`／`html`／`body` 設定 `-webkit-tap-highlight-color: transparent`，`html` 與所有可點元素設定 `touch-action: manipulation`，不改變既有 44px 以上的主要點擊區尺寸。
+- **未變更**：所有既有業務邏輯、版面、操作名稱、欄位值與客人端功能皆未改動；本步無新增 migration。
+- **驗證（手機 390px 模擬＋桌機 1280px）**：
+  - 後台總覽圖示格、分類樹展開鈕、次分類列、服務清單列、客人端分類卡、預約按鈕、日期格、時段格、送出預約按鈕按下時 `scale` 漸變至約 0.97、`filter` 亮度約 0.95、transition 0.12s；服務列按下底色加深（`oklab` 較暗）；`prefers-reduced-motion` 下 `scale: none`。
+  - 阻止導覽模擬載入中：舊頁頂部出現 `.route-progress-active`，高 3px、top 0、寬度 82%、主題色；導覽完成後新頁 `routeEnterSeen=true`、進度條接續 100% 後消失，頁面 `main` 套用 `routeContentFade 0.15s`；快速連點兩個次分類連結時 `.route-progress` 僅 1 個、保持 82%，第二個連結載入後進度條消失且 `sessionStorage` 標記清除。
+  - 慢網路（延遲 1000ms）下按服務編輯「儲存變更」：按鈕立即顯示「處理中…」＋15px 轉圈（`busySpin` 動畫）、`disabled=true`、`aria-busy=true`，連點第二次仍維持 disabled 未重複送出；儲存完成後回到清單顯示成功提示、按鈕忙碌狀態解除，價格與時長仍為原本的 NT$ 200／30 分鐘。離線送出查詢失敗後按鈕恢復「查詢預約」可按並顯示網路錯誤提示。
+  - 客人端 `/services` 分類卡展開後顯示半永久「眉毛／唇／眼線與髮際線」分組；桌機 admin 無橫向溢出、版面維持原有最大寬置中。
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -358,4 +371,4 @@
 - `supabase/migrations/20261222_0022_service_subcategories.sql`：半永久紋繡／美容護膚課程新增次分類並以名稱關鍵字歸入既有服務（只改 `category_id`，可重複執行）。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**最新需要執行的 migration：`supabase/migrations/20261222_0022_service_subcategories.sql`（若尚未執行 0021／0020，請依序執行 `20261222_0021_shop_logo.sql`、`20261222_0020_header_background.sql`）；其餘後台風格改版無新增 migration。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**最新需要執行的 migration：`supabase/migrations/20261222_0022_service_subcategories.sql`（若尚未執行 0021／0020，請依序執行 `20261222_0021_shop_logo.sql`、`20261222_0020_header_background.sql`）；其餘後台風格改版與全站互動回饋無新增 migration。**

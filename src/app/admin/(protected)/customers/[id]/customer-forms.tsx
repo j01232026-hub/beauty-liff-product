@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import {
   WALLET_ACCOUNTS,
   WALLET_ACCOUNT_LABELS,
@@ -39,15 +40,22 @@ export function CustomerInfoForm({ customer }: { customer: CustomerInfo }) {
       return;
     }
     setPending(true);
-    const result = await updateCustomerAction({
-      customerId: customer.id,
-      name,
-      phone,
-      email,
-      note,
-      birthday,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await updateCustomerAction({
+        customerId: customer.id,
+        name,
+        phone,
+        email,
+        note,
+        birthday,
+      });
+    } catch {
+      setError("儲存失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return;
@@ -124,13 +132,13 @@ export function CustomerInfoForm({ customer }: { customer: CustomerInfo }) {
         </p>
       )}
       <div className={styles.formActions}>
-        <button
+        <BusyButton
           type="submit"
           className={styles.primaryButton}
-          disabled={pending}
+          busy={pending}
         >
-          {pending ? "儲存中…" : "儲存資料"}
-        </button>
+          儲存資料
+        </BusyButton>
       </div>
     </form>
   );
@@ -177,15 +185,23 @@ export function AdjustWalletForm({ customerId }: { customerId: string }) {
 
     submittingRef.current = true;
     setPending(true);
-    const result = await adjustWalletAction({
-      customerId,
-      account,
-      direction,
-      amount: amountValue,
-      kind,
-      note,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await adjustWalletAction({
+        customerId,
+        account,
+        direction,
+        amount: amountValue,
+        kind,
+        note,
+      });
+    } catch {
+      submittingRef.current = false;
+      setError("儲存失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (!result.ok) {
       submittingRef.current = false;
       setError(result.error);
@@ -305,13 +321,13 @@ export function AdjustWalletForm({ customerId }: { customerId: string }) {
       )}
 
       <div className={styles.fixedBar}>
-        <button
+        <BusyButton
           type="submit"
           className={styles.saveButton}
-          disabled={pending}
+          busy={pending}
         >
-          {pending ? "儲存中…" : "儲存調整"}
-        </button>
+          儲存調整
+        </BusyButton>
       </div>
     </form>
   );

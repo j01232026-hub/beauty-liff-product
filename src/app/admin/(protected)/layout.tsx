@@ -6,6 +6,7 @@ import {
 } from "@/lib/admin-overview";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import BusyButton from "@/components/busy-button";
 import { logoutAction } from "../actions";
 import AdminNav from "./admin-nav";
 import styles from "./admin.module.css";
@@ -62,9 +63,9 @@ export default async function AdminProtectedLayout({
             </div>
           </div>
           <form action={logoutAction}>
-            <button type="submit" className={styles.logoutButton}>
+            <BusyButton type="submit" className={styles.logoutButton}>
               登出
-            </button>
+            </BusyButton>
           </form>
         </div>
       </header>

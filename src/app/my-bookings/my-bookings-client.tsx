@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import bookingStyles from "../book/[serviceId]/booking.module.css";
 import {
   WEEKDAY_LABELS,
@@ -82,6 +83,10 @@ function formatPrice(price: number | null): string {
   return price !== null ? `NT$ ${Number(price).toLocaleString("zh-TW")}` : "—";
 }
 
+function currentTimestamp() {
+  return Date.now();
+}
+
 export default function MyBookingsClient() {
   const [phone, setPhone] = useState("");
   const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
@@ -96,6 +101,7 @@ export default function MyBookingsClient() {
     null,
   );
   const [cancelPending, setCancelPending] = useState(false);
+  const [waitlistCancelId, setWaitlistCancelId] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelDepositMode, setCancelDepositMode] = useState<
     "refund" | "forfeit" | null
@@ -114,8 +120,15 @@ export default function MyBookingsClient() {
   const lookup = async (queryPhone: string): Promise<boolean> => {
     setError(null);
     setLookupPending(true);
-    const result = await lookupMyBookingsAction(queryPhone);
-    setLookupPending(false);
+    let result;
+    try {
+      result = await lookupMyBookingsAction(queryPhone);
+    } catch {
+      setError("查詢失敗，請檢查網路後再試。");
+      return false;
+    } finally {
+      setLookupPending(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return false;
@@ -124,7 +137,7 @@ export default function MyBookingsClient() {
     setPhone(result.phone);
     setBookings(result.bookings);
     setWaitlist(result.waitlist ?? []);
-    setNowMs(Date.now());
+    setNowMs(currentTimestamp());
     return true;
   };
 
@@ -135,21 +148,53 @@ export default function MyBookingsClient() {
   };
 
   const handleConfirmCancel = async () => {
-    if (!confirmCancel) return;
+    if (!confirmCancel || cancelPending) return;
     const activePhone = searchedPhone ?? phone;
     setCancelPending(true);
     setCancelError(null);
-    const result = await cancelMyBookingAction({
-      phone: activePhone,
-      appointmentId: confirmCancel.id,
-    });
-    setCancelPending(false);
+    let result;
+    try {
+      result = await cancelMyBookingAction({
+        phone: activePhone,
+        appointmentId: confirmCancel.id,
+      });
+    } catch {
+      setCancelError("取消失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setCancelPending(false);
+    }
     if (!result.ok) {
       setCancelError(result.error);
       return;
     }
     setConfirmCancel(null);
     setNotice("已取消預約。");
+    await lookup(activePhone);
+  };
+
+  const handleCancelWaitlist = async (entryId: string) => {
+    if (waitlistCancelId) return;
+    const activePhone = searchedPhone ?? phone;
+    setWaitlistCancelId(entryId);
+    setError(null);
+    let result;
+    try {
+      result = await cancelMyWaitlistEntryAction({
+        phone: activePhone,
+        entryId,
+      });
+    } catch {
+      setError("取消失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setWaitlistCancelId(null);
+    }
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setNotice("已取消候補。");
     await lookup(activePhone);
   };
 
@@ -213,7 +258,7 @@ export default function MyBookingsClient() {
   };
 
   const handleConfirmReschedule = async () => {
-    if (!rescheduleBooking) return;
+    if (!rescheduleBooking || reschedulePending) return;
     if (!selectedDate || selectedTime === null) {
       setRescheduleError("請選擇新的日期與時間。");
       return;
@@ -221,13 +266,20 @@ export default function MyBookingsClient() {
     const activePhone = searchedPhone ?? phone;
     setReschedulePending(true);
     setRescheduleError(null);
-    const result = await rescheduleMyBookingAction({
-      phone: activePhone,
-      appointmentId: rescheduleBooking.id,
-      date: selectedDate,
-      startTime: formatMinutes(selectedTime),
-    });
-    setReschedulePending(false);
+    let result;
+    try {
+      result = await rescheduleMyBookingAction({
+        phone: activePhone,
+        appointmentId: rescheduleBooking.id,
+        date: selectedDate,
+        startTime: formatMinutes(selectedTime),
+      });
+    } catch {
+      setRescheduleError("改期失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setReschedulePending(false);
+    }
     if (!result.ok) {
       setRescheduleError(result.error);
       return;
@@ -401,13 +453,13 @@ export default function MyBookingsClient() {
             autoComplete="tel"
           />
         </label>
-        <button
+        <BusyButton
           type="submit"
           className={styles.searchButton}
-          disabled={lookupPending}
+          busy={lookupPending}
         >
-          {lookupPending ? "查詢中…" : "查詢預約"}
-        </button>
+          查詢預約
+        </BusyButton>
       </form>
       <p className={styles.searchHint}>
         請輸入預約時填寫的手機號碼（之後支援 LINE 登入自動帶出）。
@@ -473,25 +525,15 @@ export default function MyBookingsClient() {
                           前往認領
                         </a>
                       )}
-                      <button
+                      <BusyButton
                         type="button"
                         className={styles.waitlistSecondary}
-                        onClick={async () => {
-                          const activePhone = searchedPhone ?? phone;
-                          const result = await cancelMyWaitlistEntryAction({
-                            phone: activePhone,
-                            entryId: item.id,
-                          });
-                          if (!result.ok) {
-                            setError(result.error);
-                            return;
-                          }
-                          setNotice("已取消候補。");
-                          await lookup(activePhone);
-                        }}
+                        busy={waitlistCancelId === item.id}
+                        disabled={waitlistCancelId !== null}
+                        onClick={() => handleCancelWaitlist(item.id)}
                       >
                         取消候補
-                      </button>
+                      </BusyButton>
                     </div>
                   </article>
                 ))}
@@ -589,14 +631,14 @@ export default function MyBookingsClient() {
               >
                 再想想
               </button>
-              <button
+              <BusyButton
                 type="button"
                 className={styles.dangerButton}
+                busy={cancelPending}
                 onClick={handleConfirmCancel}
-                disabled={cancelPending}
               >
-                {cancelPending ? "取消中…" : "確認取消"}
-              </button>
+                確認取消
+              </BusyButton>
             </div>
           </div>
         </div>
@@ -748,19 +790,19 @@ export default function MyBookingsClient() {
               >
                 關閉
               </button>
-              <button
+              <BusyButton
                 type="button"
                 className={styles.primaryButton}
-                onClick={handleConfirmReschedule}
+                busy={reschedulePending}
                 disabled={
-                  reschedulePending ||
                   rescheduleLoading ||
                   !rescheduleData ||
                   selectedTime === null
                 }
+                onClick={handleConfirmReschedule}
               >
-                {reschedulePending ? "更新中…" : "確認改期"}
-              </button>
+                確認改期
+              </BusyButton>
             </div>
           </div>
         </div>

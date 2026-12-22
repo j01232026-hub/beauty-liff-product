@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import BusyButton from "@/components/busy-button";
 import { voidCheckoutAction } from "../../checkout/actions";
 import styles from "./reports.module.css";
 
@@ -17,8 +18,15 @@ export default function VoidCheckoutButton({
     if (pending) return;
     setPending(true);
     setError(null);
-    const result = await voidCheckoutAction({ checkoutId });
-    setPending(false);
+    let result;
+    try {
+      result = await voidCheckoutAction({ checkoutId });
+    } catch {
+      setError("操作失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return;
@@ -52,14 +60,14 @@ export default function VoidCheckoutButton({
         >
           取消
         </button>
-        <button
+        <BusyButton
           type="button"
           className={styles.confirmVoidButton}
+          busy={pending}
           onClick={handleVoid}
-          disabled={pending}
         >
-          {pending ? "處理中…" : "確認作廢"}
-        </button>
+          確認作廢
+        </BusyButton>
       </div>
       {error && (
         <p className={styles.errorText} role="alert">

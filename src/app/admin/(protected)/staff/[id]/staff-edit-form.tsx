@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import { deactivateStaffAction, saveStaffAction } from "../actions";
 import styles from "./../staff.module.css";
 
@@ -194,15 +195,22 @@ export default function StaffEditForm({
     }
 
     setPending(true);
-    const result = await saveStaffAction({
-      staffId: initial.id,
-      name: trimmedName,
-      isServiceProvider,
-      isActive,
-      hours: hoursPayload,
-      services: servicesPayload,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await saveStaffAction({
+        staffId: initial.id,
+        name: trimmedName,
+        isServiceProvider,
+        isActive,
+        hours: hoursPayload,
+        services: servicesPayload,
+      });
+    } catch {
+      setError("儲存失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return;
@@ -214,10 +222,18 @@ export default function StaffEditForm({
   };
 
   const handleDeactivate = async () => {
+    if (deactivating) return;
     setDeactivating(true);
     setError(null);
-    const result = await deactivateStaffAction({ staffId: initial.id });
-    setDeactivating(false);
+    let result;
+    try {
+      result = await deactivateStaffAction({ staffId: initial.id });
+    } catch {
+      setError("停用失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setDeactivating(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return;
@@ -291,14 +307,14 @@ export default function StaffEditForm({
                 >
                   取消
                 </button>
-                <button
+                <BusyButton
                   type="button"
                   className={styles.dangerButton}
+                  busy={deactivating}
                   onClick={handleDeactivate}
-                  disabled={deactivating}
                 >
-                  {deactivating ? "停用中…" : "確認停用"}
-                </button>
+                  確認停用
+                </BusyButton>
               </div>
             </div>
           ) : (
@@ -488,13 +504,13 @@ export default function StaffEditForm({
       </section>
 
       <div className={styles.saveBar}>
-        <button
+        <BusyButton
           type="submit"
           className={styles.primaryButton}
-          disabled={pending}
+          busy={pending}
         >
-          {pending ? "儲存中…" : "儲存設定"}
-        </button>
+          儲存設定
+        </BusyButton>
       </div>
     </form>
   );

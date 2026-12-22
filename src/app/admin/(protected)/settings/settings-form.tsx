@@ -20,6 +20,7 @@ import {
   type ThemeColors,
 } from "@/lib/theme";
 import { updateShopSettingsAction } from "./actions";
+import BusyButton from "@/components/busy-button";
 import HeaderBackgroundField from "../header-background-field";
 import ShopLogoField from "../shop-logo-field";
 import styles from "./settings.module.css";
@@ -1481,13 +1482,14 @@ export default function SettingsForm({
               {saveFeedback}
             </p>
           )}
-          <button
+          <BusyButton
             type="submit"
             className={dirty ? styles.saveButtonActive : styles.saveButtonIdle}
-            disabled={pending || !dirty}
+            busy={pending}
+            disabled={!dirty}
           >
-            {pending ? "儲存中…" : "儲存設定"}
-          </button>
+            儲存設定
+          </BusyButton>
         </div>
       </div>
     </form>

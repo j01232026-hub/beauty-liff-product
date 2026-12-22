@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, type MouseEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import ServiceImageField from "../service-image-field";
 import type { ServiceFormState } from "./form-state";
 import styles from "./service-form.module.css";
@@ -541,17 +542,14 @@ export default function ServiceForm({
             {!dirty && !pending && (
               <p className={styles.saveHint}>修改任何欄位後即可儲存</p>
             )}
-            <button
+            <BusyButton
               type="submit"
               className={styles.saveButton}
-              disabled={pending || !dirty}
+              busy={pending}
+              disabled={!dirty}
             >
-              {pending
-                ? "儲存中…"
-                : mode === "create"
-                  ? "新增服務"
-                  : "儲存變更"}
-            </button>
+              {mode === "create" ? "新增服務" : "儲存變更"}
+            </BusyButton>
           </div>
         </div>
       </form>
@@ -561,13 +559,13 @@ export default function ServiceForm({
           <input type="hidden" name="serviceId" value={service.id} />
           <input type="hidden" name="returnCategory" value={returnCategory} />
           <span className={styles.deleteTitle}>刪除服務</span>
-          <button
+          <BusyButton
             type="submit"
             className={styles.deleteButton}
             onClick={(event) => handleDeleteClick(event, service.name)}
           >
             刪除此服務
-          </button>
+          </BusyButton>
           <p className={styles.deleteHint}>
             刪除後無法復原，若只是暫時不上架建議先停用。
           </p>

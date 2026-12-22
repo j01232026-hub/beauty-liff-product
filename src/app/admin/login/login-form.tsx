@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import BusyButton from "@/components/busy-button";
 import { loginAction, type LoginState } from "./actions";
 import styles from "./login.module.css";
 
@@ -30,9 +31,9 @@ export default function LoginForm() {
           {state.error}
         </p>
       )}
-      <button type="submit" className={styles.button} disabled={isPending}>
-        {isPending ? "登入中…" : "登入"}
-      </button>
+      <BusyButton type="submit" className={styles.button} busy={isPending}>
+        登入
+      </BusyButton>
     </form>
   );
 }

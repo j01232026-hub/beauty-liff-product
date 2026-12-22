@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import BusyButton from "@/components/busy-button";
 import {
   formatTopupPlanLabel,
   formatTwd,
@@ -572,23 +573,19 @@ export default function WalletSaleLauncher({
                   </span>
                 </div>
               )}
-              <button
+              <BusyButton
                 type="button"
                 className={styles.saleConfirm}
+                busy={pending}
+                disabled={tab === "course" && courseServices.length === 0}
                 onClick={handleSubmit}
-                disabled={
-                  pending ||
-                  (tab === "course" && courseServices.length === 0)
-                }
               >
-                {pending
-                  ? "處理中…"
-                  : tab === "topup"
-                    ? "確認儲值"
-                    : tab === "course"
-                      ? "確認購課"
-                      : "儲存期初餘額"}
-              </button>
+                {tab === "topup"
+                  ? "確認儲值"
+                  : tab === "course"
+                    ? "確認購課"
+                    : "儲存期初餘額"}
+              </BusyButton>
             </footer>
           </div>
         </div>

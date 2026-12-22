@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import BusyButton from "@/components/busy-button";
 import {
   deletePortfolioItemAction,
   removePortfolioItemImageAction,
@@ -488,18 +489,26 @@ function EditSheet({
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
+    if (pending || deleting) return;
     setError(null);
     setPending(true);
-    const result = await updatePortfolioItemAction({
-      id: item.id,
-      title,
-      serviceId: serviceId || null,
-      staffId: staffId || null,
-      tags: parseTags(tagsText),
-      consent,
-      isPublished,
-    });
-    setPending(false);
+    let result;
+    try {
+      result = await updatePortfolioItemAction({
+        id: item.id,
+        title,
+        serviceId: serviceId || null,
+        staffId: staffId || null,
+        tags: parseTags(tagsText),
+        consent,
+        isPublished,
+      });
+    } catch {
+      setError("儲存失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return;
@@ -508,13 +517,21 @@ function EditSheet({
   };
 
   const handleDelete = async () => {
+    if (pending || deleting) return;
     if (!window.confirm("確定要刪除這件作品嗎？照片與設定都會移除，無法復原。")) {
       return;
     }
     setError(null);
     setDeleting(true);
-    const result = await deletePortfolioItemAction({ id: item.id });
-    setDeleting(false);
+    let result;
+    try {
+      result = await deletePortfolioItemAction({ id: item.id });
+    } catch {
+      setError("刪除失敗，請檢查網路後再試。");
+      return;
+    } finally {
+      setDeleting(false);
+    }
     if (!result.ok) {
       setError(result.error);
       return;
@@ -747,23 +764,25 @@ function EditSheet({
             >
               取消
             </button>
-            <button
+            <BusyButton
               type="submit"
               className={styles.primaryButton}
-              disabled={pending || deleting}
+              busy={pending}
+              disabled={deleting}
             >
-              {pending ? "儲存中…" : "儲存設定"}
-            </button>
+              儲存設定
+            </BusyButton>
           </div>
 
-          <button
+          <BusyButton
             type="button"
             className={styles.dangerButton}
+            busy={deleting}
+            disabled={pending}
             onClick={handleDelete}
-            disabled={pending || deleting}
           >
-            {deleting ? "刪除中…" : "刪除此作品"}
-          </button>
+            刪除此作品
+          </BusyButton>
         </form>
       </div>
     </div>

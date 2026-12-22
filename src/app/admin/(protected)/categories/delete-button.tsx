@@ -1,5 +1,7 @@
 "use client";
 
+import BusyButton from "@/components/busy-button";
+
 type DeleteCategoryButtonProps = {
   categoryName: string;
   className: string;
@@ -10,7 +12,7 @@ export default function DeleteCategoryButton({
   className,
 }: DeleteCategoryButtonProps) {
   return (
-    <button
+    <BusyButton
       type="submit"
       className={className}
       onClick={(event) => {
@@ -23,6 +25,6 @@ export default function DeleteCategoryButton({
       }}
     >
       刪除
-    </button>
+    </BusyButton>
   );
 }
