@@ -194,6 +194,79 @@ export async function loadPublishedPortfolio(
   return (result.data as unknown as PortfolioRow[]).map(mapPortfolioRow);
 }
 
+export type PublishedPortfolioPageOptions = {
+  offset?: number;
+  limit?: number;
+  tag?: string | null;
+};
+
+export type PublishedPortfolioPage = {
+  items: PublicPortfolioItem[];
+  hasMore: boolean;
+};
+
+// 首頁作品牆分頁：一次多抓 1 筆判斷是否還有下一頁
+export async function loadPublishedPortfolioPage(
+  supabase: SupabaseClient,
+  shopId: string,
+  options: PublishedPortfolioPageOptions = {},
+): Promise<PublishedPortfolioPage> {
+  const rawLimit = Number(options.limit ?? 12);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(Math.trunc(rawLimit), 1), 24)
+    : 12;
+  const rawOffset = Number(options.offset ?? 0);
+  const offset = Number.isFinite(rawOffset)
+    ? Math.max(Math.trunc(rawOffset), 0)
+    : 0;
+  const tag = (options.tag ?? "").trim();
+
+  const fetchItems = (select: string) => {
+    let query = supabase
+      .from("portfolio_items")
+      .select(select)
+      .eq("shop_id", shopId)
+      .eq("consent", true)
+      .eq("is_published", true);
+    if (tag) query = query.contains("tags", [tag]);
+    return query
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(offset, offset + limit);
+  };
+
+  let result = await fetchItems(PORTFOLIO_PUBLIC_SELECT_EXTENDED);
+  if (result.error && isMissingColumnError(result.error)) {
+    // 尚未執行 0023 migration 時退回舊欄位，特色與價格覆寫採空值
+    result = await fetchItems(PORTFOLIO_PUBLIC_SELECT);
+  }
+  if (result.error || !result.data) return { items: [], hasMore: false };
+
+  const rows = result.data as unknown as PortfolioRow[];
+  return {
+    items: rows.slice(0, limit).map(mapPortfolioRow),
+    hasMore: rows.length > limit,
+  };
+}
+
+// 首頁篩選膠囊需要所有已發布作品的標籤清單，只取 tags 欄位降低資料量
+export async function loadPublishedPortfolioTags(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<string[]> {
+  const result = await supabase
+    .from("portfolio_items")
+    .select("tags")
+    .eq("shop_id", shopId)
+    .eq("consent", true)
+    .eq("is_published", true);
+  if (result.error || !result.data) return [];
+  return (result.data as { tags: string[] | null }[]).flatMap((row) =>
+    Array.isArray(row.tags) ? row.tags : [],
+  );
+}
+
 export async function loadPublishedPortfolioItem(
   supabase: SupabaseClient,
   shopId: string,

@@ -59,7 +59,7 @@ function isMissingImageColumnError(
   return /image_url/i.test(error.message ?? "");
 }
 
-async function loadCatalogRows(
+export async function loadCatalogRows(
   supabase: SupabaseClient,
   shopId: string,
 ): Promise<

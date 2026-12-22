@@ -91,11 +91,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [shop, customer] = await Promise.all([
-    getCurrentShopSettings(),
-    getCurrentCustomer(),
-  ]);
-  const lineLogin = getLineLoginConfig();
+  const shop = await getCurrentShopSettings();
   const loadingShopName = shop?.name?.trim() || "線上服務";
   const loadingFirstChar = Array.from(loadingShopName)[0] ?? "店";
   const loadingLogoUrl = shop
@@ -170,21 +166,33 @@ export default async function RootLayout({
               "(function(){var el=document.getElementById('system-loading');if(!el)return;if(document.documentElement.getAttribute('data-skip-initial-loading')==='1')return;if(!window.__systemLoadingShownAt)window.__systemLoadingShownAt=Date.now();window.setTimeout(function(){var node=document.getElementById('system-loading');if(!node)return;if(node.getAttribute('data-react-managed')==='1')return;if(node.getAttribute('data-visible')==='0')return;node.classList.add('system-loading-fallback-hidden');node.setAttribute('data-visible','0');node.setAttribute('aria-hidden','true');if(!document.getElementById('system-loading-fallback-error')){var err=document.createElement('div');err.id='system-loading-fallback-error';err.className='system-loading-fallback-error';err.setAttribute('role','alert');err.textContent='載入時間較長，請檢查網路後重新整理。';document.body.appendChild(err);}},8000);})();",
           }}
         />
-        <GlobalLoadingProvider>
-          <LineAuthProvider
-            enabled={lineLogin.enabled}
-            liffId={lineLogin.liffId}
-            liffSdkUrl={lineLogin.liffSdkUrl}
-            loggedIn={Boolean(customer)}
-            disabledMessage={LINE_LOGIN_DISABLED_MESSAGE}
-          >
-            <Suspense fallback={null}>
-              <RouteFeedback />
-            </Suspense>
-            {children}
-          </LineAuthProvider>
-        </GlobalLoadingProvider>
+        <Suspense fallback={null}>
+          <AppShell>{children}</AppShell>
+        </Suspense>
       </body>
     </html>
+  );
+}
+
+// 會員狀態與頁面資料都在 Loading 靜態區塊之後才串流輸出，不阻塞首次回應
+async function AppShell({ children }: { children: React.ReactNode }) {
+  const customer = await getCurrentCustomer();
+  const lineLogin = getLineLoginConfig();
+
+  return (
+    <GlobalLoadingProvider>
+      <LineAuthProvider
+        enabled={lineLogin.enabled}
+        liffId={lineLogin.liffId}
+        liffSdkUrl={lineLogin.liffSdkUrl}
+        loggedIn={Boolean(customer)}
+        disabledMessage={LINE_LOGIN_DISABLED_MESSAGE}
+      >
+        <Suspense fallback={null}>
+          <RouteFeedback />
+        </Suspense>
+        {children}
+      </LineAuthProvider>
+    </GlobalLoadingProvider>
   );
 }

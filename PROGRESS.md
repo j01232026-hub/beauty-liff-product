@@ -489,6 +489,18 @@
   - 阻擋 Logo 請求：`data-failed=1` 顯示店名首字色塊，不破圖；阻擋 JS chunks 模擬未 hydration：8 秒後自動隱藏並顯示 inline 逾時錯誤提示。
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。本次無新增 migration。
 
+### M38 首頁載入效能優化（TTFB／HTML 瘦身／首屏作品分頁）
+- **量測（修正前 M37 → 修正後 M38，本地 production 建置）**：
+  - HTML（未壓縮）：`633,967 B` → `108,777 B`（-82.8%）；gzip：`88,826 B` → `18,667 B`（-79.0%）。
+  - TTFB：正式站原約 `0.6–1.1s`；本地 production 冷啟動首請求 `204ms`（含 Supabase 店家設定查詢）、暖請求 `10ms`，皆低於 500ms 目標；冷啟動完整串流 `747ms`、暖請求 `235ms`（Loading 區塊先送出，不等待整頁資料）。
+  - 外部 CSS 改用 `experimental.cssChunking: "graph"` 拆成首頁約 16.8KB（3 個小檔、gzip 約 3KB），移除 `experimental.inlineCss`；僅保留 Loading critical CSS inline。
+  - 慢 3G 節流（600ms latency、約 60KB/s）重新整理：串流首屏即為 Loading（`#system-loading` 位於 body 開頭），第一張截圖為主題底色／圓形 Logo 或首字色塊／店名／三點動畫，無整頁白屏或內容先閃出。
+- **店家設定快取**：`shop-settings-server.ts` 改為 Next `use cache`（`cacheTag("shop-settings")`）＋模組層記憶體快取 60 秒＋單一飛行請求去重；後台 `settings/actions.ts` 與 `portfolio/actions.ts` 更新設定／自訂標籤時同步呼叫 `invalidateShopSettingsCache()` 與 `updateTag("shop-settings")`，改設定後立即失效。
+- **首頁查詢平行化**：`page.tsx` 不再透過 `getPublicCatalogCached` 串行等待店家設定後再查全量作品；改為先取快取店家設定，再平行查分類／服務、首屏作品分頁、作品標籤、會員與收藏，收藏查詢也與目錄查詢並行。
+- **串流先送 Loading**：根 layout 只 await 快取店家設定即輸出 `<head>` critical CSS／`<body>` 靜態 Loading；會員狀態與頁面內容改包在 `Suspense` 的 `AppShell` 內串流，不阻塞首次回應。
+- **首頁作品分頁**：新增 `src/lib/home-wall-data.ts` 共用作品牆資料轉換與 `INITIAL_PORTFOLIO_LIMIT = 12`；新增 `GET /api/home-portfolio`（`offset`／`limit`／`tag`，多抓 1 筆判斷 `hasMore`，只輸出作品牆需要的欄位）。`HomeWall` 初始只收到首屏作品，接近底部以 `IntersectionObserver` 自動載入下一頁；分類／標籤切換改由伺服器分頁查詢並有載入中／失敗重試狀態，篩選結果維持完整。
+- **驗證**：production 首頁 HTML 108.8KB；`HomeWall` 首屏 7 筆既有作品＋58 筆服務正常；`/api/home-portfolio?offset=0&limit=3` 回 3 筆 `hasMore=true`、tag 篩選正常；分類點擊「美睫」重新查詢成功且 Console 無錯誤；Loading overlay、後台「管理後台」字樣、`prefers-reduced-motion` 靜態動畫、無 hydration 錯誤皆維持正常。`npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。本次無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -503,4 +515,4 @@
 - `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql`：LINE 登入綁定（`customers.line_user_id` 唯一索引、`line_picture_url`）、候補 LINE 自動核准開關（`shops.waitlist_line_auto_approve` 預設 false）、`customer_favorites`、`notification_queue`、`line_push_logs`（可重複執行）；**待執行**。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；M34 修正 LINE 登入 LIFF SDK 網址、SDK 載入重試與逾時／錯誤訊息，已用 production 建置＋headless Chrome 驗證 SDK 載入與失敗後逾時恢復；M35 客人端表頭登入後只顯示 LINE 頭像；M36 進入系統全屏 Loading 畫面（店家設定動態主題／Logo／店名、後台「管理後台」字樣、600ms 最短／8 秒逾時 fallback、Logo 失敗首字色塊、reduced-motion 靜態）；M37 修正 Loading 白屏：根 layout `<head>` inline critical CSS＋`<body>` 開頭伺服器端靜態 Loading 區塊、production `inlineCss` 消除阻塞 CSS、React 接手靜態 DOM；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；M34 修正 LINE 登入 LIFF SDK 網址、SDK 載入重試與逾時／錯誤訊息，已用 production 建置＋headless Chrome 驗證 SDK 載入與失敗後逾時恢復；M35 客人端表頭登入後只顯示 LINE 頭像；M36 進入系統全屏 Loading 畫面（店家設定動態主題／Logo／店名、後台「管理後台」字樣、600ms 最短／8 秒逾時 fallback、Logo 失敗首字色塊、reduced-motion 靜態）；M37 修正 Loading 白屏：根 layout `<head>` inline critical CSS＋`<body>` 開頭伺服器端靜態 Loading 區塊、production `inlineCss` 消除阻塞 CSS、React 接手靜態 DOM；M38 首頁效能優化：店家設定記憶體＋Next cache 與後台失效、首頁查詢平行化、layout Suspense 先串流 Loading、移除 `inlineCss` 改 `cssChunking: graph` 外部 CSS、首頁作品改首屏 12 筆＋滾動分頁 API（HTML 633KB→108.8KB、本地冷 TTFB 204ms／暖 10ms）；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**

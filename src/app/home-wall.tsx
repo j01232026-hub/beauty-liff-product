@@ -1,47 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LineLoginButton } from "@/components/line-auth-provider";
+import type {
+  WallCategory,
+  WallPortfolio,
+  WallService,
+  WallShop,
+} from "@/lib/home-wall-data";
 import { toggleFavoriteAction, type FavoriteItemType } from "./favorites-actions";
 import CustomerAvatar from "./customer-avatar";
 import styles from "./page.module.css";
 
-export type WallCategory = {
-  id: string;
-  name: string;
-  kind: "category" | "tag";
-};
-
-export type WallService = {
-  id: string;
-  name: string;
-  categoryPath: string;
-  rootId: string | null;
-  rootIndex: number;
-  priceLabel: string;
-};
-
-export type WallShop = {
-  name: string;
-  nameEn: string;
-  logoUrl: string;
-  hours: string;
-  address: string;
-  phone: string;
-  headerBgImageUrl: string;
-};
-
-export type WallPortfolio = {
-  id: string;
-  title: string;
-  feature: string;
-  priceLabel: string | null;
-  imageUrl: string;
-  width: number;
-  height: number;
-  tags: string[];
-  rootId: string | null;
-};
+const PORTFOLIO_PAGE_SIZE = 12;
 
 type WallCustomer = {
   name: string;
@@ -53,6 +24,7 @@ type HomeWallProps = {
   categories: WallCategory[];
   services: WallService[];
   portfolio: WallPortfolio[];
+  initialPortfolioHasMore?: boolean;
   shop: WallShop;
   customer?: WallCustomer | null;
   initialFavoriteKeys?: string[];
@@ -148,11 +120,27 @@ export default function HomeWall({
   categories,
   services,
   portfolio,
+  initialPortfolioHasMore = false,
   shop,
   customer = null,
   initialFavoriteKeys = [],
 }: HomeWallProps) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [portfolioItems, setPortfolioItems] =
+    useState<WallPortfolio[]>(portfolio);
+  const [portfolioHasMore, setPortfolioHasMore] = useState(
+    initialPortfolioHasMore,
+  );
+  const [portfolioLoading, setPortfolioLoading] = useState(false);
+  const [portfolioError, setPortfolioError] = useState<string | null>(null);
+  const portfolioItemsRef = useRef<WallPortfolio[]>(portfolio);
+  const portfolioHasMoreRef = useRef(initialPortfolioHasMore);
+  const portfolioLoadingRef = useRef(false);
+  const portfolioRequestSeqRef = useRef(0);
+  const portfolioLoadedFilterKeyRef = useRef("all");
+  const portfolioTagRef = useRef<string | null>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const didInitFilterRef = useRef(false);
   const [liked, setLiked] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const key of initialFavoriteKeys) initial[key] = true;
@@ -264,6 +252,112 @@ export default function HomeWall({
   const activeTagName =
     activeCategory === "all" ? null : (activeCategoryEntry?.name ?? null);
   const activeIsCustomTag = activeCategoryEntry?.kind === "tag";
+  const activeFilterKey =
+    activeCategory === "all"
+      ? "all"
+      : `${activeCategoryEntry?.kind ?? ""}:${activeTagName ?? ""}`;
+
+  const loadPortfolioPage = useCallback(
+    async (
+      tagName: string | null,
+      filterKey: string,
+      offset: number,
+      append: boolean,
+    ) => {
+      const seq = portfolioRequestSeqRef.current + 1;
+      portfolioRequestSeqRef.current = seq;
+      portfolioLoadingRef.current = true;
+      setPortfolioLoading(true);
+      setPortfolioError(null);
+
+      try {
+        const params = new URLSearchParams({
+          offset: String(offset),
+          limit: String(PORTFOLIO_PAGE_SIZE),
+        });
+        if (tagName) params.set("tag", tagName);
+        const response = await fetch(
+          `/api/home-portfolio?${params.toString()}`,
+          { cache: "no-store" },
+        );
+        const data = (await response.json()) as {
+          items?: WallPortfolio[];
+          hasMore?: boolean;
+          error?: string;
+        };
+        if (!response.ok || !Array.isArray(data.items)) {
+          throw new Error(data.error || "目前無法載入作品");
+        }
+        if (seq !== portfolioRequestSeqRef.current) return;
+
+        if (append) {
+          setPortfolioItems((prev) => {
+            const existing = new Set(prev.map((item) => item.id));
+            const next = [
+              ...prev,
+              ...data.items!.filter((item) => !existing.has(item.id)),
+            ];
+            portfolioItemsRef.current = next;
+            return next;
+          });
+        } else {
+          const next = data.items;
+          portfolioItemsRef.current = next;
+          setPortfolioItems(next);
+        }
+        const nextHasMore = Boolean(data.hasMore);
+        portfolioHasMoreRef.current = nextHasMore;
+        setPortfolioHasMore(nextHasMore);
+        portfolioLoadedFilterKeyRef.current = filterKey;
+      } catch (error) {
+        if (seq !== portfolioRequestSeqRef.current) return;
+        setPortfolioError(
+          error instanceof Error && error.message
+            ? error.message
+            : "目前無法載入作品，請稍後再試。",
+        );
+      } finally {
+        if (seq === portfolioRequestSeqRef.current) {
+          portfolioLoadingRef.current = false;
+          setPortfolioLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  // 分類／標籤切換時重新抓第一頁作品，篩選結果由伺服器分頁維持正確
+  useEffect(() => {
+    if (!didInitFilterRef.current) {
+      didInitFilterRef.current = true;
+      portfolioTagRef.current = activeTagName;
+      return;
+    }
+    if (activeFilterKey === portfolioLoadedFilterKeyRef.current) return;
+    portfolioTagRef.current = activeTagName;
+    void loadPortfolioPage(activeTagName, activeFilterKey, 0, false);
+  }, [activeFilterKey, activeTagName, loadPortfolioPage]);
+
+  // 滾動接近作品牆底部時載入下一頁作品
+  useEffect(() => {
+    const node = loadMoreSentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (portfolioLoadingRef.current || !portfolioHasMoreRef.current) return;
+        void loadPortfolioPage(
+          portfolioTagRef.current,
+          portfolioLoadedFilterKeyRef.current,
+          portfolioItemsRef.current.length,
+          true,
+        );
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [loadPortfolioPage, portfolioHasMore, activeFilterKey]);
 
   const visibleServices = useMemo(
     () =>
@@ -278,11 +372,11 @@ export default function HomeWall({
   const visiblePortfolio = useMemo(
     () =>
       activeCategory === "all"
-        ? portfolio
+        ? portfolioItems
         : activeTagName
-          ? portfolio.filter((item) => item.tags.includes(activeTagName))
+          ? portfolioItems.filter((item) => item.tags.includes(activeTagName))
           : [],
-    [portfolio, activeCategory, activeTagName],
+    [portfolioItems, activeCategory, activeTagName],
   );
 
   const items = useMemo<WallItem[]>(() => {
@@ -452,9 +546,9 @@ export default function HomeWall({
       </div>
 
       <main className={styles.main}>
-        {items.length === 0 ? (
+        {items.length === 0 && !portfolioLoading ? (
           <p className={styles.emptyWall}>此分類目前沒有可顯示的作品或服務。</p>
-        ) : (
+        ) : items.length > 0 ? (
           <section className={styles.masonry} aria-label="服務作品牆">
             {[columns.left, columns.right].map((column, columnIndex) => (
               <div
@@ -638,7 +732,39 @@ export default function HomeWall({
               </div>
             ))}
           </section>
+        ) : null}
+        {portfolioError && (
+          <div className={styles.loadMoreError} role="status">
+            <p>{portfolioError}</p>
+            <button
+              type="button"
+              className={styles.loadMoreRetry}
+              onClick={() => {
+                const replace =
+                  portfolioLoadedFilterKeyRef.current !== activeFilterKey ||
+                  portfolioItemsRef.current.length === 0;
+                void loadPortfolioPage(
+                  activeTagName,
+                  activeFilterKey,
+                  replace ? 0 : portfolioItemsRef.current.length,
+                  !replace,
+                );
+              }}
+            >
+              重試
+            </button>
+          </div>
         )}
+        {portfolioLoading && (
+          <p className={styles.loadMoreStatus} role="status">
+            載入更多作品中…
+          </p>
+        )}
+        <div
+          ref={loadMoreSentinelRef}
+          className={styles.loadMoreSentinel}
+          aria-hidden="true"
+        />
       </main>
 
       <nav className={styles.bottomNav} aria-label="主要導覽">

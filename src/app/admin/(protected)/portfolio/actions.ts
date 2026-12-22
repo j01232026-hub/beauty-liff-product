@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { invalidateShopSettingsCache } from "@/lib/shop-settings-server";
 import {
   PORTFOLIO_ALLOWED_TYPES,
   PORTFOLIO_BUCKET,
@@ -104,7 +105,10 @@ async function syncShopCustomTags(
       .from("shops")
       .update({ portfolio_custom_tags: merged })
       .eq("id", shopId);
-    if (!error) updateTag("shop-settings");
+    if (!error) {
+      invalidateShopSettingsCache();
+      updateTag("shop-settings");
+    }
   } catch {
     // 自訂標籤同步失敗不影響作品儲存
   }
@@ -817,6 +821,7 @@ export async function addPortfolioCustomTagAction(input: {
     return { ok: false, error: "儲存自訂標籤失敗，請稍後再試。" };
   }
 
+  invalidateShopSettingsCache();
   updateTag("shop-settings");
   revalidatePath("/admin/portfolio");
   revalidatePath("/");
