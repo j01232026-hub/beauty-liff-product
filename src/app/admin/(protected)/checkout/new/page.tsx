@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import { loadCheckoutProducts } from "@/lib/products";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import CheckoutForm, { type CheckoutInitialItem } from "../checkout-form";
@@ -56,8 +57,21 @@ export default async function QuickCheckoutPage() {
   );
 
   const initialItems: CheckoutInitialItem[] = [
-    { kind: "manual", name: "", unitPrice: "", quantity: 1, serviceId: null },
+    {
+      kind: "manual",
+      name: "",
+      unitPrice: "",
+      quantity: 1,
+      serviceId: null,
+      productId: null,
+    },
   ];
+
+  const products = await loadCheckoutProducts(
+    supabase,
+    shop.id,
+    shop.productMode,
+  );
 
   return (
     <CheckoutForm
@@ -65,6 +79,8 @@ export default async function QuickCheckoutPage() {
       staffOptions={staffOptions}
       initialStaffId={staffOptions[0]?.id ?? ""}
       initialItems={initialItems}
+      products={products}
+      productMode={shop.productMode}
     />
   );
 }

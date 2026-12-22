@@ -27,11 +27,12 @@ import {
   normalizeCategoryColors,
   normalizeHex,
 } from "@/lib/theme";
+import { normalizeProductMode, PRODUCT_MODE_OPTIONS } from "@/lib/products";
 import type { SettingsFormState } from "./form-state";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MIGRATION_HINT =
-  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql、supabase/migrations/20261222_0021_shop_logo.sql 與 supabase/migrations/20261222_0024_line_login_and_notification_queue.sql。";
+  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql、supabase/migrations/20261222_0021_shop_logo.sql、supabase/migrations/20261222_0024_line_login_and_notification_queue.sql 與 supabase/migrations/20261222_0025_products_inventory.sql。";
 
 function text(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -261,6 +262,20 @@ export async function updateShopSettingsAction(
 
   const messengerUrl = text(formData, "messenger_url");
 
+  const rawProductMode = text(formData, "product_mode");
+  if (
+    rawProductMode &&
+    !(PRODUCT_MODE_OPTIONS as readonly string[]).includes(rawProductMode)
+  ) {
+    return { error: "商品模式不正確，請重新選擇。" };
+  }
+  const productMode = normalizeProductMode(rawProductMode || "inventory");
+  const productWallEnabled = optionalToggle(
+    formData,
+    "product_wall_enabled",
+    true,
+  );
+
   const normalizedPrimary = normalizeHex(rawPrimary, DEFAULT_THEME.primary);
   const normalizedSecondary = normalizeHex(
     rawSecondary,
@@ -440,6 +455,8 @@ export async function updateShopSettingsAction(
       logo_builtin: logoBuiltin || null,
       logo_url: logoUrl || null,
       messenger_url: messengerUrl || null,
+      product_mode: productMode,
+      product_wall_enabled: productWallEnabled,
       updated_at: new Date().toISOString(),
     })
     .eq("id", shop.id);

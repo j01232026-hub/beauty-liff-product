@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import BusyButton from "@/components/busy-button";
+import type { CheckoutProductOption, ProductMode } from "@/lib/products";
 import {
   WALLET_ACCOUNTS,
   WALLET_ACCOUNT_LABELS,
@@ -25,6 +26,7 @@ export type CheckoutInitialItem = {
   unitPrice: string;
   quantity: number;
   serviceId: string | null;
+  productId?: string | null;
 };
 
 type EditableItem = CheckoutInitialItem & { key: string };
@@ -49,6 +51,8 @@ type CheckoutFormProps = {
   staffOptions: { id: string; name: string }[];
   initialStaffId: string;
   initialItems: CheckoutInitialItem[];
+  products?: CheckoutProductOption[];
+  productMode?: ProductMode;
   initialNote?: string;
   wallet?: { balances: WalletBalances; error: string | null } | null;
   aftercareDays?: number | null;
@@ -80,6 +84,8 @@ export default function CheckoutForm({
   staffOptions,
   initialStaffId,
   initialItems,
+  products = [],
+  productMode = "inventory",
   initialNote = "",
   wallet = null,
   aftercareDays = null,
@@ -105,6 +111,8 @@ export default function CheckoutForm({
   const [peakOverrideStored, setPeakOverrideStored] = useState(false);
   const [peakOverrideCourseVoucher, setPeakOverrideCourseVoucher] =
     useState(false);
+  const [stockOverride, setStockOverride] = useState(false);
+  const [stockOverrideNote, setStockOverrideNote] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -166,6 +174,41 @@ export default function CheckoutForm({
     : 0;
   const remainingAfterVoucher = remainingAfterStored - voucherUsed;
 
+  const productById = new Map(products.map((product) => [product.id, product]));
+  const productQuantities = new Map<string, number>();
+  for (const item of items) {
+    if (item.kind === "product" && item.productId) {
+      productQuantities.set(
+        item.productId,
+        (productQuantities.get(item.productId) ?? 0) + item.quantity,
+      );
+    }
+  }
+  const insufficientProducts =
+    productMode === "inventory"
+      ? Array.from(productQuantities.entries())
+          .map(([productId, quantity]) => {
+            const product = productById.get(productId);
+            if (!product || quantity <= product.stockQuantity) return null;
+            return {
+              id: productId,
+              name: product.name,
+              requested: quantity,
+              available: product.stockQuantity,
+            };
+          })
+          .filter(
+            (
+              entry,
+            ): entry is {
+              id: string;
+              name: string;
+              requested: number;
+              available: number;
+            } => Boolean(entry),
+          )
+      : [];
+
   const firstServiceItem = items.find((item) => item.kind === "service") ?? null;
   const serviceItemAmount = firstServiceItem
     ? parseAmount(firstServiceItem.unitPrice) * firstServiceItem.quantity
@@ -207,6 +250,49 @@ export default function CheckoutForm({
       ...current,
       { key, kind: "manual", name: "", unitPrice: "", quantity: 1, serviceId: null },
     ]);
+  };
+
+  const addProductItem = (product: CheckoutProductOption) => {
+    setError(null);
+    setItems((current) => {
+      const existing = current.find(
+        (item) => item.kind === "product" && item.productId === product.id,
+      );
+      if (existing) {
+        return current.map((item) =>
+          item.key === existing.key
+            ? { ...item, quantity: Math.min(999, item.quantity + 1) }
+            : item,
+        );
+      }
+      const key = `item-${itemKeyRef.current}`;
+      itemKeyRef.current += 1;
+      return [
+        ...current,
+        {
+          key,
+          kind: "product",
+          name: product.name,
+          unitPrice: String(product.price),
+          quantity: 1,
+          serviceId: null,
+          productId: product.id,
+        },
+      ];
+    });
+  };
+
+  const updateProductQuantity = (key: string, delta: number) => {
+    setItems((current) =>
+      current.map((item) =>
+        item.key === key
+          ? {
+              ...item,
+              quantity: Math.min(999, Math.max(1, item.quantity + delta)),
+            }
+          : item,
+      ),
+    );
   };
 
   const updateItem = (
@@ -340,6 +426,7 @@ export default function CheckoutForm({
       unitPrice: parseAmount(item.unitPrice),
       quantity: item.quantity,
       serviceId: item.serviceId,
+      productId: item.kind === "product" ? item.productId ?? null : null,
     }));
 
     const paymentPayload: CheckoutPaymentInput[] = payments
@@ -379,6 +466,8 @@ export default function CheckoutForm({
         peakOverrideStoredValue: peakStoredBlocked && peakOverrideStored,
         peakOverrideCourseVoucher:
           peakCourseVoucherBlocked && peakOverrideCourseVoucher,
+        stockOverride: insufficientProducts.length > 0 ? stockOverride : false,
+        stockOverrideNote: insufficientProducts.length > 0 ? stockOverrideNote : "",
       });
     } catch {
       submittingRef.current = false;
@@ -469,52 +558,195 @@ export default function CheckoutForm({
         </section>
       )}
 
+      {products.length > 0 && (
+        <section className={styles.section} aria-label="加入商品">
+          <h2 className={styles.sectionTitle}>加入商品</h2>
+          <p className={styles.productModeHint}>
+            {productMode === "simple"
+              ? "簡單模式：加入商品只累計售出數量，不扣減庫存。"
+              : "選擇商品與數量，金額會併入應收；結帳完成後自動扣減庫存。"}
+          </p>
+          <div className={styles.productPickerList}>
+            {products.map((product) => {
+              const inCheckout = productQuantities.get(product.id) ?? 0;
+              const soldOut =
+                productMode === "inventory" && product.stockQuantity <= 0;
+              return (
+                <div key={product.id} className={styles.productPickerCard}>
+                  <span className={styles.productPickerThumb}>
+                    {product.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={product.imageUrl}
+                        alt=""
+                        className={styles.productPickerImage}
+                      />
+                    ) : (
+                      <span aria-hidden="true">
+                        {Array.from(product.name.trim())[0] ?? "商"}
+                      </span>
+                    )}
+                  </span>
+                  <span className={styles.productPickerInfo}>
+                    <span className={styles.productPickerName}>
+                      {product.name}
+                    </span>
+                    <span
+                      className={
+                        soldOut
+                          ? `${styles.productPickerMeta} ${styles.productPickerMetaDanger}`
+                          : styles.productPickerMeta
+                      }
+                    >
+                      {formatMoney(product.price)}・
+                      {productMode === "inventory"
+                        ? soldOut
+                          ? "已售完"
+                          : `庫存 ${product.stockQuantity}`
+                        : "現貨供應"}
+                      {inCheckout > 0 ? `・已加 ${inCheckout}` : ""}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.productAddButton}
+                    onClick={() => addProductItem(product)}
+                  >
+                    ＋ 加入
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className={styles.section} aria-label="結帳項目">
         <h2 className={styles.sectionTitle}>項目</h2>
         <div className={styles.detailCard}>
           <div className={styles.itemList}>
-            {items.map((item) => (
-              <div key={item.key} className={styles.itemRow}>
-                <input
-                  className={styles.itemNameInput}
-                  value={item.name}
-                  onChange={(event) =>
-                    updateItem(item.key, { name: event.target.value })
-                  }
-                  placeholder="項目名稱"
-                  aria-label="項目名稱"
-                  maxLength={120}
-                />
-                <input
-                  className={styles.amountInput}
-                  value={item.unitPrice}
-                  onChange={(event) =>
-                    updateItem(item.key, {
-                      unitPrice: digitsOnly(event.target.value),
-                    })
-                  }
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  placeholder="0"
-                  aria-label="單價"
-                />
-                <button
-                  type="button"
-                  className={styles.removeButton}
-                  onClick={() => removeItem(item.key)}
-                  disabled={items.length <= 1}
-                  aria-label="移除項目"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
+            {items.map((item) => {
+              if (item.kind === "product") {
+                return (
+                  <div key={item.key} className={styles.productItemRow}>
+                    <div className={styles.productItemInfo}>
+                      <span className={styles.productItemBadge}>商品</span>
+                      <p className={styles.productItemName}>{item.name}</p>
+                      <p className={styles.productItemPrice}>
+                        {formatMoney(parseAmount(item.unitPrice))}
+                        {item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                      </p>
+                    </div>
+                    <div className={styles.qtyControl}>
+                      <button
+                        type="button"
+                        className={styles.qtyButton}
+                        onClick={() => updateProductQuantity(item.key, -1)}
+                        disabled={item.quantity <= 1}
+                        aria-label={`減少 ${item.name} 數量`}
+                      >
+                        −
+                      </button>
+                      <span className={styles.qtyValue}>{item.quantity}</span>
+                      <button
+                        type="button"
+                        className={styles.qtyButton}
+                        onClick={() => updateProductQuantity(item.key, 1)}
+                        disabled={item.quantity >= 999}
+                        aria-label={`增加 ${item.name} 數量`}
+                      >
+                        ＋
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.removeButton}
+                      onClick={() => removeItem(item.key)}
+                      disabled={items.length <= 1}
+                      aria-label="移除商品"
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <div key={item.key} className={styles.itemRow}>
+                  <input
+                    className={styles.itemNameInput}
+                    value={item.name}
+                    onChange={(event) =>
+                      updateItem(item.key, { name: event.target.value })
+                    }
+                    placeholder="項目名稱"
+                    aria-label="項目名稱"
+                    maxLength={120}
+                  />
+                  <input
+                    className={styles.amountInput}
+                    value={item.unitPrice}
+                    onChange={(event) =>
+                      updateItem(item.key, {
+                        unitPrice: digitsOnly(event.target.value),
+                      })
+                    }
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
+                    aria-label="單價"
+                  />
+                  <button
+                    type="button"
+                    className={styles.removeButton}
+                    onClick={() => removeItem(item.key)}
+                    disabled={items.length <= 1}
+                    aria-label="移除項目"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
           </div>
           <button type="button" className={styles.addButton} onClick={addItem}>
             ＋ 新增項目
           </button>
         </div>
       </section>
+
+      {insufficientProducts.length > 0 && (
+        <section className={styles.stockWarningCard} aria-label="庫存不足提示">
+          <p className={styles.stockWarningTitle}>庫存不足</p>
+          <p className={styles.stockWarningText}>
+            {insufficientProducts
+              .map(
+                (entry) =>
+                  `${entry.name}：需要 ${entry.requested} 件，目前庫存 ${entry.available} 件`,
+              )
+              .join("；")}
+            。可改數量或勾選覆寫後仍完成結帳，覆寫會留下紀錄。
+          </p>
+          <label className={styles.checkboxRow}>
+            <input
+              type="checkbox"
+              className={styles.checkbox}
+              checked={stockOverride}
+              onChange={(event) => setStockOverride(event.target.checked)}
+            />
+            <span>庫存不足，仍要覆寫結帳（將留下覆寫紀錄）</span>
+          </label>
+          {stockOverride && (
+            <input
+              className={styles.stockOverrideInput}
+              value={stockOverrideNote}
+              onChange={(event) => setStockOverrideNote(event.target.value)}
+              maxLength={200}
+              placeholder="覆寫原因（選填），例如：客人已預訂補貨"
+              aria-label="庫存覆寫原因"
+            />
+          )}
+        </section>
+      )}
 
       <section className={styles.summaryCard} aria-label="金額結算">
         <div className={styles.summaryRow}>

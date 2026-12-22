@@ -6,6 +6,10 @@ import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { addDays, isoToTaipeiParts, todayInTaipei } from "@/lib/calendar";
 import { isPeakDate } from "@/lib/deposit";
+import {
+  isMissingProductsError,
+  PRODUCT_MIGRATION_HINT,
+} from "@/lib/products";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -67,6 +71,17 @@ type ValidatedItem = {
   quantity: number;
   amount: number;
   service_id: string | null;
+  product_id: string | null;
+};
+
+type CheckoutProductRow = {
+  id: string;
+  name: string;
+  price: number;
+  stock_quantity: number;
+  sold_count: number;
+  is_active: boolean;
+  low_stock_threshold: number;
 };
 
 function validateItems(
@@ -112,6 +127,10 @@ function validateItems(
       kind === "service" && typeof raw.serviceId === "string" && raw.serviceId
         ? raw.serviceId
         : null;
+    const productId =
+      kind === "product" && typeof raw.productId === "string" && raw.productId
+        ? raw.productId
+        : null;
     items.push({
       kind,
       name,
@@ -119,6 +138,7 @@ function validateItems(
       quantity,
       amount,
       service_id: serviceId,
+      product_id: productId,
     });
   }
 
@@ -202,6 +222,97 @@ async function resolveServiceIds(
           : null,
     })),
   };
+}
+
+async function resolveProductItems(
+  supabase: SupabaseClient,
+  shopId: string,
+  mode: string,
+  items: ValidatedItem[],
+): Promise<
+  | {
+      ok: true;
+      items: ValidatedItem[];
+      products: Map<string, CheckoutProductRow>;
+    }
+  | { ok: false; error: string }
+> {
+  const requested = Array.from(
+    new Set(
+      items
+        .filter((item) => item.kind === "product")
+        .map((item) => item.product_id)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  );
+  if (requested.length === 0) {
+    if (items.some((item) => item.kind === "product")) {
+      return { ok: false, error: "商品項目缺少商品編號，請重新從商品清單加入。" };
+    }
+    return { ok: true, items, products: new Map() };
+  }
+  if (mode === "off") {
+    return { ok: false, error: "商品模式已關閉，請重新整理結帳頁後再試。" };
+  }
+
+  const { data, error } = await supabase
+    .from("products")
+    .select(
+      "id, name, price, stock_quantity, sold_count, is_active, low_stock_threshold",
+    )
+    .eq("shop_id", shopId)
+    .in("id", requested);
+  if (error) {
+    return {
+      ok: false,
+      error: isMissingProductsError(error)
+        ? PRODUCT_MIGRATION_HINT
+        : "讀取商品資料失敗，請稍後再試。",
+    };
+  }
+  const products = new Map<string, CheckoutProductRow>();
+  for (const row of (data ?? []) as CheckoutProductRow[]) {
+    products.set(row.id, {
+      ...row,
+      price: Math.max(0, Number(row.price) || 0),
+      stock_quantity: Math.max(0, Number(row.stock_quantity) || 0),
+      sold_count: Math.max(0, Number(row.sold_count) || 0),
+      low_stock_threshold: Math.max(0, Number(row.low_stock_threshold) || 0),
+    });
+  }
+
+  const resolvedItems: ValidatedItem[] = [];
+  for (const item of items) {
+    if (item.kind !== "product") {
+      resolvedItems.push(item);
+      continue;
+    }
+    const product = item.product_id ? products.get(item.product_id) : undefined;
+    if (!product) {
+      return {
+        ok: false,
+        error: `找不到商品「${item.name}」，請重新整理結帳頁後再試。`,
+      };
+    }
+    if (product.is_active === false) {
+      return {
+        ok: false,
+        error: `商品「${product.name}」已下架，請重新整理結帳頁後再試。`,
+      };
+    }
+    const amount = product.price * item.quantity;
+    if (!Number.isSafeInteger(amount)) {
+      return { ok: false, error: "商品金額過大。" };
+    }
+    resolvedItems.push({
+      ...item,
+      name: product.name,
+      unit_price: product.price,
+      amount,
+      product_id: product.id,
+    });
+  }
+  return { ok: true, items: resolvedItems, products };
 }
 
 export async function createCheckoutAction(
@@ -322,7 +433,74 @@ export async function createCheckoutAction(
     validatedItems.items,
   );
   if (!resolvedItems.ok) return resolvedItems;
-  const items = resolvedItems.items;
+  const resolvedProducts = await resolveProductItems(
+    supabase,
+    shop.id,
+    shop.productMode,
+    resolvedItems.items,
+  );
+  if (!resolvedProducts.ok) return resolvedProducts;
+  const items = resolvedProducts.items;
+  const productRows = resolvedProducts.products;
+
+  const productQuantities = new Map<string, number>();
+  for (const item of items) {
+    if (item.kind === "product" && item.product_id) {
+      productQuantities.set(
+        item.product_id,
+        (productQuantities.get(item.product_id) ?? 0) + item.quantity,
+      );
+    }
+  }
+
+  let inventoryOverride = false;
+  let inventoryOverrideNote: string | null = null;
+  const shortages =
+    shop.productMode === "inventory"
+      ? Array.from(productQuantities.entries())
+          .map(([productId, quantity]) => {
+            const product = productRows.get(productId);
+            if (!product) return null;
+            if (quantity <= product.stock_quantity) return null;
+            return {
+              name: product.name,
+              requested: quantity,
+              available: product.stock_quantity,
+            };
+          })
+          .filter(
+            (
+              entry,
+            ): entry is { name: string; requested: number; available: number } =>
+              Boolean(entry),
+          )
+      : [];
+  if (shortages.length > 0) {
+    if (input.stockOverride !== true) {
+      return {
+        ok: false,
+        error: `庫存不足：${shortages
+          .map(
+            (entry) =>
+              `${entry.name}（需要 ${entry.requested} 件，庫存 ${entry.available} 件）`,
+          )
+          .join("；")}。如需仍完成結帳，請勾選「庫存不足仍要覆寫結帳」。`,
+      };
+    }
+    inventoryOverride = true;
+    const rawNote = String(input.stockOverrideNote ?? "").trim().slice(0, 200);
+    inventoryOverrideNote = [
+      `庫存不足覆寫：${shortages
+        .map(
+          (entry) =>
+            `${entry.name} 需要 ${entry.requested} 件／庫存 ${entry.available} 件`,
+        )
+        .join("；")}`,
+      rawNote || null,
+    ]
+      .filter(Boolean)
+      .join("；");
+  }
 
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
   if (!isNonNegativeInt(input.discount)) {
@@ -554,6 +732,12 @@ export async function createCheckoutAction(
       peak_override_by: peakOverrideUsed ? "admin" : null,
       peak_override_at: peakOverrideUsed ? nowIso : null,
       peak_override_note: peakOverrideNote,
+      ...(inventoryOverride
+        ? {
+            inventory_override: true,
+            inventory_override_note: inventoryOverrideNote,
+          }
+        : {}),
     })
     .select("id")
     .single();
@@ -577,7 +761,7 @@ export async function createCheckoutAction(
       return {
         ok: false,
         error:
-          "資料庫尚未套用最新 migration，請先執行 supabase/migrations/20261221_0019_peak_payment_rules.sql。",
+          "資料庫尚未套用最新 migration（結帳商品或庫存覆寫欄位），請先執行 supabase/migrations/20261222_0025_products_inventory.sql。",
       };
     }
     if (checkoutError?.code === "23505") {
@@ -594,9 +778,14 @@ export async function createCheckoutAction(
       .delete()
       .eq("checkout_id", checkoutId);
     await supabase.from("entitlements").delete().eq("checkout_id", checkoutId);
+    await supabase
+      .from("product_stock_logs")
+      .delete()
+      .eq("checkout_id", checkoutId);
     await supabase.from("checkouts").delete().eq("id", checkoutId);
   };
 
+  const hasProductItems = items.some((item) => item.kind === "product");
   const insertTasks: PromiseLike<{
     error: { code?: string; message?: string } | null;
   }>[] = [];
@@ -611,6 +800,7 @@ export async function createCheckoutAction(
         quantity: item.quantity,
         amount: item.amount,
         service_id: item.service_id,
+        ...(hasProductItems ? { product_id: item.product_id } : {}),
       })),
     ),
   );
@@ -695,10 +885,102 @@ export async function createCheckoutAction(
   const childError = insertResults.find((result) => result.error)?.error ?? null;
   if (childError) {
     await rollback();
+    if (isMissingProductsError(childError)) {
+      return { ok: false, error: PRODUCT_MIGRATION_HINT };
+    }
     if (isMissingWalletTable(childError)) {
       return { ok: false, error: WALLET_MIGRATION_HINT };
     }
     return { ok: false, error: "儲存結帳項目、付款或錢包扣抵失敗，請稍後再試。" };
+  }
+
+  // 商品售出：庫存模式扣減庫存並記庫存紀錄；簡單模式只累計售出數量
+  const appliedProductSales: {
+    productId: string;
+    previousStock: number;
+    previousSold: number;
+  }[] = [];
+  const revertProductSales = async () => {
+    for (const applied of [...appliedProductSales].reverse()) {
+      await supabase
+        .from("products")
+        .update({
+          stock_quantity: applied.previousStock,
+          sold_count: applied.previousSold,
+          updated_at: nowIso,
+        })
+        .eq("id", applied.productId)
+        .eq("shop_id", shop.id);
+    }
+    await supabase
+      .from("product_stock_logs")
+      .delete()
+      .eq("checkout_id", checkoutId);
+  };
+
+  if (productQuantities.size > 0 && shop.productMode !== "off") {
+    for (const [productId, quantity] of productQuantities) {
+      const product = productRows.get(productId);
+      if (!product) continue;
+      const previousStock = product.stock_quantity;
+      const previousSold = product.sold_count;
+      const nextStock =
+        shop.productMode === "inventory"
+          ? Math.max(0, previousStock - quantity)
+          : previousStock;
+      const deducted =
+        shop.productMode === "inventory" ? previousStock - nextStock : 0;
+
+      const { error: updateProductError } = await supabase
+        .from("products")
+        .update({
+          stock_quantity: nextStock,
+          sold_count: previousSold + quantity,
+          updated_at: nowIso,
+        })
+        .eq("id", productId)
+        .eq("shop_id", shop.id);
+      if (updateProductError) {
+        await revertProductSales();
+        await rollback();
+        return {
+          ok: false,
+          error: isMissingProductsError(updateProductError)
+            ? PRODUCT_MIGRATION_HINT
+            : "更新商品庫存失敗，請稍後再試。",
+        };
+      }
+      appliedProductSales.push({ productId, previousStock, previousSold });
+
+      if (deducted > 0) {
+        const { error: stockLogError } = await supabase
+          .from("product_stock_logs")
+          .insert({
+            shop_id: shop.id,
+            product_id: productId,
+            change_qty: -deducted,
+            balance_after: nextStock,
+            reason: "sale",
+            note: inventoryOverride
+              ? "結帳售出（庫存不足覆寫）"
+              : "結帳售出",
+            operator: "管理員",
+            checkout_id: checkoutId,
+          });
+        if (stockLogError) {
+          await revertProductSales();
+          await rollback();
+          return {
+            ok: false,
+            error: isMissingProductsError(stockLogError)
+              ? PRODUCT_MIGRATION_HINT
+              : "寫入商品庫存紀錄失敗，請稍後再試。",
+          };
+        }
+      }
+      product.stock_quantity = nextStock;
+      product.sold_count = previousSold + quantity;
+    }
   }
 
   if (appointmentId) {
@@ -714,6 +996,7 @@ export async function createCheckoutAction(
       .select("id");
 
     if (updateError || !updatedAppointments || updatedAppointments.length === 0) {
+      await revertProductSales();
       await rollback();
       return { ok: false, error: "預約狀態已變更，請重新整理後再試。" };
     }
@@ -762,6 +1045,8 @@ export async function createCheckoutAction(
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/reports/daily");
   revalidatePath("/admin/customers");
+  revalidatePath("/admin/products");
+  revalidatePath("/");
   if (customerId) revalidatePath(`/admin/customers/${customerId}`);
 
   return { ok: true, checkoutId, date: todayInTaipei() };
@@ -919,6 +1204,149 @@ export async function voidCheckoutAction(input: {
   }
 
   const nowIso = new Date().toISOString();
+
+  // 作廢商品：依售出時實際扣減的庫存量回補（庫存模式），並把售出數量扣回（含簡單模式）
+  const appliedRestores: {
+    productId: string;
+    previousStock: number;
+    previousSold: number;
+  }[] = [];
+  const revertProductRestores = async () => {
+    for (const applied of [...appliedRestores].reverse()) {
+      await supabase
+        .from("products")
+        .update({
+          stock_quantity: applied.previousStock,
+          sold_count: applied.previousSold,
+          updated_at: nowIso,
+        })
+        .eq("id", applied.productId)
+        .eq("shop_id", shop.id);
+    }
+    await supabase
+      .from("product_stock_logs")
+      .delete()
+      .eq("checkout_id", checkoutId)
+      .eq("reason", "void_return");
+  };
+
+  const soldByProduct = new Map<string, number>();
+  const restoreByProduct = new Map<string, number>();
+  const { data: productItemRows } = await supabase
+    .from("checkout_items")
+    .select("product_id, quantity")
+    .eq("shop_id", shop.id)
+    .eq("checkout_id", checkoutId)
+    .eq("kind", "product")
+    .not("product_id", "is", null);
+  for (const row of (productItemRows ?? []) as {
+    product_id: string | null;
+    quantity: number;
+  }[]) {
+    if (!row.product_id) continue;
+    soldByProduct.set(
+      row.product_id,
+      (soldByProduct.get(row.product_id) ?? 0) + Math.max(0, Number(row.quantity) || 0),
+    );
+  }
+  const { data: saleLogRows } = await supabase
+    .from("product_stock_logs")
+    .select("product_id, change_qty")
+    .eq("shop_id", shop.id)
+    .eq("checkout_id", checkoutId)
+    .eq("reason", "sale");
+  for (const row of (saleLogRows ?? []) as {
+    product_id: string;
+    change_qty: number;
+  }[]) {
+    if (!row.product_id) continue;
+    restoreByProduct.set(
+      row.product_id,
+      (restoreByProduct.get(row.product_id) ?? 0) + Math.abs(Number(row.change_qty) || 0),
+    );
+  }
+
+  const productRestoreIds = Array.from(
+    new Set([...soldByProduct.keys(), ...restoreByProduct.keys()]),
+  );
+  if (productRestoreIds.length > 0) {
+    const { data: productRows, error: productRowsError } = await supabase
+      .from("products")
+      .select("id, stock_quantity, sold_count")
+      .eq("shop_id", shop.id)
+      .in("id", productRestoreIds);
+    if (productRowsError) {
+      return {
+        ok: false,
+        error: isMissingProductsError(productRowsError)
+          ? PRODUCT_MIGRATION_HINT
+          : "讀取商品庫存失敗，請稍後再試。",
+      };
+    }
+    const productMap = new Map(
+      ((productRows ?? []) as {
+        id: string;
+        stock_quantity: number;
+        sold_count: number;
+      }[]).map((row) => [row.id, row]),
+    );
+    for (const productId of productRestoreIds) {
+      const product = productMap.get(productId);
+      if (!product) continue;
+      const previousStock = Math.max(0, Number(product.stock_quantity) || 0);
+      const previousSold = Math.max(0, Number(product.sold_count) || 0);
+      const restoreQty = restoreByProduct.get(productId) ?? 0;
+      const soldQty = soldByProduct.get(productId) ?? 0;
+      if (restoreQty === 0 && soldQty === 0) continue;
+      const nextStock = previousStock + restoreQty;
+      const nextSold = Math.max(0, previousSold - soldQty);
+
+      const { error: updateProductError } = await supabase
+        .from("products")
+        .update({
+          stock_quantity: nextStock,
+          sold_count: nextSold,
+          updated_at: nowIso,
+        })
+        .eq("id", productId)
+        .eq("shop_id", shop.id);
+      if (updateProductError) {
+        await revertProductRestores();
+        return {
+          ok: false,
+          error: isMissingProductsError(updateProductError)
+            ? PRODUCT_MIGRATION_HINT
+            : "回補商品庫存失敗，請稍後再試。",
+        };
+      }
+      appliedRestores.push({ productId, previousStock, previousSold });
+
+      if (restoreQty > 0) {
+        const { error: restoreLogError } = await supabase
+          .from("product_stock_logs")
+          .insert({
+            shop_id: shop.id,
+            product_id: productId,
+            change_qty: restoreQty,
+            balance_after: nextStock,
+            reason: "void_return",
+            note: "作廢結帳回補",
+            operator: "管理員",
+            checkout_id: checkoutId,
+          });
+        if (restoreLogError) {
+          await revertProductRestores();
+          return {
+            ok: false,
+            error: isMissingProductsError(restoreLogError)
+              ? PRODUCT_MIGRATION_HINT
+              : "寫入作廢回補紀錄失敗，請稍後再試。",
+          };
+        }
+      }
+    }
+  }
+
   const { data: voidedRows, error: voidError } = await supabase
     .from("checkouts")
     .update({ status: "voided", updated_at: nowIso })
@@ -928,6 +1356,7 @@ export async function voidCheckoutAction(input: {
     .select("id");
 
   if (voidError || !voidedRows || voidedRows.length === 0) {
+    await revertProductRestores();
     return { ok: false, error: "作廢結帳失敗，請稍後再試。" };
   }
 
@@ -941,6 +1370,7 @@ export async function voidCheckoutAction(input: {
         .update({ status: "completed", updated_at: nowIso })
         .eq("id", checkout.id)
         .eq("shop_id", shop.id);
+      await revertProductRestores();
       return { ok: false, error: "沖回錢包扣抵失敗，請稍後再試。" };
     }
   }
@@ -966,6 +1396,7 @@ export async function voidCheckoutAction(input: {
         .update({ status: "completed", updated_at: nowIso })
         .eq("id", checkout.id)
         .eq("shop_id", shop.id);
+      await revertProductRestores();
       return { ok: false, error: "更新預約狀態失敗，請稍後再試。" };
     }
   }
@@ -1001,6 +1432,8 @@ export async function voidCheckoutAction(input: {
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/reports/daily");
   revalidatePath("/admin/customers");
+  revalidatePath("/admin/products");
+  revalidatePath("/");
   const affectedCustomerIds = Array.from(
     new Set([
       ...originalRows.map((row) => row.customer_id),

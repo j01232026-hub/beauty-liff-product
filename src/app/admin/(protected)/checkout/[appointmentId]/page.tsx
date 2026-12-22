@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { isoToTaipeiParts } from "@/lib/calendar";
 import { isPeakDate } from "@/lib/deposit";
+import { loadCheckoutProducts } from "@/lib/products";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -169,6 +170,7 @@ export default async function AppointmentCheckoutPage({
           : "",
       quantity: 1,
       serviceId: appointment.service_id,
+      productId: null,
     },
   ];
 
@@ -209,6 +211,12 @@ export default async function AppointmentCheckoutPage({
     aftercareDays = serviceRow?.aftercare_days ?? null;
   }
 
+  const products = await loadCheckoutProducts(
+    supabase,
+    shop.id,
+    shop.productMode,
+  );
+
   return (
     <CheckoutForm
       mode="appointment"
@@ -222,6 +230,8 @@ export default async function AppointmentCheckoutPage({
       staffOptions={staffOptions}
       initialStaffId={appointment.staff_id}
       initialItems={initialItems}
+      products={products}
+      productMode={shop.productMode}
       wallet={wallet}
       aftercareDays={aftercareDays}
       peakRules={{

@@ -7,6 +7,7 @@ import type {
   WallService,
   WallShop,
 } from "@/lib/home-wall-data";
+import type { PublicProduct } from "@/lib/products";
 import HomeWall from "./home-wall";
 import styles from "./page.module.css";
 
@@ -16,6 +17,7 @@ type HomeData = {
   services: WallService[];
   portfolio: WallPortfolio[];
   hasMore: boolean;
+  products?: PublicProduct[];
 };
 
 type HomeMe = {
@@ -144,6 +146,7 @@ export default function HomeClient() {
       services={data.services}
       portfolio={data.portfolio}
       initialPortfolioHasMore={data.hasMore}
+      products={data.products ?? []}
       shop={data.shop}
       customer={me.customer}
       initialFavoriteKeys={me.favoriteKeys}

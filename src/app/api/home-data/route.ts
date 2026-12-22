@@ -17,6 +17,7 @@ import {
   loadPublishedPortfolioPage,
   loadPublishedPortfolioTags,
 } from "@/lib/portfolio";
+import { loadPublicProducts } from "@/lib/products";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -32,13 +33,16 @@ export async function GET() {
     );
   }
 
-  const [rows, portfolioPage, portfolioTags] = await Promise.all([
+  const [rows, portfolioPage, portfolioTags, products] = await Promise.all([
     loadCatalogRows(supabase, shopSettings.id),
     loadPublishedPortfolioPage(supabase, shopSettings.id, {
       offset: 0,
       limit: INITIAL_PORTFOLIO_LIMIT,
     }),
     loadPublishedPortfolioTags(supabase, shopSettings.id),
+    shopSettings.productWallEnabled
+      ? loadPublicProducts(supabase, shopSettings.id, shopSettings.productMode)
+      : Promise.resolve([]),
   ]);
 
   if (!rows.ok) {
@@ -101,6 +105,7 @@ export async function GET() {
       services,
       portfolio,
       hasMore: portfolioPage.hasMore,
+      products,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

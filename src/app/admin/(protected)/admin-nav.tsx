@@ -14,6 +14,7 @@ type NavIconName =
   | "notifications"
   | "checkout"
   | "portfolio"
+  | "products"
   | "services"
   | "categories"
   | "staff"
@@ -66,6 +67,7 @@ const LINKS: NavLink[] = [
     match: ["/admin/reports", "/admin/checkout"],
   },
   { href: "/admin/portfolio", label: "作品牆", icon: "portfolio" },
+  { href: "/admin/products", label: "商品管理", icon: "products" },
   { href: "/admin/services", label: "服務管理", icon: "services" },
   { href: "/admin/staff", label: "人員與班表", icon: "staff" },
   { href: "/admin/settings", label: "店家設定", icon: "settings" },
@@ -83,6 +85,7 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/reports", title: "結帳對帳" },
   { prefix: "/admin/checkout", title: "結帳對帳" },
   { prefix: "/admin/portfolio", title: "作品牆" },
+  { prefix: "/admin/products", title: "商品管理" },
   { prefix: "/admin/services", title: "服務管理" },
   { prefix: "/admin/staff", title: "人員與班表" },
   { prefix: "/admin/settings", title: "店家設定" },
@@ -91,6 +94,12 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
 function getPageTitle(pathname: string): string {
   if (/^\/admin\/portfolio\/[^/]+$/.test(pathname)) {
     return "編輯作品";
+  }
+  if (pathname === "/admin/products/new") {
+    return "新增商品";
+  }
+  if (/^\/admin\/products\/[^/]+$/.test(pathname)) {
+    return "編輯商品";
   }
   if (/^\/admin\/customers\/[^/]+$/.test(pathname)) {
     return "客人詳情";
@@ -182,6 +191,14 @@ function NavIcon({ name }: { name: NavIconName }) {
           <rect x="4" y="5" width="16" height="14" rx="2.5" />
           <circle cx="9" cy="10" r="1.2" />
           <path d="m5.5 17 4.2-4.2 3 3 2-2 3.8 3.2" />
+        </svg>
+      );
+    case "products":
+      return (
+        <svg {...shared}>
+          <path d="M5.5 8.5h13l-.8 10.2a1.5 1.5 0 0 1-1.5 1.3H7.8a1.5 1.5 0 0 1-1.5-1.3L5.5 8.5Z" />
+          <path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" />
+          <path d="M9.5 12.5h5" />
         </svg>
       );
     case "services":

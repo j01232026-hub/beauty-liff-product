@@ -8,6 +8,7 @@ import type {
   WallService,
   WallShop,
 } from "@/lib/home-wall-data";
+import type { PublicProduct } from "@/lib/products";
 import { toggleFavoriteAction, type FavoriteItemType } from "./favorites-actions";
 import CustomerAvatar from "./customer-avatar";
 import styles from "./page.module.css";
@@ -25,6 +26,7 @@ type HomeWallProps = {
   services: WallService[];
   portfolio: WallPortfolio[];
   initialPortfolioHasMore?: boolean;
+  products?: PublicProduct[];
   shop: WallShop;
   customer?: WallCustomer | null;
   initialFavoriteKeys?: string[];
@@ -33,6 +35,7 @@ type HomeWallProps = {
 type WallItem =
   | { key: string; type: "portfolio"; portfolio: WallPortfolio }
   | { key: string; type: "service"; service: WallService; height: number }
+  | { key: string; type: "product"; product: PublicProduct }
   | { key: string; type: "promo" }
   | { key: string; type: "info" };
 
@@ -69,6 +72,9 @@ function estimateWallItemHeight(item: WallItem): number {
   }
   if (item.type === "service") {
     return item.height + 104;
+  }
+  if (item.type === "product") {
+    return 160 + 108;
   }
   if (item.type === "promo") {
     return 248;
@@ -121,6 +127,7 @@ export default function HomeWall({
   services,
   portfolio,
   initialPortfolioHasMore = false,
+  products = [],
   shop,
   customer = null,
   initialFavoriteKeys = [],
@@ -383,6 +390,9 @@ export default function HomeWall({
     const list: WallItem[] = [];
     let insertCount = 0;
     let serviceIndex = 0;
+    let productIndex = 0;
+    let sinceProduct = 0;
+    const productGaps = [6, 7, 8];
 
     const entries: WallItem[] = [
       ...visiblePortfolio.map(
@@ -406,6 +416,23 @@ export default function HomeWall({
 
     entries.forEach((entry, index) => {
       list.push(entry);
+      sinceProduct += 1;
+
+      // 商品模式開啟時約每 6–8 張卡片穿插 1 張商品卡（循環使用商品清單）
+      if (products.length > 0) {
+        const gap = productGaps[productIndex % productGaps.length];
+        if (sinceProduct >= gap) {
+          const product = products[productIndex % products.length];
+          list.push({
+            key: `product-${product.id}-${productIndex}`,
+            type: "product",
+            product,
+          });
+          productIndex += 1;
+          sinceProduct = 0;
+          return;
+        }
+      }
 
       // 每 6 張卡片穿插 1 張插入卡（優惠活動、店家資訊交替）
       if ((index + 1) % 6 === 0) {
@@ -418,7 +445,7 @@ export default function HomeWall({
     });
 
     return list;
-  }, [visiblePortfolio, visibleServices]);
+  }, [visiblePortfolio, visibleServices, products]);
 
   // 左右交錯分配：每張卡片（作品、服務、插入卡）依序放入目前估算較矮的那一欄
   const columns = useMemo(() => {
@@ -661,6 +688,57 @@ export default function HomeWall({
                       }
                       label={service.name}
                     />
+                  </article>
+                );
+              }
+
+              if (item.type === "product") {
+                const { product } = item;
+                return (
+                  <article
+                    key={item.key}
+                    className={`${styles.card} ${styles.productCard}`}
+                  >
+                    <a
+                      href={`/products/${product.id}`}
+                      className={styles.cardLink}
+                    >
+                      <div className={styles.productMedia}>
+                        {product.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            loading="lazy"
+                            decoding="async"
+                            className={styles.productImage}
+                          />
+                        ) : (
+                          <span
+                            className={styles.productPlaceholder}
+                            style={{ background: "var(--cat-1)" }}
+                            aria-hidden="true"
+                          >
+                            {Array.from(product.name.trim())[0] ?? "商"}
+                          </span>
+                        )}
+                        <span className={styles.productTag}>商品</span>
+                      </div>
+                      <div className={styles.productBody}>
+                        <h2 className={styles.cardName}>{product.name}</h2>
+                        <div className={styles.productPriceRow}>
+                          <span className={styles.productPrice}>
+                            NT$ {product.price.toLocaleString("zh-TW")}
+                          </span>
+                          {product.stockStatus === "sold_out" && (
+                            <span className={styles.productSoldOut}>已售完</span>
+                          )}
+                          {product.stockStatus === "low" && (
+                            <span className={styles.productLowStock}>剩少量</span>
+                          )}
+                        </div>
+                      </div>
+                    </a>
                   </article>
                 );
               }

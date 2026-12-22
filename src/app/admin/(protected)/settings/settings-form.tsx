@@ -15,6 +15,12 @@ import {
 } from "@/lib/shop-logo";
 import type { ShopSettings } from "@/lib/shop-settings";
 import {
+  PRODUCT_MODE_HINTS,
+  PRODUCT_MODE_LABELS,
+  PRODUCT_MODE_OPTIONS,
+  type ProductMode,
+} from "@/lib/products";
+import {
   DEFAULT_THEME,
   THEME_PRESETS,
   type ThemeColors,
@@ -37,6 +43,7 @@ const WEEKDAYS = [
 
 type SectionId =
   | "settings-basic"
+  | "settings-products"
   | "settings-appearance"
   | "settings-hours"
   | "settings-peak"
@@ -47,6 +54,7 @@ type SectionId =
 
 const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
   { id: "settings-basic", label: "基本資料" },
+  { id: "settings-products", label: "商品" },
   { id: "settings-appearance", label: "外觀" },
   { id: "settings-hours", label: "營業" },
   { id: "settings-peak", label: "旺季" },
@@ -117,6 +125,12 @@ export default function SettingsForm({
     initial.categoryColors.length === 5
       ? initial.categoryColors
       : DEFAULT_THEME.categoryColors,
+  );
+  const [productMode, setProductMode] = useState<ProductMode>(
+    initial.productMode,
+  );
+  const [productWallEnabled, setProductWallEnabled] = useState(
+    initial.productWallEnabled,
   );
   const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
     initial.closedWeekdays,
@@ -505,6 +519,71 @@ export default function SettingsForm({
               maxLength={200}
               placeholder="例如：hello@nuna.tw（可留空，不設 Reply-To）"
             />
+          </label>
+        </div>
+      </section>
+
+      <section id="settings-products" className={styles.card}>
+        <h2 className={styles.sectionTitle}>商品設定</h2>
+        <p className={styles.sectionHintTight}>
+          設定商品模式與客人首頁是否陳列商品；商品照片、售價與庫存請到「商品管理」維護。
+        </p>
+        <div className={styles.fieldGroup}>
+          <div className={styles.productModeGrid} role="radiogroup" aria-label="商品模式">
+            {PRODUCT_MODE_OPTIONS.map((mode) => {
+              const active = productMode === mode;
+              return (
+                <label
+                  key={mode}
+                  className={
+                    active
+                      ? `${styles.productModeOption} ${styles.productModeOptionActive}`
+                      : styles.productModeOption
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="product_mode"
+                    value={mode}
+                    checked={active}
+                    onChange={() => {
+                      markDirty();
+                      setProductMode(mode);
+                    }}
+                    className={styles.productModeRadio}
+                  />
+                  <span className={styles.productModeLabel}>
+                    {PRODUCT_MODE_LABELS[mode]}
+                  </span>
+                  <span className={styles.productModeHint}>
+                    {PRODUCT_MODE_HINTS[mode]}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>首頁瀑布流顯示商品</span>
+              <span className={styles.notificationHint}>
+                開啟後約每 6–8 張作品／服務卡穿插 1 張商品卡；商品模式為關閉時不顯示。
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input type="hidden" name="product_wall_enabled" value="off" />
+              <input
+                type="checkbox"
+                name="product_wall_enabled"
+                value="on"
+                checked={productWallEnabled}
+                onChange={(event) => {
+                  markDirty();
+                  setProductWallEnabled(event.target.checked);
+                }}
+                aria-label="首頁瀑布流顯示商品"
+              />
+              <span className={styles.switchTrack} />
+            </span>
           </label>
         </div>
       </section>

@@ -18,7 +18,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 
 export const ITEM_KIND_LABELS: Record<CheckoutItemKind, string> = {
   service: "服務",
-  product: "產品",
+  product: "商品",
   manual: "手動",
 };
 
@@ -28,6 +28,7 @@ export type CheckoutItemInput = {
   unitPrice: number;
   quantity: number;
   serviceId?: string | null;
+  productId?: string | null;
 };
 
 export type CheckoutPaymentInput = {
@@ -49,6 +50,8 @@ export type CreateCheckoutInput = {
   includeAftercare?: boolean;
   peakOverrideStoredValue?: boolean;
   peakOverrideCourseVoucher?: boolean;
+  stockOverride?: boolean;
+  stockOverrideNote?: string;
 };
 
 export type CheckoutActionResult =
