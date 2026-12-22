@@ -7,6 +7,7 @@ import {
 } from "@/lib/header-background";
 import {
   buildBuiltinLogoCode,
+  getBuiltinLogoByCode,
   normalizeLogoState,
   parseBuiltinLogoCode,
   resolveLogoPalette,
@@ -24,14 +25,37 @@ import ShopLogoField from "../shop-logo-field";
 import styles from "./settings.module.css";
 
 const WEEKDAYS = [
-  { value: 0, label: "週日" },
-  { value: 1, label: "週一" },
-  { value: 2, label: "週二" },
-  { value: 3, label: "週三" },
-  { value: 4, label: "週四" },
-  { value: 5, label: "週五" },
-  { value: 6, label: "週六" },
+  { value: 0, label: "日" },
+  { value: 1, label: "一" },
+  { value: 2, label: "二" },
+  { value: 3, label: "三" },
+  { value: 4, label: "四" },
+  { value: 5, label: "五" },
+  { value: 6, label: "六" },
 ];
+
+type SectionId =
+  | "settings-basic"
+  | "settings-appearance"
+  | "settings-hours"
+  | "settings-peak"
+  | "settings-waitlist-deposit"
+  | "settings-topup"
+  | "settings-notifications"
+  | "settings-preview";
+
+const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
+  { id: "settings-basic", label: "基本資料" },
+  { id: "settings-appearance", label: "外觀" },
+  { id: "settings-hours", label: "營業" },
+  { id: "settings-peak", label: "旺季" },
+  { id: "settings-waitlist-deposit", label: "候補與訂金" },
+  { id: "settings-topup", label: "儲值方案" },
+  { id: "settings-notifications", label: "通知" },
+  { id: "settings-preview", label: "預覽" },
+];
+
+type AppearanceRow = "theme" | "logo" | "headerBg";
 
 function sameColors(a: ThemeColors, b: ThemeColors): boolean {
   return (
@@ -45,11 +69,43 @@ function sameColors(a: ThemeColors, b: ThemeColors): boolean {
   );
 }
 
-export default function SettingsForm({ initial }: { initial: ShopSettings }) {
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={open ? styles.chevronOpen : styles.chevron}
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+export default function SettingsForm({
+  initial,
+  savedNotice = null,
+}: {
+  initial: ShopSettings;
+  savedNotice?: string | null;
+}) {
   const [state, formAction, pending] = useActionState(
     updateShopSettingsAction,
     {},
   );
+
+  const [dirty, setDirty] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(savedNotice);
+  const markDirty = () => {
+    setDirty(true);
+    setSaveFeedback(null);
+  };
 
   const [name, setName] = useState(initial.name);
   const [nameEn, setNameEn] = useState(initial.nameEn);
@@ -64,12 +120,13 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
     initial.closedWeekdays,
   );
-  const [topupPlans, setTopupPlans] = useState<{ amount: string; bonus: string }[]>(
-    () =>
-      initial.topupPlans.map((plan) => ({
-        amount: String(plan.amount),
-        bonus: String(plan.bonus),
-      })),
+  const [topupPlans, setTopupPlans] = useState<
+    { amount: string; bonus: string }[]
+  >(() =>
+    initial.topupPlans.map((plan) => ({
+      amount: String(plan.amount),
+      bonus: String(plan.bonus),
+    })),
   );
   const [notificationConfirm, setNotificationConfirm] = useState(
     initial.notificationConfirm,
@@ -95,6 +152,12 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   const [peakAllowCourseVoucher, setPeakAllowCourseVoucher] = useState(
     initial.peakAllowCourseVoucher,
   );
+  const [waitlistClaimHours, setWaitlistClaimHours] = useState(
+    String(initial.waitlistClaimHours),
+  );
+  const [peakDepositAmount, setPeakDepositAmount] = useState(
+    String(initial.peakDepositAmount),
+  );
   const [headerBgEnabled, setHeaderBgEnabled] = useState(
     initial.headerBgEnabled,
   );
@@ -112,11 +175,85 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
     }),
   );
 
+  const [activeSection, setActiveSection] =
+    useState<SectionId>("settings-basic");
+  const [openAppearance, setOpenAppearance] = useState<AppearanceRow | null>(
+    null,
+  );
+  const [openWaitlistDeposit, setOpenWaitlistDeposit] = useState(false);
+  const [openTopup, setOpenTopup] = useState(false);
+  const [openNotifications, setOpenNotifications] = useState(false);
+  const [openPreview, setOpenPreview] = useState(false);
+  const quickNavRef = useRef<HTMLElement | null>(null);
+  const scrollLockRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    let ticking = false;
+    const updateActive = () => {
+      ticking = false;
+      if (scrollLockRef.current !== null) return;
+      const navHeight =
+        quickNavRef.current?.getBoundingClientRect().height ?? 0;
+      const anchorY = navHeight + 28;
+      let current: SectionId = QUICK_SECTIONS[0].id;
+      for (const section of QUICK_SECTIONS) {
+        const el = document.getElementById(section.id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= anchorY) {
+          current = section.id;
+        }
+      }
+      const atBottom =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 4;
+      if (atBottom) {
+        current = QUICK_SECTIONS[QUICK_SECTIONS.length - 1].id;
+      }
+      setActiveSection((prev) => (prev === current ? prev : current));
+    };
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(updateActive);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    updateActive();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollLockRef.current !== null) {
+        window.clearTimeout(scrollLockRef.current);
+      }
+    };
+  }, []);
+
+  const jumpToSection = (id: SectionId) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    setActiveSection(id);
+    if (scrollLockRef.current !== null) {
+      window.clearTimeout(scrollLockRef.current);
+    }
+    scrollLockRef.current = window.setTimeout(() => {
+      scrollLockRef.current = null;
+    }, 700);
+    const navHeight = quickNavRef.current?.getBoundingClientRect().height ?? 0;
+    const top = el.getBoundingClientRect().top + window.scrollY - navHeight - 8;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  };
+
   const updateTopupPlan = (
     index: number,
     field: "amount" | "bonus",
     value: string,
   ) => {
+    markDirty();
     const cleaned = value.replace(/\D/g, "").slice(0, 9);
     setTopupPlans((current) =>
       current.map((plan, i) =>
@@ -152,6 +289,7 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   }, [activeLogoPalette]);
 
   const applyPreset = (presetColors: ThemeColors) => {
+    markDirty();
     setPrimary(presetColors.primary);
     setSecondary(presetColors.secondary);
     setBackground(presetColors.background);
@@ -159,6 +297,7 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   };
 
   const toggleWeekday = (day: number) => {
+    markDirty();
     setClosedWeekdays((prev) =>
       prev.includes(day)
         ? prev.filter((value) => value !== day)
@@ -167,17 +306,73 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   };
 
   const setCategoryColorAt = (index: number, value: string) => {
+    markDirty();
     setCategoryColors((prev) =>
       prev.map((color, i) => (i === index ? value : color)),
     );
   };
+
+  const handleLogoSelectCustom = (url: string) => {
+    markDirty();
+    setLogoState({ source: "custom", customUrl: url, builtinCode: "" });
+  };
+  const handleLogoSelectBuiltin = (code: string) => {
+    markDirty();
+    setLogoState({ source: "builtin", customUrl: "", builtinCode: code });
+  };
+  const handleLogoRemove = () => {
+    markDirty();
+    setLogoState({ source: "none", customUrl: "", builtinCode: "" });
+  };
+  const handleHeaderImageChange = (url: string) => {
+    markDirty();
+    setHeaderBgImageUrl(url);
+  };
+
+  const activePreset = THEME_PRESETS.find((preset) =>
+    sameColors(currentColors, preset.colors),
+  );
+  const themeSummary = activePreset?.label ?? "自訂配色";
+  const selectedBuiltinLogo =
+    logoState.source === "builtin"
+      ? getBuiltinLogoByCode(logoState.builtinCode)
+      : null;
+  const logoSummary =
+    logoState.source === "custom"
+      ? "自己上傳"
+      : logoState.source === "builtin" && selectedBuiltinLogo
+        ? `內建・${selectedBuiltinLogo.patternLabel}`
+        : "未設定（店名首字）";
+  const headerBgSummary =
+    !headerBgEnabled || headerBgSource === "off"
+      ? "已關閉"
+      : headerBgSource === "custom"
+        ? headerBgImageUrl
+          ? "自己上傳"
+          : "尚未上傳"
+        : "內建・跟隨配色";
+  const waitlistDepositSummary = `候補鎖定 ${waitlistClaimHours || "—"} 小時・訂金 NT$${peakDepositAmount || "—"}`;
+  const topupSummary = topupPlans
+    .map((plan) => `${plan.amount || "—"}送${plan.bonus || "—"}`)
+    .join("・");
+  const enabledNotificationCount = [
+    notificationConfirm,
+    notificationReminder,
+    notificationAftercare,
+    notificationEntitlementExpiry,
+  ].filter(Boolean).length;
 
   const previewSoft = `${secondary}2e`;
   const previewLine = `${secondary}88`;
   const previewInkSoft = `${primary}b0`;
 
   return (
-    <form action={formAction} className={styles.form}>
+    <form
+      action={formAction}
+      className={styles.form}
+      onChange={markDirty}
+      onInput={markDirty}
+    >
       <input type="hidden" name="theme_color" value={primary} />
       <input type="hidden" name="accent_color" value={secondary} />
       <input type="hidden" name="background_color" value={background} />
@@ -198,45 +393,92 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
         )}
       />
 
-      <section className={styles.card}>
+      <nav
+        ref={quickNavRef}
+        className={styles.quickNav}
+        aria-label="店家設定區塊快速跳轉"
+      >
+        <div className={styles.quickNavScroll}>
+          {QUICK_SECTIONS.map((section) => {
+            const active = activeSection === section.id;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                aria-current={active ? "true" : undefined}
+                onClick={() => jumpToSection(section.id)}
+                className={
+                  active ? styles.quickNavChipActive : styles.quickNavChip
+                }
+              >
+                {section.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <section id="settings-basic" className={styles.card}>
         <h2 className={styles.sectionTitle}>基本資料</h2>
         <div className={styles.fieldGroup}>
-          <label className={styles.field}>
-            <span>店名</span>
-            <input
-              name="name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={styles.input}
-              required
-              maxLength={80}
-              placeholder="例如：帑娜美學"
-            />
-          </label>
+          <div className={styles.fieldPair}>
+            <label className={styles.field}>
+              <span>店名</span>
+              <input
+                name="name"
+                value={name}
+                onChange={(event) => {
+                  markDirty();
+                  setName(event.target.value);
+                }}
+                className={styles.input}
+                required
+                maxLength={80}
+                placeholder="例如：帑娜美學"
+              />
+            </label>
+            <label className={styles.field}>
+              <span>英文副標</span>
+              <input
+                name="name_en"
+                value={nameEn}
+                onChange={(event) => {
+                  markDirty();
+                  setNameEn(event.target.value);
+                }}
+                className={styles.input}
+                maxLength={80}
+                placeholder="例如：NUNA STUDIO（可留空）"
+              />
+            </label>
+          </div>
 
-          <label className={styles.field}>
-            <span>英文副標</span>
-            <input
-              name="name_en"
-              value={nameEn}
-              onChange={(event) => setNameEn(event.target.value)}
-              className={styles.input}
-              maxLength={80}
-              placeholder="例如：NUNA STUDIO（可留空）"
-            />
-          </label>
-
-          <label className={styles.field}>
-            <span>電話</span>
-            <input
-              name="phone"
-              type="tel"
-              defaultValue={initial.phone}
-              className={styles.input}
-              maxLength={40}
-              placeholder="可留空"
-            />
-          </label>
+          <div className={styles.fieldPair}>
+            <label className={styles.field}>
+              <span>電話</span>
+              <input
+                name="phone"
+                type="tel"
+                defaultValue={initial.phone}
+                className={styles.input}
+                maxLength={40}
+                placeholder="可留空"
+              />
+            </label>
+            <label className={styles.field}>
+              <span>久未回店天數</span>
+              <input
+                name="return_visit_days"
+                type="number"
+                min={1}
+                max={365}
+                step={1}
+                required
+                defaultValue={initial.returnVisitDays}
+                className={styles.input}
+              />
+            </label>
+          </div>
 
           <label className={styles.field}>
             <span>地址</span>
@@ -246,20 +488,6 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               className={styles.input}
               maxLength={200}
               placeholder="可留空"
-            />
-          </label>
-
-          <label className={styles.field}>
-            <span>久未回店天數</span>
-            <input
-              name="return_visit_days"
-              type="number"
-              min={1}
-              max={365}
-              step={1}
-              required
-              defaultValue={initial.returnVisitDays}
-              className={styles.input}
             />
           </label>
 
@@ -277,52 +505,412 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
         </div>
       </section>
 
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>儲值方案</h2>
-        <p className={styles.sectionHint}>
-          客人儲值時可選的三檔方案，可調整儲值金額與贈送商品券金額；自訂金額不贈券，贈券欄可手填。
-        </p>
-        <div className={styles.fieldGroup}>
-          {topupPlans.map((plan, index) => (
-            <div key={index} className={styles.topupRow}>
-              <p className={styles.topupIndex}>方案 {index + 1}</p>
-              <div className={styles.topupFields}>
-                <label className={styles.field}>
-                  <span>儲值金額（NT$）</span>
-                  <input
-                    value={plan.amount}
-                    onChange={(event) =>
-                      updateTopupPlan(index, "amount", event.target.value)
-                    }
-                    className={styles.input}
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    aria-label={`方案 ${index + 1} 儲值金額`}
-                  />
+      <section id="settings-appearance" className={styles.card}>
+        <div className={styles.cardHeaderRow}>
+          <h2 className={styles.sectionTitleInline}>外觀</h2>
+          <span className={styles.cardHint}>點列展開編輯</span>
+        </div>
+
+        <div className={styles.appearanceList}>
+          <button
+            type="button"
+            className={styles.summaryRow}
+            aria-expanded={openAppearance === "theme"}
+            aria-controls="appearance-theme-panel"
+            onClick={() =>
+              setOpenAppearance((current) =>
+                current === "theme" ? null : "theme",
+              )
+            }
+          >
+            <span className={styles.summaryLabel}>主題配色</span>
+            <span className={styles.summaryValue}>
+              <span className={styles.summarySwatches} aria-hidden="true">
+                <span
+                  className={styles.summarySwatch}
+                  style={{ background: primary }}
+                />
+                <span
+                  className={styles.summarySwatch}
+                  style={{ background: secondary }}
+                />
+                <span
+                  className={`${styles.summarySwatch} ${styles.summarySwatchBorder}`}
+                  style={{ background }}
+                />
+              </span>
+              <span className={styles.summaryText}>{themeSummary}</span>
+              <ChevronIcon open={openAppearance === "theme"} />
+            </span>
+          </button>
+          <div
+            id="appearance-theme-panel"
+            className={styles.appearanceBody}
+            hidden={openAppearance !== "theme"}
+          >
+            <div className={styles.fieldGroup}>
+              <div className={styles.field}>
+                <span>預設配色</span>
+                <div className={styles.presetGrid}>
+                  {THEME_PRESETS.map((preset) => {
+                    const active = sameColors(currentColors, preset.colors);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => applyPreset(preset.colors)}
+                        className={
+                          active ? styles.presetActive : styles.preset
+                        }
+                      >
+                        <span className={styles.presetSwatches}>
+                          <span
+                            style={{ background: preset.colors.primary }}
+                            aria-hidden="true"
+                          />
+                          <span
+                            style={{ background: preset.colors.secondary }}
+                            aria-hidden="true"
+                          />
+                          <span
+                            style={{
+                              background: preset.colors.background,
+                              border: "1px solid var(--color-blush)",
+                            }}
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <span className={styles.presetLabel}>
+                          {preset.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className={styles.colorGrid}>
+                <label className={styles.colorField}>
+                  <span>主色</span>
+                  <span className={styles.colorControl}>
+                    <input
+                      type="color"
+                      value={primary}
+                      onChange={(event) => {
+                        markDirty();
+                        setPrimary(event.target.value);
+                      }}
+                      aria-label="主題主色"
+                    />
+                    <span className={styles.colorValue}>{primary}</span>
+                  </span>
                 </label>
-                <label className={styles.field}>
-                  <span>贈商品券（NT$）</span>
-                  <input
-                    value={plan.bonus}
-                    onChange={(event) =>
-                      updateTopupPlan(index, "bonus", event.target.value)
-                    }
-                    className={styles.input}
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    aria-label={`方案 ${index + 1} 贈券金額`}
-                  />
+                <label className={styles.colorField}>
+                  <span>輔色</span>
+                  <span className={styles.colorControl}>
+                    <input
+                      type="color"
+                      value={secondary}
+                      onChange={(event) => {
+                        markDirty();
+                        setSecondary(event.target.value);
+                      }}
+                      aria-label="主題輔色"
+                    />
+                    <span className={styles.colorValue}>{secondary}</span>
+                  </span>
+                </label>
+                <label className={styles.colorField}>
+                  <span>底色</span>
+                  <span className={styles.colorControl}>
+                    <input
+                      type="color"
+                      value={background}
+                      onChange={(event) => {
+                        markDirty();
+                        setBackground(event.target.value);
+                      }}
+                      aria-label="主題底色"
+                    />
+                    <span className={styles.colorValue}>{background}</span>
+                  </span>
                 </label>
               </div>
+
+              <div className={styles.field}>
+                <span>分類色條（依序循環）</span>
+                <div className={styles.categoryColorRow}>
+                  {categoryColors.map((color, index) => (
+                    <input
+                      key={index}
+                      type="color"
+                      value={color}
+                      onChange={(event) =>
+                        setCategoryColorAt(index, event.target.value)
+                      }
+                      aria-label={`分類色條 ${index + 1}`}
+                      className={styles.categoryColorInput}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
-          ))}
+          </div>
+
+          <button
+            type="button"
+            className={styles.summaryRow}
+            aria-expanded={openAppearance === "logo"}
+            aria-controls="appearance-logo-panel"
+            onClick={() =>
+              setOpenAppearance((current) =>
+                current === "logo" ? null : "logo",
+              )
+            }
+          >
+            <span className={styles.summaryLabel}>Logo</span>
+            <span className={styles.summaryValue}>
+              <span className={styles.summaryText}>{logoSummary}</span>
+              <ChevronIcon open={openAppearance === "logo"} />
+            </span>
+          </button>
+          <div
+            id="appearance-logo-panel"
+            className={styles.appearanceBody}
+            hidden={openAppearance !== "logo"}
+          >
+            <div className={styles.fieldGroup}>
+              <ShopLogoField
+                source={logoState.source}
+                customUrl={logoState.customUrl}
+                builtinCode={logoState.builtinCode}
+                activePalette={activeLogoPalette}
+                shopName={name}
+                shopNameEn={nameEn}
+                themePrimary={primary}
+                themeBackground={background}
+                onSelectCustom={handleLogoSelectCustom}
+                onSelectBuiltin={handleLogoSelectBuiltin}
+                onRemove={handleLogoRemove}
+              />
+              <label className={styles.field}>
+                <span>Messenger 連結</span>
+                <input
+                  name="messenger_url"
+                  type="url"
+                  defaultValue={initial.messengerUrl}
+                  className={styles.input}
+                  placeholder="https://m.me/...（可留空）"
+                />
+              </label>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className={styles.summaryRow}
+            aria-expanded={openAppearance === "headerBg"}
+            aria-controls="appearance-header-bg-panel"
+            onClick={() =>
+              setOpenAppearance((current) =>
+                current === "headerBg" ? null : "headerBg",
+              )
+            }
+          >
+            <span className={styles.summaryLabel}>表頭背景</span>
+            <span className={styles.summaryValue}>
+              <span className={styles.summaryText}>{headerBgSummary}</span>
+              <ChevronIcon open={openAppearance === "headerBg"} />
+            </span>
+          </button>
+          <div
+            id="appearance-header-bg-panel"
+            className={styles.appearanceBody}
+            hidden={openAppearance !== "headerBg"}
+          >
+            <p className={styles.sectionHintTight}>
+              顯示在客人首頁 Logo 與店名那一條；分類膠囊區與瀑布流維持原本奶茶底不變。
+            </p>
+
+            <div className={styles.notificationList}>
+              <label className={styles.notificationRow}>
+                <span className={styles.notificationText}>
+                  <span className={styles.notificationTitle}>
+                    顯示表頭背景
+                  </span>
+                  <span className={styles.notificationHint}>
+                    關閉後表頭回到純主題色底
+                  </span>
+                </span>
+                <span className={styles.switch}>
+                  <input
+                    type="checkbox"
+                    name="header_bg_enabled"
+                    value="on"
+                    checked={headerBgEnabled}
+                    onChange={(event) => {
+                      markDirty();
+                      setHeaderBgEnabled(event.target.checked);
+                    }}
+                    aria-label="顯示表頭背景"
+                  />
+                  <span className={styles.switchTrack} />
+                </span>
+              </label>
+            </div>
+
+            <div className={styles.field}>
+              <span>背景來源（三選一）</span>
+              <div
+                className={`${styles.headerSourceGrid} ${
+                  !headerBgEnabled ? styles.headerSourceGridDisabled : ""
+                }`}
+              >
+                {(
+                  [
+                    {
+                      value: "builtin",
+                      title: "內建背景",
+                      hint: "依主題配色自動對應",
+                    },
+                    {
+                      value: "custom",
+                      title: "自己上傳",
+                      hint: "4:1 橫圖，可裁切預覽",
+                    },
+                    {
+                      value: "off",
+                      title: "關閉",
+                      hint: "使用純主題色底",
+                    },
+                  ] as {
+                    value: HeaderBackgroundSource;
+                    title: string;
+                    hint: string;
+                  }[]
+                ).map((option) => {
+                  const active = headerBgSource === option.value;
+                  return (
+                    <label
+                      key={option.value}
+                      className={
+                        active ? styles.headerSourceActive : styles.headerSource
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name="header_bg_source"
+                        value={option.value}
+                        checked={active}
+                        onChange={() => {
+                          markDirty();
+                          setHeaderBgSource(option.value);
+                        }}
+                        disabled={!headerBgEnabled}
+                        className={styles.headerSourceRadio}
+                      />
+                      <span className={styles.headerSourceTitle}>
+                        {option.title}
+                      </span>
+                      <span className={styles.headerSourceHint}>
+                        {option.hint}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {!headerBgEnabled && (
+              <p className={styles.sectionHintTight}>
+                表頭背景已關閉，首頁表頭使用純主題色底（開啟後可選擇來源）。
+              </p>
+            )}
+
+            {headerBgEnabled && headerBgSource === "builtin" && (
+              <div className={styles.headerPreviewBlock}>
+                <p className={styles.headerPreviewNote}>
+                  目前主題配色「{activeHeaderBanner.presetLabel}
+                  」自動對應內建背景：{activeHeaderBanner.label}
+                  （只儲存編號，不儲存圖片）
+                </p>
+                <div className={styles.headerPreview}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={activeHeaderBanner.src}
+                    alt=""
+                    className={styles.headerPreviewImage}
+                  />
+                  <span
+                    className={styles.headerPreviewOverlay}
+                    style={{ background: `${background}80` }}
+                    aria-hidden="true"
+                  />
+                  <span className={styles.headerPreviewContent}>
+                    <span
+                      className={styles.headerPreviewLogo}
+                      style={{
+                        background: logoPreviewUrl ? "var(--surface)" : primary,
+                      }}
+                      aria-hidden="true"
+                    >
+                      {logoPreviewUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={logoPreviewUrl}
+                          alt=""
+                          className={styles.headerPreviewLogoImg}
+                        />
+                      ) : (
+                        (name || "店").trim().slice(0, 1)
+                      )}
+                    </span>
+                    <span className={styles.headerPreviewNames}>
+                      <span
+                        className={`${styles.headerPreviewName} ${styles.serif}`}
+                        style={{ color: primary }}
+                      >
+                        {name || "店名"}
+                      </span>
+                      {nameEn && (
+                        <span
+                          className={styles.headerPreviewEn}
+                          style={{ color: primary }}
+                        >
+                          {nameEn}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                </div>
+                <p className={styles.sectionHintTight}>
+                  背景圖上會自動加上約 50%
+                  主題底色遮罩與輕微模糊，確保店名與頭像清楚可讀；切換主題配色時內建背景會自動跟著更換。
+                </p>
+              </div>
+            )}
+
+            {headerBgEnabled && headerBgSource === "custom" && (
+              <HeaderBackgroundField
+                value={headerBgImageUrl}
+                onChange={handleHeaderImageChange}
+              />
+            )}
+
+            {headerBgEnabled && headerBgSource === "off" && (
+              <p className={styles.sectionHintTight}>
+                已選擇關閉背景，首頁表頭使用純主題色底。
+              </p>
+            )}
+          </div>
         </div>
       </section>
 
-      <section className={styles.card}>
+      <section id="settings-hours" className={styles.card}>
         <h2 className={styles.sectionTitle}>營業資訊</h2>
         <div className={styles.fieldGroup}>
-          <div className={styles.timeGrid}>
+          <div className={styles.fieldPair}>
             <label className={styles.field}>
               <span>開始營業</span>
               <input
@@ -344,16 +932,14 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
           </div>
 
           <div className={styles.field}>
-            <span>公休日（可複選）</span>
+            <span>公休日</span>
             <div className={styles.weekdayChips}>
               {WEEKDAYS.map((day) => {
                 const checked = closedWeekdays.includes(day.value);
                 return (
                   <label
                     key={day.value}
-                    className={
-                      checked ? styles.chipActive : styles.chip
-                    }
+                    className={checked ? styles.chipActive : styles.chip}
                   >
                     <input
                       type="checkbox"
@@ -372,75 +958,47 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
         </div>
       </section>
 
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>候補名單</h2>
-        <p className={styles.sectionHint}>
-          客人候補到空位後，需在此期限內完成認領，逾時自動釋出給下一位。
-        </p>
-        <label className={styles.field}>
-          <span>候補認領期限（小時）</span>
-          <input
-            name="waitlist_claim_hours"
-            type="number"
-            min={1}
-            max={72}
-            step={1}
-            defaultValue={initial.waitlistClaimHours}
-            className={styles.input}
-          />
-        </label>
-      </section>
-
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>旺季模式</h2>
-        <p className={styles.sectionHint}>
-          開啟後，預約日期落在旺季起訖期間（含起訖日）需先付訂金保留時段；旺季開啟前已建立的預約不追收。
-        </p>
-        <div className={styles.notificationList}>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>啟用旺季模式</span>
-              <span className={styles.notificationHint}>
-                旺季期間的線上預約需付訂金
-              </span>
-            </span>
-            <span className={styles.switch}>
-              <input
-                type="checkbox"
-                name="peak_mode"
-                checked={peakMode}
-                onChange={(event) => setPeakMode(event.target.checked)}
-                aria-label="啟用旺季模式"
-              />
-              <span className={styles.switchTrack} />
-            </span>
+      <section id="settings-peak" className={styles.card}>
+        <div className={styles.titleSwitchRow}>
+          <h2 className={styles.sectionTitleInline}>旺季模式</h2>
+          <label className={styles.switch}>
+            <input
+              type="checkbox"
+              name="peak_mode"
+              checked={peakMode}
+              onChange={(event) => {
+                markDirty();
+                setPeakMode(event.target.checked);
+              }}
+              aria-label="啟用旺季模式"
+            />
+            <span className={styles.switchTrack} />
           </label>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>儲值會員免匯款</span>
-              <span className={styles.notificationHint}>
-                儲值金餘額足夠時自動圈存訂金，客人不需匯款
-              </span>
-            </span>
+        </div>
+        <p className={styles.compactHint}>
+          開啟後，旺季期間（含起訖日）線上預約需先付訂金；只影響旺季預約，非旺季不受影響。
+        </p>
+
+        <div className={styles.compactSwitchList}>
+          <label className={styles.compactSwitchRow}>
+            <span className={styles.compactSwitchLabel}>儲值會員免匯款</span>
             <span className={styles.switch}>
               <input
                 type="checkbox"
                 name="peak_deposit_waive_members"
                 checked={peakWaiveMembers}
-                onChange={(event) => setPeakWaiveMembers(event.target.checked)}
+                onChange={(event) => {
+                  markDirty();
+                  setPeakWaiveMembers(event.target.checked);
+                }}
                 aria-label="儲值會員免匯款"
               />
               <span className={styles.switchTrack} />
             </span>
           </label>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>
-                旺季可用儲值金結帳
-              </span>
-              <span className={styles.notificationHint}>
-                關閉後，旺季預約結帳頁暫停使用儲值金扣款（管理者仍可逐筆手動覆寫）
-              </span>
+          <label className={styles.compactSwitchRow}>
+            <span className={styles.compactSwitchLabel}>
+              旺季可用儲值金結帳
             </span>
             <span className={styles.switch}>
               <input type="hidden" name="peak_allow_stored_value" value="off" />
@@ -449,22 +1007,18 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
                 name="peak_allow_stored_value"
                 value="on"
                 checked={peakAllowStoredValue}
-                onChange={(event) =>
-                  setPeakAllowStoredValue(event.target.checked)
-                }
+                onChange={(event) => {
+                  markDirty();
+                  setPeakAllowStoredValue(event.target.checked);
+                }}
                 aria-label="旺季可用儲值金結帳"
               />
               <span className={styles.switchTrack} />
             </span>
           </label>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>
-                旺季訂金可用儲值金圈存
-              </span>
-              <span className={styles.notificationHint}>
-                關閉後，旺季預約不自動圈存訂金，客人改為匯款或由店家免收
-              </span>
+          <label className={styles.compactSwitchRow}>
+            <span className={styles.compactSwitchLabel}>
+              旺季訂金可用儲值金圈存
             </span>
             <span className={styles.switch}>
               <input type="hidden" name="peak_allow_deposit_hold" value="off" />
@@ -473,22 +1027,18 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
                 name="peak_allow_deposit_hold"
                 value="on"
                 checked={peakAllowDepositHold}
-                onChange={(event) =>
-                  setPeakAllowDepositHold(event.target.checked)
-                }
+                onChange={(event) => {
+                  markDirty();
+                  setPeakAllowDepositHold(event.target.checked);
+                }}
                 aria-label="旺季訂金可用儲值金圈存"
               />
               <span className={styles.switchTrack} />
             </span>
           </label>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>
-                旺季可用課程堂數／商品券
-              </span>
-              <span className={styles.notificationHint}>
-                關閉後，旺季預約結帳頁暫停使用課程堂數與商品券（管理者仍可逐筆手動覆寫）
-              </span>
+          <label className={styles.compactSwitchRow}>
+            <span className={styles.compactSwitchLabel}>
+              旺季可用課程堂數／商品券
             </span>
             <span className={styles.switch}>
               <input
@@ -501,86 +1051,167 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
                 name="peak_allow_course_voucher"
                 value="on"
                 checked={peakAllowCourseVoucher}
-                onChange={(event) =>
-                  setPeakAllowCourseVoucher(event.target.checked)
-                }
+                onChange={(event) => {
+                  markDirty();
+                  setPeakAllowCourseVoucher(event.target.checked);
+                }}
                 aria-label="旺季可用課程堂數／商品券"
               />
               <span className={styles.switchTrack} />
             </span>
           </label>
         </div>
-        <p className={styles.sectionHint} style={{ marginTop: 12 }}>
-          以上三個開關預設全開（允許），由店家自行決定；只影響預約日期落在旺季期間的預約，非旺季不受影響。
+
+        <p className={styles.compactHint}>
+          付款開關預設全開（允許），由店家自行決定；只影響預約日期落在旺季期間的預約。
         </p>
-        <div className={styles.fieldGroup} style={{ marginTop: 16 }}>
-          <div className={styles.fieldRow}>
-            <label className={styles.field}>
-              <span>旺季開始日期</span>
-              <input
-                name="peak_start_date"
-                type="date"
-                defaultValue={initial.peakStartDate}
-                className={styles.input}
-              />
-            </label>
-            <label className={styles.field}>
-              <span>旺季結束日期</span>
-              <input
-                name="peak_end_date"
-                type="date"
-                defaultValue={initial.peakEndDate}
-                className={styles.input}
-              />
-            </label>
-          </div>
-          <div className={styles.fieldRow}>
-            <label className={styles.field}>
-              <span>訂金金額（NT$）</span>
-              <input
-                name="peak_deposit_amount"
-                type="number"
-                min={1}
-                max={100000}
-                step={1}
-                defaultValue={initial.peakDepositAmount}
-                className={styles.input}
-              />
-            </label>
-            <label className={styles.field}>
-              <span>匯款期限（小時）</span>
-              <input
-                name="peak_deposit_due_hours"
-                type="number"
-                min={1}
-                max={72}
-                step={1}
-                defaultValue={initial.peakDepositDueHours}
-                className={styles.input}
-              />
-            </label>
-          </div>
-          <div className={styles.fieldRow}>
-            <label className={styles.field}>
-              <span>銀行名稱</span>
-              <input
-                name="bank_name"
-                defaultValue={initial.bankName}
-                className={styles.input}
-                placeholder="例如：國泰世華銀行"
-              />
-            </label>
-            <label className={styles.field}>
-              <span>銀行代碼</span>
-              <input
-                name="bank_code"
-                defaultValue={initial.bankCode}
-                className={styles.input}
-                placeholder="例如：013"
-              />
-            </label>
-          </div>
-          <div className={styles.fieldRow}>
+        <details className={styles.switchHelp}>
+          <summary>開關說明</summary>
+          <ul>
+            <li>啟用旺季模式：旺季期間的線上預約需付訂金。</li>
+            <li>儲值會員免匯款：儲值金餘額足夠時自動圈存訂金，客人不需匯款。</li>
+            <li>
+              旺季可用儲值金結帳：關閉後，旺季預約結帳頁暫停使用儲值金扣款（管理者仍可逐筆手動覆寫）。
+            </li>
+            <li>
+              旺季訂金可用儲值金圈存：關閉後，旺季預約不自動圈存訂金，客人改為匯款或由店家免收。
+            </li>
+            <li>
+              旺季可用課程堂數／商品券：關閉後，旺季預約結帳頁暫停使用課程堂數與商品券（管理者仍可逐筆手動覆寫）。
+            </li>
+          </ul>
+        </details>
+
+        <div className={styles.fieldPair}>
+          <label className={styles.field}>
+            <span>旺季開始日期</span>
+            <input
+              name="peak_start_date"
+              type="date"
+              defaultValue={initial.peakStartDate}
+              className={styles.input}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>旺季結束日期</span>
+            <input
+              name="peak_end_date"
+              type="date"
+              defaultValue={initial.peakEndDate}
+              className={styles.input}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section
+        id="settings-waitlist-deposit"
+        className={`${styles.card} ${styles.collapseCard}`}
+      >
+        <button
+          type="button"
+          className={styles.summaryRow}
+          aria-expanded={openWaitlistDeposit}
+          aria-controls="waitlist-deposit-panel"
+          onClick={() => setOpenWaitlistDeposit((current) => !current)}
+        >
+          <span className={styles.summaryLabel}>候補與訂金</span>
+          <span className={styles.summaryValue}>
+            <span className={styles.summaryText}>{waitlistDepositSummary}</span>
+            <ChevronIcon open={openWaitlistDeposit} />
+          </span>
+        </button>
+        <div
+          id="waitlist-deposit-panel"
+          className={styles.collapseBody}
+          hidden={!openWaitlistDeposit}
+        >
+          <p className={styles.sectionHintTight}>
+            客人候補到空位後，需在指定期限內完成認領，逾時自動釋出給下一位。
+          </p>
+          <div className={styles.fieldGroup}>
+            <div className={styles.fieldPair}>
+              <label className={styles.field}>
+                <span>候補認領期限（小時）</span>
+                <input
+                  name="waitlist_claim_hours"
+                  type="number"
+                  min={1}
+                  max={72}
+                  step={1}
+                  value={waitlistClaimHours}
+                  onChange={(event) => {
+                    markDirty();
+                    setWaitlistClaimHours(event.target.value);
+                  }}
+                  className={styles.input}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>訂金金額（NT$）</span>
+                <input
+                  name="peak_deposit_amount"
+                  type="number"
+                  min={1}
+                  max={100000}
+                  step={1}
+                  value={peakDepositAmount}
+                  onChange={(event) => {
+                    markDirty();
+                    setPeakDepositAmount(event.target.value);
+                  }}
+                  className={styles.input}
+                />
+              </label>
+            </div>
+
+            <div className={styles.subsectionTitle}>訂金與匯款資訊</div>
+
+            <div className={styles.fieldPair}>
+              <label className={styles.field}>
+                <span>匯款期限（小時）</span>
+                <input
+                  name="peak_deposit_due_hours"
+                  type="number"
+                  min={1}
+                  max={72}
+                  step={1}
+                  defaultValue={initial.peakDepositDueHours}
+                  className={styles.input}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>銀行代碼</span>
+                <input
+                  name="bank_code"
+                  defaultValue={initial.bankCode}
+                  className={styles.input}
+                  placeholder="例如：013"
+                />
+              </label>
+            </div>
+
+            <div className={styles.fieldPair}>
+              <label className={styles.field}>
+                <span>銀行名稱</span>
+                <input
+                  name="bank_name"
+                  defaultValue={initial.bankName}
+                  className={styles.input}
+                  placeholder="例如：國泰世華銀行"
+                />
+              </label>
+              <label className={styles.field}>
+                <span>戶名</span>
+                <input
+                  name="bank_account_name"
+                  defaultValue={initial.bankAccountName}
+                  className={styles.input}
+                  placeholder="帳戶戶名"
+                />
+              </label>
+            </div>
+
             <label className={styles.field}>
               <span>匯款帳號</span>
               <input
@@ -590,482 +1221,275 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
                 placeholder="銀行帳號"
               />
             </label>
-            <label className={styles.field}>
-              <span>戶名</span>
-              <input
-                name="bank_account_name"
-                defaultValue={initial.bankAccountName}
-                className={styles.input}
-                placeholder="帳戶戶名"
-              />
-            </label>
           </div>
         </div>
       </section>
 
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>Email 通知</h2>
-        <p className={styles.sectionHint}>
-          預約確認信與提醒信會寄到客人預約時填寫的 Email；售後照護信於結帳完成後寄出（服務有售後說明才寄）。
-        </p>
-        <div className={styles.notificationList}>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>預約確認信</span>
-              <span className={styles.notificationHint}>
-                預約成功後寄出，含服務、時間、地址與取消／改期連結
-              </span>
-            </span>
-            <span className={styles.switch}>
-              <input
-                type="checkbox"
-                name="notification_confirm"
-                checked={notificationConfirm}
-                onChange={(event) =>
-                  setNotificationConfirm(event.target.checked)
-                }
-                aria-label="預約確認信"
-              />
-              <span className={styles.switchTrack} />
-            </span>
-          </label>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>預約提醒信</span>
-              <span className={styles.notificationHint}>
-                前一天與當天前 2 小時各寄一封；21:30–08:00 會延到早上 8 點寄
-              </span>
-            </span>
-            <span className={styles.switch}>
-              <input
-                type="checkbox"
-                name="notification_reminder"
-                checked={notificationReminder}
-                onChange={(event) =>
-                  setNotificationReminder(event.target.checked)
-                }
-                aria-label="預約提醒信"
-              />
-              <span className={styles.switchTrack} />
-            </span>
-          </label>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>售後照護信</span>
-              <span className={styles.notificationHint}>
-                結帳完成後寄出服務的售後說明
-              </span>
-            </span>
-            <span className={styles.switch}>
-              <input
-                type="checkbox"
-                name="notification_aftercare"
-                checked={notificationAftercare}
-                onChange={(event) =>
-                  setNotificationAftercare(event.target.checked)
-                }
-                aria-label="售後照護信"
-              />
-              <span className={styles.switchTrack} />
-            </span>
-          </label>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>權益到期自動提醒</span>
-              <span className={styles.notificationHint}>
-                免費補前 14 天、補睫半價前 7 天、免費修補前 2 天自動寄一次
-              </span>
-            </span>
-            <span className={styles.switch}>
-              <input
-                type="checkbox"
-                name="notification_entitlement_expiry"
-                checked={notificationEntitlementExpiry}
-                onChange={(event) =>
-                  setNotificationEntitlementExpiry(event.target.checked)
-                }
-                aria-label="權益到期自動提醒"
-              />
-              <span className={styles.switchTrack} />
-            </span>
-          </label>
-        </div>
-      </section>
-
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>主題配色</h2>
-
-        <div className={styles.fieldGroup}>
-          <div className={styles.field}>
-            <span>預設配色</span>
-            <div className={styles.presetGrid}>
-              {THEME_PRESETS.map((preset) => {
-                const active = sameColors(currentColors, preset.colors);
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => applyPreset(preset.colors)}
-                    className={
-                      active ? styles.presetActive : styles.preset
-                    }
-                  >
-                    <span className={styles.presetSwatches}>
-                      <span
-                        style={{ background: preset.colors.primary }}
-                        aria-hidden="true"
-                      />
-                      <span
-                        style={{ background: preset.colors.secondary }}
-                        aria-hidden="true"
-                      />
-                      <span
-                        style={{
-                          background: preset.colors.background,
-                          border: "1px solid var(--color-blush)",
-                        }}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <span className={styles.presetLabel}>{preset.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={styles.colorGrid}>
-            <label className={styles.colorField}>
-              <span>主色</span>
-              <span className={styles.colorControl}>
-                <input
-                  type="color"
-                  value={primary}
-                  onChange={(event) => setPrimary(event.target.value)}
-                  aria-label="主題主色"
-                />
-                <span className={styles.colorValue}>{primary}</span>
-              </span>
-            </label>
-            <label className={styles.colorField}>
-              <span>輔色</span>
-              <span className={styles.colorControl}>
-                <input
-                  type="color"
-                  value={secondary}
-                  onChange={(event) => setSecondary(event.target.value)}
-                  aria-label="主題輔色"
-                />
-                <span className={styles.colorValue}>{secondary}</span>
-              </span>
-            </label>
-            <label className={styles.colorField}>
-              <span>底色</span>
-              <span className={styles.colorControl}>
-                <input
-                  type="color"
-                  value={background}
-                  onChange={(event) => setBackground(event.target.value)}
-                  aria-label="主題底色"
-                />
-                <span className={styles.colorValue}>{background}</span>
-              </span>
-            </label>
-          </div>
-
-          <div className={styles.field}>
-            <span>分類色條（依序循環）</span>
-            <div className={styles.categoryColorRow}>
-              {categoryColors.map((color, index) => (
-                <input
-                  key={index}
-                  type="color"
-                  value={color}
-                  onChange={(event) =>
-                    setCategoryColorAt(index, event.target.value)
-                  }
-                  aria-label={`分類色條 ${index + 1}`}
-                  className={styles.categoryColorInput}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>圖像與連結</h2>
-        <div className={styles.fieldGroup}>
-          <ShopLogoField
-            source={logoState.source}
-            customUrl={logoState.customUrl}
-            builtinCode={logoState.builtinCode}
-            activePalette={activeLogoPalette}
-            shopName={name}
-            shopNameEn={nameEn}
-            themePrimary={primary}
-            themeBackground={background}
-            onSelectCustom={(url) =>
-              setLogoState({
-                source: "custom",
-                customUrl: url,
-                builtinCode: "",
-              })
-            }
-            onSelectBuiltin={(code) =>
-              setLogoState({
-                source: "builtin",
-                customUrl: "",
-                builtinCode: code,
-              })
-            }
-            onRemove={() =>
-              setLogoState({
-                source: "none",
-                customUrl: "",
-                builtinCode: "",
-              })
-            }
-          />
-          <label className={styles.field}>
-            <span>Messenger 連結</span>
-            <input
-              name="messenger_url"
-              type="url"
-              defaultValue={initial.messengerUrl}
-              className={styles.input}
-              placeholder="https://m.me/...（可留空）"
-            />
-          </label>
-        </div>
-      </section>
-
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>表頭背景</h2>
-        <p className={styles.sectionHint}>
-          顯示在客人首頁 Logo 與店名那一條；分類膠囊區與瀑布流維持原本奶茶底不變。
-        </p>
-
-        <div className={styles.notificationList}>
-          <label className={styles.notificationRow}>
-            <span className={styles.notificationText}>
-              <span className={styles.notificationTitle}>顯示表頭背景</span>
-              <span className={styles.notificationHint}>
-                關閉後表頭回到純主題色底
-              </span>
-            </span>
-            <span className={styles.switch}>
-              <input
-                type="checkbox"
-                name="header_bg_enabled"
-                value="on"
-                checked={headerBgEnabled}
-                onChange={(event) => setHeaderBgEnabled(event.target.checked)}
-                aria-label="顯示表頭背景"
-              />
-              <span className={styles.switchTrack} />
-            </span>
-          </label>
-        </div>
-
-        <div className={styles.field}>
-          <span>背景來源（三選一）</span>
-          <div
-            className={`${styles.headerSourceGrid} ${
-              !headerBgEnabled ? styles.headerSourceGridDisabled : ""
-            }`}
-          >
-            {(
-              [
-                {
-                  value: "builtin",
-                  title: "內建背景",
-                  hint: "依主題配色自動對應",
-                },
-                {
-                  value: "custom",
-                  title: "自己上傳",
-                  hint: "4:1 橫圖，可裁切預覽",
-                },
-                {
-                  value: "off",
-                  title: "關閉",
-                  hint: "使用純主題色底",
-                },
-              ] as {
-                value: HeaderBackgroundSource;
-                title: string;
-                hint: string;
-              }[]
-            ).map((option) => {
-              const active = headerBgSource === option.value;
-              return (
-                <label
-                  key={option.value}
-                  className={
-                    active ? styles.headerSourceActive : styles.headerSource
-                  }
-                >
-                  <input
-                    type="radio"
-                    name="header_bg_source"
-                    value={option.value}
-                    checked={active}
-                    onChange={() => setHeaderBgSource(option.value)}
-                    disabled={!headerBgEnabled}
-                    className={styles.headerSourceRadio}
-                  />
-                  <span className={styles.headerSourceTitle}>
-                    {option.title}
-                  </span>
-                  <span className={styles.headerSourceHint}>
-                    {option.hint}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-
-        {!headerBgEnabled && (
-          <p className={styles.sectionHint}>
-            表頭背景已關閉，首頁表頭使用純主題色底（開啟後可選擇來源）。
-          </p>
-        )}
-
-        {headerBgEnabled && headerBgSource === "builtin" && (
-          <div className={styles.headerPreviewBlock}>
-            <p className={styles.headerPreviewNote}>
-              目前主題配色「{activeHeaderBanner.presetLabel}」自動對應內建背景：
-              {activeHeaderBanner.label}（只儲存編號，不儲存圖片）
-            </p>
-            <div className={styles.headerPreview}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={activeHeaderBanner.src}
-                alt=""
-                className={styles.headerPreviewImage}
-              />
-              <span
-                className={styles.headerPreviewOverlay}
-                style={{ background: `${background}80` }}
-                aria-hidden="true"
-              />
-              <span className={styles.headerPreviewContent}>
-                <span
-                  className={styles.headerPreviewLogo}
-                  style={{
-                    background: logoPreviewUrl ? "var(--surface)" : primary,
-                  }}
-                  aria-hidden="true"
-                >
-                  {logoPreviewUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={logoPreviewUrl}
-                      alt=""
-                      className={styles.headerPreviewLogoImg}
-                    />
-                  ) : (
-                    (name || "店").trim().slice(0, 1)
-                  )}
-                </span>
-                <span className={styles.headerPreviewNames}>
-                  <span
-                    className={`${styles.headerPreviewName} ${styles.serif}`}
-                    style={{ color: primary }}
-                  >
-                    {name || "店名"}
-                  </span>
-                  {nameEn && (
-                    <span
-                      className={styles.headerPreviewEn}
-                      style={{ color: primary }}
-                    >
-                      {nameEn}
-                    </span>
-                  )}
-                </span>
-              </span>
-            </div>
-            <p className={styles.sectionHint}>
-              背景圖上會自動加上約 50% 主題底色遮罩與輕微模糊，確保店名與頭像清楚可讀；切換主題配色時內建背景會自動跟著更換。
-            </p>
-          </div>
-        )}
-
-        {headerBgEnabled && headerBgSource === "custom" && (
-          <HeaderBackgroundField
-            value={headerBgImageUrl}
-            onChange={setHeaderBgImageUrl}
-          />
-        )}
-
-        {headerBgEnabled && headerBgSource === "off" && (
-          <p className={styles.sectionHint}>
-            已選擇關閉背景，首頁表頭使用純主題色底。
-          </p>
-        )}
-      </section>
-
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>即時預覽</h2>
-        <div
-          className={styles.previewBoard}
-          style={{ background }}
+      <section
+        id="settings-topup"
+        className={`${styles.card} ${styles.collapseCard}`}
+      >
+        <button
+          type="button"
+          className={styles.summaryRow}
+          aria-expanded={openTopup}
+          aria-controls="topup-panel"
+          onClick={() => setOpenTopup((current) => !current)}
         >
-          <div
-            className={styles.previewCard}
-            style={{ borderColor: previewLine }}
-          >
-            {nameEn && (
-              <p className={styles.previewEn} style={{ color: secondary }}>
-                {nameEn}
-              </p>
-            )}
-            <p
-              className={`${styles.previewName} ${styles.serif}`}
-              style={{ color: primary }}
+          <span className={styles.summaryLabel}>儲值方案</span>
+          <span className={styles.summaryValue}>
+            <span className={styles.summaryText}>{topupSummary}</span>
+            <ChevronIcon open={openTopup} />
+          </span>
+        </button>
+        <div id="topup-panel" className={styles.collapseBody} hidden={!openTopup}>
+          <p className={styles.sectionHintTight}>
+            客人儲值時可選的三檔方案，可調整儲值金額與贈送商品券金額；自訂金額不贈券，贈券欄可手填。
+          </p>
+          <div className={styles.fieldGroup}>
+            {topupPlans.map((plan, index) => (
+              <div key={index} className={styles.topupRow}>
+                <p className={styles.topupIndex}>方案 {index + 1}</p>
+                <div className={styles.topupFields}>
+                  <label className={styles.field}>
+                    <span>儲值金額（NT$）</span>
+                    <input
+                      value={plan.amount}
+                      onChange={(event) =>
+                        updateTopupPlan(index, "amount", event.target.value)
+                      }
+                      className={styles.input}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      aria-label={`方案 ${index + 1} 儲值金額`}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span>贈商品券（NT$）</span>
+                    <input
+                      value={plan.bonus}
+                      onChange={(event) =>
+                        updateTopupPlan(index, "bonus", event.target.value)
+                      }
+                      className={styles.input}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      aria-label={`方案 ${index + 1} 贈券金額`}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="settings-notifications"
+        className={`${styles.card} ${styles.collapseCard}`}
+      >
+        <button
+          type="button"
+          className={styles.summaryRow}
+          aria-expanded={openNotifications}
+          aria-controls="notifications-panel"
+          onClick={() => setOpenNotifications((current) => !current)}
+        >
+          <span className={styles.summaryLabel}>Email 通知</span>
+          <span className={styles.summaryValue}>
+            <span className={styles.summaryText}>
+              已開啟 {enabledNotificationCount}／4 項
+            </span>
+            <ChevronIcon open={openNotifications} />
+          </span>
+        </button>
+        <div
+          id="notifications-panel"
+          className={styles.collapseBody}
+          hidden={!openNotifications}
+        >
+          <p className={styles.sectionHintTight}>
+            預約確認信與提醒信會寄到客人預約時填寫的 Email；售後照護信於結帳完成後寄出（服務有售後說明才寄）。
+          </p>
+          <div className={styles.notificationList}>
+            <label className={styles.notificationRow}>
+              <span className={styles.notificationText}>
+                <span className={styles.notificationTitle}>預約確認信</span>
+                <span className={styles.notificationHint}>
+                  預約成功後寄出，含服務、時間、地址與取消／改期連結
+                </span>
+              </span>
+              <span className={styles.switch}>
+                <input
+                  type="checkbox"
+                  name="notification_confirm"
+                  checked={notificationConfirm}
+                  onChange={(event) => {
+                    markDirty();
+                    setNotificationConfirm(event.target.checked);
+                  }}
+                  aria-label="預約確認信"
+                />
+                <span className={styles.switchTrack} />
+              </span>
+            </label>
+            <label className={styles.notificationRow}>
+              <span className={styles.notificationText}>
+                <span className={styles.notificationTitle}>預約提醒信</span>
+                <span className={styles.notificationHint}>
+                  前一天與當天前 2 小時各寄一封；21:30–08:00 會延到早上 8 點寄
+                </span>
+              </span>
+              <span className={styles.switch}>
+                <input
+                  type="checkbox"
+                  name="notification_reminder"
+                  checked={notificationReminder}
+                  onChange={(event) => {
+                    markDirty();
+                    setNotificationReminder(event.target.checked);
+                  }}
+                  aria-label="預約提醒信"
+                />
+                <span className={styles.switchTrack} />
+              </span>
+            </label>
+            <label className={styles.notificationRow}>
+              <span className={styles.notificationText}>
+                <span className={styles.notificationTitle}>售後照護信</span>
+                <span className={styles.notificationHint}>
+                  結帳完成後寄出服務的售後說明
+                </span>
+              </span>
+              <span className={styles.switch}>
+                <input
+                  type="checkbox"
+                  name="notification_aftercare"
+                  checked={notificationAftercare}
+                  onChange={(event) => {
+                    markDirty();
+                    setNotificationAftercare(event.target.checked);
+                  }}
+                  aria-label="售後照護信"
+                />
+                <span className={styles.switchTrack} />
+              </span>
+            </label>
+            <label className={styles.notificationRow}>
+              <span className={styles.notificationText}>
+                <span className={styles.notificationTitle}>
+                  權益到期自動提醒
+                </span>
+                <span className={styles.notificationHint}>
+                  免費補前 14 天、補睫半價前 7 天、免費修補前 2
+                  天自動寄一次
+                </span>
+              </span>
+              <span className={styles.switch}>
+                <input
+                  type="checkbox"
+                  name="notification_entitlement_expiry"
+                  checked={notificationEntitlementExpiry}
+                  onChange={(event) => {
+                    markDirty();
+                    setNotificationEntitlementExpiry(event.target.checked);
+                  }}
+                  aria-label="權益到期自動提醒"
+                />
+                <span className={styles.switchTrack} />
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="settings-preview"
+        className={`${styles.card} ${styles.collapseCard}`}
+      >
+        <button
+          type="button"
+          className={styles.summaryRow}
+          aria-expanded={openPreview}
+          aria-controls="preview-panel"
+          onClick={() => setOpenPreview((current) => !current)}
+        >
+          <span className={styles.summaryLabel}>即時預覽</span>
+          <span className={styles.summaryValue}>
+            <span className={styles.summaryText}>主題配色卡片</span>
+            <ChevronIcon open={openPreview} />
+          </span>
+        </button>
+        <div
+          id="preview-panel"
+          className={styles.collapseBody}
+          hidden={!openPreview}
+        >
+          <div className={styles.previewBoard} style={{ background }}>
+            <div
+              className={styles.previewCard}
+              style={{ borderColor: previewLine }}
             >
-              {name || "店名"}
-            </p>
-            <div className={styles.previewBars} aria-hidden="true">
-              {categoryColors.map((color, index) => (
-                <span key={index} style={{ background: color }} />
-              ))}
-            </div>
-            <div className={styles.previewRow}>
-              <span
-                className={styles.previewTag}
-                style={{
-                  color: previewInkSoft,
-                  background: previewSoft,
-                  borderColor: previewLine,
-                }}
+              {nameEn && (
+                <p className={styles.previewEn} style={{ color: secondary }}>
+                  {nameEn}
+                </p>
+              )}
+              <p
+                className={`${styles.previewName} ${styles.serif}`}
+                style={{ color: primary }}
               >
-                先諮詢
-              </span>
-              <span
-                className={styles.previewButton}
-                style={{ background: primary }}
-              >
-                直接預約
-              </span>
+                {name || "店名"}
+              </p>
+              <div className={styles.previewBars} aria-hidden="true">
+                {categoryColors.map((color, index) => (
+                  <span key={index} style={{ background: color }} />
+                ))}
+              </div>
+              <div className={styles.previewRow}>
+                <span
+                  className={styles.previewTag}
+                  style={{
+                    color: previewInkSoft,
+                    background: previewSoft,
+                    borderColor: previewLine,
+                  }}
+                >
+                  先諮詢
+                </span>
+                <span
+                  className={styles.previewButton}
+                  style={{ background: primary }}
+                >
+                  直接預約
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {state.error && (
-        <p className={styles.formError} role="alert">
-          {state.error}
-        </p>
-      )}
-
-      <button type="submit" className={styles.saveButton} disabled={pending}>
-        {pending ? "儲存中…" : "儲存設定"}
-      </button>
+      <div className={styles.saveBar}>
+        <div className={styles.saveBarInner}>
+          {state.error && (
+            <p className={styles.saveError} role="alert">
+              {state.error}
+            </p>
+          )}
+          {!state.error && saveFeedback && (
+            <p className={styles.saveFeedback} role="status">
+              {saveFeedback}
+            </p>
+          )}
+          <button
+            type="submit"
+            className={dirty ? styles.saveButtonActive : styles.saveButtonIdle}
+            disabled={pending || !dirty}
+          >
+            {pending ? "儲存中…" : "儲存設定"}
+          </button>
+        </div>
+      </div>
     </form>
   );
 }

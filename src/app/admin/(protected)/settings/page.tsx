@@ -57,7 +57,11 @@ export default async function AdminSettingsPage({
           目前無法讀取店家設定，請確認資料庫連線與店家資料。
         </section>
       ) : (
-        <SettingsForm initial={settings} />
+        <SettingsForm
+          key={notice ? `${noticeType}:${params.t ?? ""}` : "settings-form"}
+          initial={settings}
+          savedNotice={noticeType === "success" ? notice : null}
+        />
       )}
     </div>
   );
