@@ -1,13 +1,11 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import { isoToTaipeiParts } from "@/lib/calendar";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
-  WALLET_ACCOUNT_LABELS,
   WALLET_MIGRATION_HINT,
   emptyWalletBalances,
-  formatTwd,
-  formatWalletAmount,
   isMissingWalletTable,
   sumWalletLedger,
   type WalletBalances,
@@ -47,7 +45,7 @@ export default async function CustomersPage({
 
   if (!supabase || !shop) {
     return (
-      <div className={styles.content}>
+      <div className={`${styles.content} ${styles.listPage}`}>
         <header className={styles.header}>
           <h1 className={styles.pageTitle}>客人</h1>
         </header>
@@ -67,7 +65,7 @@ export default async function CustomersPage({
 
   if (customerError) {
     return (
-      <div className={styles.content}>
+      <div className={`${styles.content} ${styles.listPage}`}>
         <header className={styles.header}>
           <h1 className={styles.pageTitle}>客人</h1>
         </header>
@@ -96,15 +94,28 @@ export default async function CustomersPage({
   const customers = matched.slice(0, 200);
 
   const balancesByCustomer = new Map<string, WalletBalances>();
+  const lastVisits = new Map<string, string>();
   let walletError: string | null = null;
 
   if (customers.length > 0) {
     const ids = customers.map((customer) => customer.id);
-    const { data: ledgerData, error: ledgerError } = await supabase
-      .from("wallet_ledger")
-      .select("customer_id, account, change_amount")
-      .eq("shop_id", shop.id)
-      .in("customer_id", ids);
+    const [ledgerResult, visitsResult] = await Promise.all([
+      supabase
+        .from("wallet_ledger")
+        .select("customer_id, account, change_amount")
+        .eq("shop_id", shop.id)
+        .in("customer_id", ids),
+      supabase
+        .from("appointments")
+        .select("customer_id, starts_at")
+        .eq("shop_id", shop.id)
+        .eq("status", "completed")
+        .not("customer_id", "is", null)
+        .in("customer_id", ids)
+        .order("starts_at", { ascending: false }),
+    ]);
+    const ledgerData = ledgerResult.data;
+    const ledgerError = ledgerResult.error;
 
     if (ledgerError) {
       walletError = isMissingWalletTable(ledgerError)
@@ -131,19 +142,20 @@ export default async function CustomersPage({
         );
       }
     }
+
+    if (!visitsResult.error) {
+      for (const row of (visitsResult.data ?? []) as {
+        customer_id: string | null;
+        starts_at: string;
+      }[]) {
+        if (!row.customer_id || lastVisits.has(row.customer_id)) continue;
+        lastVisits.set(row.customer_id, isoToTaipeiParts(row.starts_at).date);
+      }
+    }
   }
 
   return (
-    <div className={styles.content}>
-      <header className={styles.header}>
-        <h1 className={styles.pageTitle}>客人</h1>
-        <p className={styles.pageSub}>
-          {query
-            ? `搜尋「${query}」共 ${matched.length} 位`
-            : `共 ${allCustomers.length} 位客人`}
-        </p>
-      </header>
-
+    <div className={`${styles.content} ${styles.listPage}`}>
       {notice && (
         <p className={styles.noticeBox} role="status">
           {notice}
@@ -156,6 +168,20 @@ export default async function CustomersPage({
         action="/admin/customers"
         role="search"
       >
+        <button type="submit" className={styles.searchIconButton} aria-label="搜尋">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4 4" />
+          </svg>
+        </button>
         <input
           className={styles.searchInput}
           type="search"
@@ -165,9 +191,6 @@ export default async function CustomersPage({
           aria-label="搜尋姓名或手機"
           maxLength={60}
         />
-        <button type="submit" className={styles.searchButton}>
-          搜尋
-        </button>
         {query && (
           // 原生連結
           // eslint-disable-next-line @next/next/no-html-link-for-pages
@@ -183,17 +206,35 @@ export default async function CustomersPage({
         </p>
       )}
 
+      <p className={styles.countRow}>
+        {query
+          ? `搜尋「${query}」共 ${matched.length} 位`
+          : `共 ${allCustomers.length} 位客人`}
+      </p>
+
       {customers.length === 0 ? (
-        <p className={styles.emptyState}>
-          {query
-            ? "找不到符合的客人，請換個關鍵字試試。"
-            : "目前還沒有客人資料，客人完成線上預約後會自動建立。"}
-        </p>
+        <div className={styles.listEmpty}>
+          <p className={styles.listEmptyTitle}>找不到這位客人</p>
+          <p className={styles.listEmptyText}>換個姓名或手機再找找</p>
+          <p className={styles.listEmptyText}>新客人預約後會自動建立檔案</p>
+        </div>
       ) : (
         <div className={styles.customerList}>
-          {customers.map((customer) => {
+          {customers.map((customer, index) => {
             const balances =
               balancesByCustomer.get(customer.id) ?? emptyWalletBalances();
+            const lastVisit = lastVisits.get(customer.id);
+            const lastVisitLabel = lastVisit
+              ? `上次來店 ${lastVisit.slice(5, 7)}/${lastVisit.slice(8, 10)}`
+              : "尚未消費";
+            const toneClass = [
+              styles.tonePeach,
+              styles.toneSage,
+              styles.toneRose,
+              styles.toneSky,
+              styles.toneCream,
+            ][index % 5];
+            const initial = Array.from(customer.name.trim())[0] ?? "客";
             return (
               // 原生連結：確保進入詳情頁時取得最新資料
               <a
@@ -201,36 +242,31 @@ export default async function CustomersPage({
                 href={`/admin/customers/${customer.id}`}
                 className={styles.customerRow}
               >
-                <span className={styles.customerTop}>
+                <span
+                  className={`${styles.avatar} ${toneClass}`}
+                  aria-hidden="true"
+                >
+                  {initial}
+                </span>
+                <span className={styles.customerMain}>
                   <span className={styles.customerName}>{customer.name}</span>
+                  <span className={styles.customerMeta}>
+                    {customer.phone || "未填手機"} · {lastVisitLabel}
+                  </span>
+                  <span className={styles.customerWallet}>
+                    券 {balances.product_voucher.toLocaleString("zh-TW")} · 課程{" "}
+                    {balances.course_sessions.toLocaleString("zh-TW")} 堂
+                  </span>
+                </span>
+                <span className={styles.customerRight}>
+                  <span className={styles.storedBlock}>
+                    <span className={styles.storedLabel}>儲值</span>
+                    <span className={styles.storedValue}>
+                      {balances.stored_value.toLocaleString("zh-TW")}
+                    </span>
+                  </span>
                   <span className={styles.chevron} aria-hidden="true">
                     ›
-                  </span>
-                </span>
-                <span className={styles.customerPhone}>
-                  {customer.phone || "未填手機"}
-                </span>
-                <span className={styles.accountTags}>
-                  <span className={styles.accountTag}>
-                    {WALLET_ACCOUNT_LABELS.stored_value}
-                    <span className={styles.accountTagValue}>
-                      {formatTwd(balances.stored_value)}
-                    </span>
-                  </span>
-                  <span className={styles.accountTag}>
-                    {WALLET_ACCOUNT_LABELS.product_voucher}
-                    <span className={styles.accountTagValue}>
-                      {formatTwd(balances.product_voucher)}
-                    </span>
-                  </span>
-                  <span className={styles.accountTag}>
-                    課程
-                    <span className={styles.accountTagValue}>
-                      {formatWalletAmount(
-                        "course_sessions",
-                        balances.course_sessions,
-                      )}
-                    </span>
                   </span>
                 </span>
               </a>
