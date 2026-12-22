@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import CustomerFrame from "@/components/customer-frame";
+import CustomerFrame, {
+  CustomerPageHeader,
+} from "@/components/customer-frame";
 import type { ProductMode, PublicProduct } from "@/lib/products";
 import styles from "./products.module.css";
 
@@ -66,12 +68,10 @@ export default function ProductsPage() {
   return (
     <CustomerFrame active="products">
       <div className={styles.container}>
-        <header className={styles.header}>
-          <h1 className={`${styles.title} ${styles.serif}`}>好物推薦</h1>
-          {payload?.shopName && (
-            <p className={styles.subtitle}>{payload.shopName}</p>
-          )}
-        </header>
+        <CustomerPageHeader
+          title="好物推薦"
+          description="精選店內好物，線上瀏覽商品與庫存狀態。"
+        />
 
         {error && !payload ? (
           <section className={styles.stateCard} role="alert">

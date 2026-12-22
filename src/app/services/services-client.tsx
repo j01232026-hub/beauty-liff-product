@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import CustomerFrame from "@/components/customer-frame";
+import CustomerFrame, {
+  CustomerPageHeader,
+} from "@/components/customer-frame";
 import ServicesCatalog, {
   type CatalogRootCategory,
 } from "./services-catalog-client";
@@ -18,10 +20,6 @@ type ServicesPayload = {
 function ServicesSkeleton() {
   return (
     <div aria-busy="true" aria-label="服務價目載入中">
-      <header className={styles.header}>
-        <span className={`${styles.skeletonBlock} ${styles.skeletonTitle}`} />
-        <span className={`${styles.skeletonBlock} ${styles.skeletonSubtitle}`} />
-      </header>
       <div className={styles.skeletonGrid} aria-hidden="true">
         {Array.from({ length: 6 }).map((_, index) => (
           <span
@@ -67,6 +65,10 @@ export default function ServicesClient() {
     return (
       <CustomerFrame active="services">
         <div className={styles.container}>
+          <CustomerPageHeader
+            title="服務價目"
+            description="瀏覽各類服務價目，選擇項目即可查看或預約。"
+          />
           <section className={styles.noticeCard} role="alert">
             <p>目前無法載入服務資料，請稍後再試。</p>
             <button
@@ -85,29 +87,24 @@ export default function ServicesClient() {
     );
   }
 
-  const brandName = payload?.brandName ?? "";
   const rootCards = payload?.rootCards ?? [];
 
   return (
     <CustomerFrame active="services">
       <div className={styles.container}>
+        <CustomerPageHeader
+          title="服務價目"
+          description="瀏覽各類服務價目，選擇項目即可查看或預約。"
+        />
         {!payload ? (
           <ServicesSkeleton />
+        ) : rootCards.length === 0 ? (
+          <p className={styles.empty}>目前沒有可顯示的服務分類。</p>
         ) : (
-          <>
-            <header className={styles.header}>
-              <h1 className={`${styles.title} ${styles.serif}`}>服務價目</h1>
-              {brandName && <p className={styles.subtitle}>{brandName}</p>}
-            </header>
-            {rootCards.length === 0 ? (
-              <p className={styles.empty}>目前沒有可顯示的服務分類。</p>
-            ) : (
-              <ServicesCatalog
-                categories={rootCards}
-                lineOaUrl={payload.lineOaUrl ?? ""}
-              />
-            )}
-          </>
+          <ServicesCatalog
+            categories={rootCards}
+            lineOaUrl={payload.lineOaUrl ?? ""}
+          />
         )}
       </div>
     </CustomerFrame>

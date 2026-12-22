@@ -9,3 +9,33 @@
 .main {
   padding-top: calc(77px + env(safe-area-inset-top, 0px));
 }
+
+/* 四頁統一標題區：24px 粗體襯線標題＋一行 13px 淡色功能說明 */
+.pageHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  text-align: left;
+}
+
+.pageTitle {
+  margin: 0;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  text-align: left;
+}
+
+.pageDescription {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: left;
+}

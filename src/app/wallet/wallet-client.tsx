@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { LineLoginButton, LineLogoutButton } from "@/components/line-auth-provider";
-import CustomerFrame from "@/components/customer-frame";
+import CustomerFrame, {
+  CustomerPageHeader,
+} from "@/components/customer-frame";
 import CustomerAvatar from "@/app/customer-avatar";
 import { isoToTaipeiParts } from "@/lib/calendar";
 import {
@@ -74,10 +76,6 @@ function formatLedgerTime(iso: string): string {
 function WalletSkeleton() {
   return (
     <div aria-busy="true" aria-label="錢包資料載入中">
-      <header className={styles.header}>
-        <span className={`${styles.skeletonBlock} ${styles.skeletonTitle}`} />
-        <span className={`${styles.skeletonBlock} ${styles.skeletonText}`} />
-      </header>
       <section className={styles.profileCard}>
         <div className={styles.profileTop}>
           <div className={styles.profileIdentity}>
@@ -136,6 +134,10 @@ export default function WalletClient() {
     return (
       <CustomerFrame active="wallet">
         <div className={styles.container}>
+          <CustomerPageHeader
+            title="會員錢包"
+            description="查看儲值金、商品券、課程堂數與售後權益。"
+          />
           <section className={styles.loginCard} role="alert">
             <p className={styles.loginTitle}>無法載入錢包</p>
             <p className={styles.loginText}>
@@ -161,6 +163,10 @@ export default function WalletClient() {
     return (
       <CustomerFrame active="wallet">
         <div className={styles.container}>
+          <CustomerPageHeader
+            title="會員錢包"
+            description="查看儲值金、商品券、課程堂數與售後權益。"
+          />
           <WalletSkeleton />
         </div>
       </CustomerFrame>
@@ -171,15 +177,10 @@ export default function WalletClient() {
     return (
       <CustomerFrame active="wallet">
         <div className={styles.container}>
-          <header className={styles.header}>
-            {payload.shopName && (
-              <p className={styles.eyebrow}>{payload.shopName}</p>
-            )}
-            <h1 className={`${styles.title} ${styles.serif}`}>會員錢包</h1>
-            <p className={styles.subtitle}>
-              使用 LINE 登入後，即可查看儲值金、商品券與課程堂數，免輸入手機。
-            </p>
-          </header>
+          <CustomerPageHeader
+            title="會員錢包"
+            description="查看儲值金、商品券、課程堂數與售後權益。"
+          />
           <section className={styles.loginCard}>
             <p className={styles.loginTitle}>LINE 登入</p>
             <p className={styles.loginText}>
@@ -214,15 +215,10 @@ export default function WalletClient() {
   return (
     <CustomerFrame active="wallet">
       <div className={styles.container}>
-        <header className={styles.header}>
-          {payload.shopName && (
-            <p className={styles.eyebrow}>{payload.shopName}</p>
-          )}
-          <h1 className={`${styles.title} ${styles.serif}`}>會員錢包</h1>
-          <p className={styles.subtitle}>
-            已使用 LINE 登入，以下為本人會員資料。
-          </p>
-        </header>
+        <CustomerPageHeader
+          title="會員錢包"
+          description="查看儲值金、商品券、課程堂數與售後權益。"
+        />
 
         <section className={styles.profileCard}>
           <div className={styles.profileTop}>

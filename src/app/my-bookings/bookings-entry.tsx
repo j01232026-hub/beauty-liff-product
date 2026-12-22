@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CustomerPageHeader } from "@/components/customer-frame";
 import MyBookingsClient from "./my-bookings-client";
 import styles from "./my-bookings.module.css";
 
@@ -44,18 +45,10 @@ export default function BookingsEntry() {
 
   return (
     <>
-      <header className={styles.header}>
-        <h1 className={`${styles.title} ${styles.serif}`}>我的預約</h1>
-        {!me ? (
-          <span className={`${styles.skeletonBlock} ${styles.skeletonText}`} />
-        ) : (
-          <p className={styles.subtitle}>
-            {customer
-              ? `已使用 LINE 登入，自動顯示 ${customer.name || "本人"} 的預約與候補。`
-              : "輸入手機查詢預約，可查看未來預約與過去紀錄，並可取消或改期；也可使用 LINE 登入自動帶出本人資料。"}
-          </p>
-        )}
-      </header>
+      <CustomerPageHeader
+        title="我的預約"
+        description="輸入手機查詢預約，線上查看紀錄、取消或改期。"
+      />
       {me ? (
         <MyBookingsClient
           customer={

@@ -199,6 +199,21 @@ export function CustomerHeader({
   );
 }
 
+export function CustomerPageHeader({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <header className={styles.pageHeader}>
+      <h1 className={styles.pageTitle}>{title}</h1>
+      <p className={styles.pageDescription}>{description}</p>
+    </header>
+  );
+}
+
 export function CustomerBottomNav({
   active,
   productMode = "inventory",
