@@ -15,6 +15,9 @@ type StaffEditPageProps = {
   searchParams: Promise<{ notice?: string; type?: string }>;
 };
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default async function AdminStaffEditPage({
   params,
   searchParams,
@@ -57,12 +60,14 @@ export default async function AdminStaffEditPage({
     );
   }
 
-  const { data: staff } = await supabase
-    .from("staff_members")
-    .select("id, display_name, is_service_provider, is_active")
-    .eq("id", id)
-    .eq("shop_id", shop.id)
-    .maybeSingle();
+  const { data: staff } = UUID_PATTERN.test(id)
+    ? await supabase
+        .from("staff_members")
+        .select("id, display_name, is_service_provider, is_active")
+        .eq("id", id)
+        .eq("shop_id", shop.id)
+        .maybeSingle()
+    : { data: null };
 
   if (!staff) {
     return (
@@ -239,7 +244,7 @@ export default async function AdminStaffEditPage({
   };
 
   return (
-    <div className={styles.content}>
+    <div className={`${styles.content} ${styles.editPage}`}>
       {notice && (
         <p
           className={
@@ -251,17 +256,12 @@ export default async function AdminStaffEditPage({
         </p>
       )}
 
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a href="/admin/staff" className={styles.backLink}>
-        ‹ 返回人員清單
-      </a>
-
-      <div className={styles.editHeader}>
-        <div>
+      <header className={styles.editHeader}>
+        <div className={styles.headerText}>
           <h1 className={styles.pageTitle}>{staff.display_name}</h1>
           <p className={styles.pageSub}>{shop.name}</p>
         </div>
-      </div>
+      </header>
 
       <StaffEditForm initial={initial} serviceGroups={serviceGroups} />
     </div>

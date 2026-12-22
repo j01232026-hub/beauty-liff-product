@@ -13,6 +13,14 @@
   box-sizing: border-box;
 }
 
+.detailPage {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+
 .header {
   display: flex;
   flex-direction: column;
@@ -57,21 +65,23 @@
 
 .noticeBox,
 .errorBox {
-  padding: 12px 16px;
-  font-size: 15px;
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 13px;
   line-height: 1.6;
   border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--soft);
-  color: var(--ink);
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
+.noticeBox {
+  color: color-mix(in srgb, var(--cat-3) 36%, var(--brand));
+  background: color-mix(in srgb, var(--cat-3) 18%, var(--surface));
+}
+
 .errorBox {
-  border-color: var(--brand-soft);
+  color: color-mix(in srgb, var(--brand-soft) 60%, var(--brand));
   background: color-mix(in srgb, var(--brand-soft) 16%, var(--surface));
-  color: var(--ink);
 }
 
 .searchForm {
@@ -162,13 +172,6 @@
 
 .clearLink:hover {
   background: color-mix(in srgb, var(--brand-soft) 26%, var(--bg));
-}
-
-.input:focus,
-.textarea:focus {
-  outline: none;
-  border-color: var(--brand-soft);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-soft) 24%, transparent);
 }
 
 .countRow {
@@ -344,57 +347,143 @@
   color: var(--color-cocoa-soft);
 }
 
-.emptyState {
-  padding: 20px 16px;
-  font-size: 15px;
-  line-height: 1.6;
-  text-align: center;
-  color: var(--muted);
+/* 客人詳情：頂部客人卡 */
+.customerHero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
   background: var(--surface);
-  border: 1px dashed var(--line);
   border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
+}
+
+.customerAvatar {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.customerHeroMain {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.customerTitle {
+  margin: 0;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  color: var(--brand);
+  overflow-wrap: anywhere;
+}
+
+.customerPhone {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.customerTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tagPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.tagEmpty {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
+.customerCreated {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
+.heroAction {
+  flex: 0 0 auto;
+  margin-left: auto;
+  align-self: flex-start;
 }
 
 /* 三帳戶卡 */
 .walletGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 .walletCard {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 16px;
+  gap: 4px;
+  padding: 14px;
   min-width: 0;
   background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 5%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
 }
 
 .walletLabel {
+  margin: 0;
   font-size: 13px;
   line-height: 1.4;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
 }
 
 .walletNumber {
+  margin: 0;
   font-size: 20px;
   font-weight: 700;
-  line-height: 1.35;
-  text-align: right;
-  color: var(--ink);
+  line-height: 1.3;
+  color: var(--brand);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 .walletUnit {
+  margin: 0;
   font-size: 13px;
-  line-height: 1.35;
-  text-align: right;
-  color: var(--muted);
+  line-height: 1.3;
+  color: var(--color-cocoa-soft);
 }
 
 /* 卡片區塊 */
@@ -404,22 +493,38 @@
   gap: 12px;
   padding: 16px;
   background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 5%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
 }
 
 .sectionTitle {
+  margin: 0;
   font-size: 17px;
   font-weight: 700;
   line-height: 1.4;
-  color: var(--ink);
+  color: var(--brand);
 }
 
 .sectionHint {
+  margin: 4px 0 0;
   font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+}
+
+.subSectionTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--brand);
+}
+
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .field {
@@ -427,12 +532,15 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  margin: 0;
 }
 
 .fieldLabel {
+  display: block;
   font-size: 13px;
-  line-height: 1.4;
-  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
 }
 
 .fieldRow {
@@ -444,11 +552,11 @@
 .input,
 .textarea {
   width: 100%;
-  height: 52px;
-  min-height: 52px;
-  padding: 0 14px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
   font-family: inherit;
-  font-size: 16px;
+  font-size: 15px;
   color: var(--ink);
   background: var(--bg);
   border: 1px solid var(--line);
@@ -459,7 +567,7 @@
 .textarea {
   height: auto;
   min-height: 96px;
-  padding: 12px 14px;
+  padding: 10px 12px;
   line-height: 1.6;
   resize: vertical;
 }
@@ -467,6 +575,13 @@
 .input::placeholder,
 .textarea::placeholder {
   color: var(--muted);
+}
+
+.input:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--brand-soft);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-soft) 24%, transparent);
 }
 
 .inputRight {
@@ -486,7 +601,7 @@
   min-height: 44px;
   padding: 0 14px;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 14px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -503,7 +618,7 @@
   background: var(--brand);
   border-color: var(--brand);
   color: #ffffff;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .formActions {
@@ -517,16 +632,17 @@
   min-height: 44px;
   padding: 0 18px;
   font-family: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .primaryButton {
   color: #ffffff;
   background: var(--brand);
-  border: 1px solid var(--brand);
+  border: none;
 }
 
 .primaryButton:hover:not(:disabled) {
@@ -550,29 +666,48 @@
 }
 
 /* 固定底部儲存 */
-.fixedBar {
+.saveBar {
   position: fixed;
   left: 50%;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 60;
   width: calc(100% - 32px);
-  max-width: 848px;
+  max-width: 480px;
+  pointer-events: none;
+}
+
+.saveBarInner {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.formError {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--brand-soft) 60%, var(--brand));
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 10%, transparent);
 }
 
 .saveButton {
   width: 100%;
-  height: 52px;
   min-height: 52px;
   padding: 0 20px;
   font-family: inherit;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
   color: #ffffff;
   background: var(--brand);
   border: none;
-  border-radius: 12px;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 18%, transparent);
+  border-radius: 999px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand) 28%, transparent);
   cursor: pointer;
 }
 
@@ -581,49 +716,194 @@
 }
 
 .saveButton:disabled {
-  opacity: 0.6;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--line-soft) 72%, var(--surface));
+  box-shadow: none;
   cursor: default;
 }
 
-/* 流水清單 */
+/* 權益清單 */
+.entitlementList,
+.appointmentList,
 .ledgerList {
   display: flex;
   flex-direction: column;
 }
 
+.entitlementRow,
+.appointmentRow,
 .ledgerRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 52px;
-  min-height: 52px;
+  min-height: 56px;
+  padding: 10px 0;
   border-top: 1px solid var(--line-soft);
   box-sizing: border-box;
 }
 
+.entitlementRow:first-child,
+.appointmentRow:first-child,
 .ledgerRow:first-child {
   border-top: none;
 }
 
+.entitlementMain,
+.appointmentMain,
 .ledgerMain {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  gap: 4px;
+}
+
+.entitlementTop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kindPill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-soft) 18%, var(--surface));
+  color: color-mix(in srgb, var(--brand-soft) 55%, var(--brand));
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.entitlementTitle,
+.appointmentTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.entitlementMeta,
+.appointmentMeta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-cocoa-soft);
+}
+
+.expiryPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge,
+.badgeMuted {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.badge {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 18%, var(--surface));
+}
+
+.badgeMuted {
+  color: var(--muted);
+  background: var(--soft);
+}
+
+.appointmentRight,
+.ledgerRight {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  text-align: right;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.statusConfirmed {
+  color: color-mix(in srgb, var(--brand-soft) 55%, var(--brand));
+  background: color-mix(in srgb, var(--brand-soft) 16%, var(--surface));
+}
+
+.statusCompleted {
+  color: color-mix(in srgb, var(--cat-3) 36%, var(--brand));
+  background: color-mix(in srgb, var(--cat-3) 18%, var(--surface));
+}
+
+.statusCancelled,
+.statusNoShow {
+  color: var(--color-cocoa-soft);
+  background: var(--soft);
+}
+
+.appointmentPrice {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recordDivider {
+  height: 1px;
+  background: var(--line-soft);
 }
 
 .ledgerMeta {
+  margin: 0;
   font-size: 13px;
   line-height: 1.35;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ledgerNote {
+  margin: 0;
   font-size: 15px;
   line-height: 1.4;
   color: var(--ink);
@@ -632,15 +912,8 @@
   text-overflow: ellipsis;
 }
 
-.ledgerRight {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: right;
-}
-
 .ledgerChange {
+  margin: 0;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.35;
@@ -654,82 +927,31 @@
 }
 
 .ledgerBalance {
+  margin: 0;
   font-size: 13px;
   line-height: 1.35;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* 權益清單 */
-.entitlementList {
-  display: flex;
-  flex-direction: column;
-}
-
-.entitlementRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line-soft);
-  box-sizing: border-box;
-}
-
-.entitlementRow:first-child {
-  border-top: none;
-}
-
-.entitlementMain {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.entitlementTitle {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--ink);
-  word-break: break-word;
-}
-
-.entitlementMeta {
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-
-.badge,
-.badgeMuted {
-  flex: 0 0 auto;
-  padding: 2px 10px;
-  font-size: 13px;
-  line-height: 1.5;
-  border-radius: 12px;
-  white-space: nowrap;
-}
-
-.badge {
-  color: var(--ink);
-  background: var(--soft);
-  border: 1px solid var(--line);
-}
-
-.badgeMuted {
-  color: var(--muted);
-  background: var(--bg);
-  border: 1px solid var(--line-soft);
-}
-
 .emptyHint {
+  margin: 0;
   padding: 8px 0;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
+}
+
+.emptyState {
+  margin: 0;
+  padding: 20px 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--color-cocoa-soft);
+  background: var(--surface);
+  border-radius: 16px;
 }
 
 .titleRow {
@@ -742,17 +964,23 @@
 
 .saleButton {
   flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 18px;
   font-family: inherit;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
   color: #ffffff;
   background: var(--brand);
-  border: 1px solid var(--brand);
-  border-radius: 12px;
+  border: none;
+  border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 20%, transparent);
+  box-sizing: border-box;
 }
 
 .saleButton:hover {
@@ -793,16 +1021,20 @@
 }
 
 .saleTitle {
-  font-size: 18px;
+  margin: 0;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 21px;
   font-weight: 700;
-  line-height: 1.4;
-  color: var(--ink);
+  line-height: 1.35;
+  color: var(--brand);
 }
 
 .saleSub {
+  margin: 2px 0 0;
   font-size: 13px;
   line-height: 1.4;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
 }
 
 .saleClose {
@@ -838,12 +1070,13 @@
 
 .saleTab,
 .saleTabActive {
-  height: 48px;
-  min-height: 48px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 8px;
   font-family: inherit;
-  font-size: 15px;
-  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -859,7 +1092,6 @@
   background: var(--brand);
   border-color: var(--brand);
   color: #ffffff;
-  font-weight: 500;
 }
 
 .saleBody {
@@ -891,8 +1123,8 @@
   text-align: left;
   color: var(--ink);
   background: var(--surface);
-  border: 1.5px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   box-sizing: border-box;
   cursor: pointer;
 }
@@ -902,8 +1134,8 @@
 }
 
 .planRowSelected {
-  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
-  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 20%, var(--surface));
+  border-color: var(--brand-soft);
 }
 
 .planMain {
@@ -914,7 +1146,7 @@
 }
 
 .planTitle {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.4;
   color: var(--ink);
@@ -923,15 +1155,15 @@
 .planSub {
   font-size: 13px;
   line-height: 1.4;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
 }
 
 .planDot {
   flex: 0 0 auto;
   width: 20px;
   height: 20px;
-  border: 1.5px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
   box-sizing: border-box;
 }
 
@@ -959,7 +1191,8 @@
   min-height: 44px;
   padding: 0 4px;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 600;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -976,7 +1209,6 @@
   background: var(--brand);
   border-color: var(--brand);
   color: #ffffff;
-  font-weight: 500;
 }
 
 .saleFooter {
@@ -994,15 +1226,15 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  font-size: 15px;
-  color: var(--ink-soft);
+  font-size: 13px;
+  color: var(--color-cocoa-soft);
 }
 
 .saleTotalAmount {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.3;
-  color: var(--ink);
+  color: var(--brand);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -1014,12 +1246,12 @@
   padding: 0 20px;
   font-family: inherit;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
   color: #ffffff;
   background: var(--brand);
   border: none;
-  border-radius: 12px;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 18%, transparent);
+  border-radius: 999px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand) 28%, transparent);
   cursor: pointer;
 }
 
@@ -1045,5 +1277,22 @@
   .saleSheet {
     border-radius: 18px;
     max-height: 88dvh;
+  }
+}
+
+@media (min-width: 900px) {
+  .saveBar {
+    left: calc(50% + 110px);
+  }
+}
+
+@media (max-width: 360px) {
+  .walletNumber {
+    font-size: 17px;
+  }
+
+  .saleButton {
+    padding: 0 14px;
+    font-size: 13px;
   }
 }

@@ -67,78 +67,87 @@ export function CustomerInfoForm({ customer }: { customer: CustomerInfo }) {
   };
 
   return (
-    <form className={styles.card} onSubmit={handleSubmit}>
-      <h2 className={styles.sectionTitle}>基本資料與備註</h2>
-      <div className={styles.fieldRow}>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>姓名</span>
-          <input
-            className={styles.input}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={80}
-            required
-            placeholder="客人姓名"
+    <form className={styles.editForm} onSubmit={handleSubmit}>
+      <section className={styles.card} aria-label="基本資料">
+        <h2 className={styles.sectionTitle}>基本資料</h2>
+        <div className={styles.fieldRow}>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>姓名</span>
+            <input
+              className={styles.input}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={80}
+              required
+              placeholder="客人姓名"
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>手機</span>
+            <input
+              className={styles.input}
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              maxLength={30}
+              inputMode="tel"
+              placeholder="0912345678"
+            />
+          </label>
+        </div>
+        <div className={styles.fieldRow}>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Email</span>
+            <input
+              className={styles.input}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              maxLength={120}
+              type="email"
+              placeholder="選填"
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>生日</span>
+            <input
+              className={styles.input}
+              value={birthday}
+              onChange={(event) => setBirthday(event.target.value)}
+              type="date"
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className={styles.card} aria-label="備註">
+        <h2 className={styles.sectionTitle}>備註</h2>
+        <div className={styles.field}>
+          <textarea
+            className={styles.textarea}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={500}
+            rows={3}
+            placeholder="例如：偏好時段、膚況、注意事項"
+            aria-label="備註"
           />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>手機</span>
-          <input
-            className={styles.input}
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            maxLength={30}
-            inputMode="tel"
-            placeholder="0912345678"
-          />
-        </label>
-      </div>
-      <div className={styles.fieldRow}>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Email</span>
-          <input
-            className={styles.input}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            maxLength={120}
-            type="email"
-            placeholder="選填"
-          />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>生日</span>
-          <input
-            className={styles.input}
-            value={birthday}
-            onChange={(event) => setBirthday(event.target.value)}
-            type="date"
-          />
-        </label>
-      </div>
-      <label className={styles.field}>
-        <span className={styles.fieldLabel}>備註</span>
-        <textarea
-          className={styles.textarea}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          maxLength={500}
-          rows={3}
-          placeholder="例如：偏好時段、膚況、注意事項"
-        />
-      </label>
-      {error && (
-        <p className={styles.errorBox} role="alert">
-          {error}
-        </p>
-      )}
-      <div className={styles.formActions}>
-        <BusyButton
-          type="submit"
-          className={styles.primaryButton}
-          busy={pending}
-        >
-          儲存資料
-        </BusyButton>
+        </div>
+      </section>
+
+      <div className={styles.saveBar}>
+        <div className={styles.saveBarInner}>
+          {error && (
+            <p className={styles.formError} role="alert">
+              {error}
+            </p>
+          )}
+          <BusyButton
+            type="submit"
+            className={styles.saveButton}
+            busy={pending}
+          >
+            儲存資料
+          </BusyButton>
+        </div>
       </div>
     </form>
   );
@@ -320,10 +329,10 @@ export function AdjustWalletForm({ customerId }: { customerId: string }) {
         </p>
       )}
 
-      <div className={styles.fixedBar}>
+      <div className={styles.formActions}>
         <BusyButton
           type="submit"
-          className={styles.saveButton}
+          className={styles.primaryButton}
           busy={pending}
         >
           儲存調整

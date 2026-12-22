@@ -80,6 +80,9 @@ function getPageTitle(pathname: string): string {
   if (/^\/admin\/portfolio\/[^/]+$/.test(pathname)) {
     return "編輯作品";
   }
+  if (/^\/admin\/customers\/[^/]+$/.test(pathname)) {
+    return "客人詳情";
+  }
   const matched = PAGE_TITLES.find(
     (item) => pathname === item.prefix || pathname.startsWith(`${item.prefix}/`),
   );

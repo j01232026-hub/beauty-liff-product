@@ -13,6 +13,14 @@ export type StaffListItem = {
   serviceCount: number;
 };
 
+const TONE_CLASSES = [
+  "tonePeach",
+  "toneSage",
+  "toneRose",
+  "toneSky",
+  "toneCream",
+] as const;
+
 export default function StaffList({
   staff,
   shopName,
@@ -52,9 +60,9 @@ export default function StaffList({
   };
 
   return (
-    <div className={styles.content}>
-      <div className={styles.listHeader}>
-        <div>
+    <>
+      <header className={styles.listHeader}>
+        <div className={styles.headerText}>
           <h1 className={styles.pageTitle}>人員與班表</h1>
           <p className={styles.pageSub}>{shopName}</p>
         </div>
@@ -69,7 +77,7 @@ export default function StaffList({
         >
           ＋ 新增人員
         </button>
-      </div>
+      </header>
 
       {showAdd && (
         <form className={styles.addPanel} onSubmit={handleSubmit}>
@@ -85,7 +93,12 @@ export default function StaffList({
             />
           </label>
           <div className={styles.switchRow}>
-            <span className={styles.fieldLabel}>是否接客</span>
+            <span className={styles.switchText}>
+              <span className={styles.switchLabel}>是否接客</span>
+              <span className={styles.switchHint}>
+                關閉後不列入可預約人員
+              </span>
+            </span>
             <label className={styles.switch}>
               <input
                 type="checkbox"
@@ -129,38 +142,59 @@ export default function StaffList({
         <p className={styles.emptyState}>目前還沒有人員，請先新增。</p>
       ) : (
         <div className={styles.staffList}>
-          {staff.map((member) => (
-            /* 原生連結：確保進入編輯頁時取得最新資料 */
-            <a
-              key={member.id}
-              href={`/admin/staff/${member.id}`}
-              className={
-                member.isActive
-                  ? styles.staffRow
-                  : `${styles.staffRow} ${styles.staffRowInactive}`
-              }
-            >
-              <span className={styles.staffMain}>
-                <span className={styles.staffName}>
-                  {member.name}
-                  {!member.isActive && "（已停用）"}
+          {staff.map((member, index) => {
+            const initial = Array.from(member.name.trim())[0] ?? "員";
+            return (
+              /* 原生連結：確保進入編輯頁時取得最新資料 */
+              <a
+                key={member.id}
+                href={`/admin/staff/${member.id}`}
+                className={
+                  member.isActive
+                    ? styles.staffRow
+                    : `${styles.staffRow} ${styles.staffRowInactive}`
+                }
+              >
+                <span
+                  className={`${styles.avatar} ${
+                    styles[TONE_CLASSES[index % TONE_CLASSES.length]]
+                  }`}
+                  aria-hidden="true"
+                >
+                  {initial}
                 </span>
-                <span className={styles.staffMeta}>
-                  {member.isServiceProvider ? "接客中" : "不接客"}
+                <span className={styles.staffMain}>
+                  <span className={styles.staffNameRow}>
+                    <span className={styles.staffName}>{member.name}</span>
+                    {!member.isActive && (
+                      <span className={styles.inactiveTag}>已停用</span>
+                    )}
+                  </span>
+                  <span className={styles.staffMeta}>
+                    <span
+                      className={
+                        member.isServiceProvider
+                          ? styles.providerTag
+                          : styles.providerTagOff
+                      }
+                    >
+                      {member.isServiceProvider ? "接客中" : "不接客"}
+                    </span>
+                  </span>
                 </span>
-              </span>
-              <span className={styles.staffRight}>
-                <span className={styles.staffCount}>
-                  {member.serviceCount} 項服務
+                <span className={styles.staffRight}>
+                  <span className={styles.staffCount}>
+                    已指派 {member.serviceCount} 項服務
+                  </span>
+                  <span className={styles.chevron} aria-hidden="true">
+                    ›
+                  </span>
                 </span>
-                <span className={styles.chevron} aria-hidden="true">
-                  ›
-                </span>
-              </span>
-            </a>
-          ))}
+              </a>
+            );
+          })}
         </div>
       )}
-    </div>
+    </>
   );
 }

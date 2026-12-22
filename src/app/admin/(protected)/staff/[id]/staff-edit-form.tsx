@@ -48,12 +48,12 @@ const TIME_OPTIONS = Array.from({ length: (22 - 8) * 2 + 1 }, (_, index) => {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 });
 
-const CATEGORY_BAR_CLASSES = [
-  "categoryBar0",
-  "categoryBar1",
-  "categoryBar2",
-  "categoryBar3",
-  "categoryBar4",
+const CATEGORY_DOT_CLASSES = [
+  "categoryDot0",
+  "categoryDot1",
+  "categoryDot2",
+  "categoryDot3",
+  "categoryDot4",
 ] as const;
 
 export default function StaffEditForm({
@@ -96,6 +96,9 @@ export default function StaffEditForm({
     }
     return next;
   });
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {},
+  );
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +147,20 @@ export default function StaffEditForm({
       }
       return next;
     });
+  };
+
+  const setGroupServices = (group: ServiceGroupOption, checked: boolean) => {
+    setSelections((prev) => {
+      const next: Record<string, boolean> = { ...prev };
+      for (const service of group.services) {
+        next[service.id] = checked;
+      }
+      return next;
+    });
+  };
+
+  const toggleGroup = (groupId: string) => {
+    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -246,15 +263,8 @@ export default function StaffEditForm({
 
   return (
     <form className={styles.editForm} onSubmit={handleSubmit}>
-      {error && (
-        <div className={styles.errorBox} role="alert">
-          {error}
-        </div>
-      )}
-
-      {/* 基本 */}
       <section className={styles.sectionCard}>
-        <h2 className={styles.sectionTitle}>基本</h2>
+        <h2 className={styles.sectionTitle}>基本資料</h2>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>顯示名稱</span>
           <input
@@ -267,7 +277,12 @@ export default function StaffEditForm({
         </label>
 
         <div className={styles.switchRow}>
-          <span className={styles.switchTitle}>是否接客</span>
+          <span className={styles.switchText}>
+            <span className={styles.switchLabel}>是否接客</span>
+            <span className={styles.switchHint}>
+              關閉後不列入可預約人員
+            </span>
+          </span>
           <label className={styles.switch}>
             <input
               type="checkbox"
@@ -280,7 +295,12 @@ export default function StaffEditForm({
         </div>
 
         <div className={styles.switchRow}>
-          <span className={styles.switchTitle}>啟用</span>
+          <span className={styles.switchText}>
+            <span className={styles.switchLabel}>啟用</span>
+            <span className={styles.switchHint}>
+              停用後不出現在行事曆與可預約名單
+            </span>
+          </span>
           <label className={styles.switch}>
             <input
               type="checkbox"
@@ -333,7 +353,6 @@ export default function StaffEditForm({
         )}
       </section>
 
-      {/* 班表 */}
       <section className={styles.sectionCard}>
         <div className={styles.sectionHeaderRow}>
           <div>
@@ -361,59 +380,62 @@ export default function StaffEditForm({
         <div className={styles.scheduleList}>
           {WEEKDAY_ORDER.map((weekday) => (
             <div key={weekday} className={styles.scheduleRow}>
-              <span className={styles.scheduleDay}>
-                {WEEKDAY_LABELS[weekday]}
-              </span>
-              <select
-                className={styles.timeSelect}
-                value={hours[weekday].start}
-                disabled={!hours[weekday].isWorking}
-                onChange={(event) =>
-                  updateHour(weekday, { start: event.target.value })
-                }
-                aria-label={`${WEEKDAY_LABELS[weekday]} 開始時間`}
-              >
-                {TIME_OPTIONS.map((time) => (
-                  <option key={time} value={time}>
-                    {time}
-                  </option>
-                ))}
-              </select>
-              <span className={styles.timeDash} aria-hidden="true">
-                –
-              </span>
-              <select
-                className={styles.timeSelect}
-                value={hours[weekday].end}
-                disabled={!hours[weekday].isWorking}
-                onChange={(event) =>
-                  updateHour(weekday, { end: event.target.value })
-                }
-                aria-label={`${WEEKDAY_LABELS[weekday]} 結束時間`}
-              >
-                {TIME_OPTIONS.map((time) => (
-                  <option key={time} value={time}>
-                    {time}
-                  </option>
-                ))}
-              </select>
-              <label className={styles.switch}>
-                <input
-                  type="checkbox"
-                  checked={hours[weekday].isWorking}
+              <div className={styles.scheduleDayCell}>
+                <span className={styles.scheduleDay}>
+                  {WEEKDAY_LABELS[weekday]}
+                </span>
+                <label className={styles.switch}>
+                  <input
+                    type="checkbox"
+                    checked={hours[weekday].isWorking}
+                    onChange={(event) =>
+                      updateHour(weekday, { isWorking: event.target.checked })
+                    }
+                    aria-label={`${WEEKDAY_LABELS[weekday]} 上班`}
+                  />
+                  <span className={styles.switchTrack} />
+                </label>
+              </div>
+              <div className={styles.scheduleTimes}>
+                <select
+                  className={styles.timeSelect}
+                  value={hours[weekday].start}
+                  disabled={!hours[weekday].isWorking}
                   onChange={(event) =>
-                    updateHour(weekday, { isWorking: event.target.checked })
+                    updateHour(weekday, { start: event.target.value })
                   }
-                  aria-label={`${WEEKDAY_LABELS[weekday]} 上班`}
-                />
-                <span className={styles.switchTrack} />
-              </label>
+                  aria-label={`${WEEKDAY_LABELS[weekday]} 開始時間`}
+                >
+                  {TIME_OPTIONS.map((time) => (
+                    <option key={time} value={time}>
+                      {time}
+                    </option>
+                  ))}
+                </select>
+                <span className={styles.timeDash} aria-hidden="true">
+                  –
+                </span>
+                <select
+                  className={styles.timeSelect}
+                  value={hours[weekday].end}
+                  disabled={!hours[weekday].isWorking}
+                  onChange={(event) =>
+                    updateHour(weekday, { end: event.target.value })
+                  }
+                  aria-label={`${WEEKDAY_LABELS[weekday]} 結束時間`}
+                >
+                  {TIME_OPTIONS.map((time) => (
+                    <option key={time} value={time}>
+                      {time}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           ))}
         </div>
       </section>
 
-      {/* 可做服務 */}
       <section className={styles.sectionCard}>
         <div className={styles.sectionHeaderRow}>
           <div>
@@ -439,78 +461,132 @@ export default function StaffEditForm({
         </div>
 
         {serviceGroups.length === 0 ? (
-          <p className={styles.emptyState}>目前沒有啟用中的服務項目。</p>
+          <p className={styles.emptyHint}>目前沒有啟用中的服務項目。</p>
         ) : (
           <div className={styles.serviceGroups}>
-            {serviceGroups.map((group) => (
-              <div key={group.id} className={styles.serviceGroup}>
-                <div className={styles.serviceGroupHeader}>
-                  <span
-                    className={`${styles.categoryBar} ${
-                      styles[
-                        CATEGORY_BAR_CLASSES[group.colorIndex % 5]
-                      ]
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className={styles.serviceGroupName}>{group.name}</span>
+            {serviceGroups.map((group) => {
+              const groupSelected = group.services.filter(
+                (service) => selections[service.id],
+              ).length;
+              const allGroupSelected =
+                group.services.length > 0 &&
+                groupSelected === group.services.length;
+              const expanded = Boolean(expandedGroups[group.id]);
+              return (
+                <div
+                  key={group.id}
+                  className={`${styles.serviceGroup} ${
+                    expanded ? styles.serviceGroupOpen : ""
+                  }`}
+                >
+                  <div className={styles.serviceGroupHeader}>
+                    <button
+                      type="button"
+                      className={styles.serviceGroupToggle}
+                      onClick={() => toggleGroup(group.id)}
+                      aria-expanded={expanded}
+                      aria-controls={`staff-service-group-${group.id}`}
+                    >
+                      <span
+                        className={`${styles.categoryDot} ${
+                          styles[
+                            CATEGORY_DOT_CLASSES[group.colorIndex % 5]
+                          ]
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.serviceGroupName}>
+                        {group.name}
+                      </span>
+                      <span className={styles.groupCount}>
+                        {groupSelected} / {group.services.length}
+                      </span>
+                      <span className={styles.groupChevron} aria-hidden="true">
+                        ›
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.groupSelectButton}
+                      onClick={() =>
+                        setGroupServices(group, !allGroupSelected)
+                      }
+                      aria-label={`${group.name} ${
+                        allGroupSelected ? "取消全選" : "全選"
+                      }`}
+                    >
+                      {allGroupSelected ? "取消" : "全選"}
+                    </button>
+                  </div>
+                  {expanded && (
+                    <div
+                      className={styles.serviceRows}
+                      id={`staff-service-group-${group.id}`}
+                    >
+                      {group.services.map((service) => {
+                        const checked = Boolean(selections[service.id]);
+                        return (
+                          <div key={service.id} className={styles.serviceRow}>
+                            <label className={styles.serviceCheckLabel}>
+                              <input
+                                type="checkbox"
+                                className={styles.serviceCheckbox}
+                                checked={checked}
+                                onChange={(event) =>
+                                  setSelections((prev) => ({
+                                    ...prev,
+                                    [service.id]: event.target.checked,
+                                  }))
+                                }
+                              />
+                              <span className={styles.serviceName}>
+                                {service.name}
+                              </span>
+                            </label>
+                            <input
+                              type="number"
+                              className={styles.durationInput}
+                              value={durations[service.id] ?? ""}
+                              onChange={(event) =>
+                                setDurations((prev) => ({
+                                  ...prev,
+                                  [service.id]: event.target.value,
+                                }))
+                              }
+                              min={30}
+                              step={30}
+                              disabled={!checked}
+                              placeholder={`預設 ${service.defaultDuration}`}
+                              aria-label={`${service.name} 個人時長（分鐘）`}
+                            />
+                            <span className={styles.durationUnit}>分</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                <div className={styles.serviceRows}>
-                  {group.services.map((service) => {
-                    const checked = Boolean(selections[service.id]);
-                    return (
-                      <div key={service.id} className={styles.serviceRow}>
-                        <label className={styles.serviceCheckLabel}>
-                          <input
-                            type="checkbox"
-                            className={styles.serviceCheckbox}
-                            checked={checked}
-                            onChange={(event) =>
-                              setSelections((prev) => ({
-                                ...prev,
-                                [service.id]: event.target.checked,
-                              }))
-                            }
-                          />
-                          <span className={styles.serviceName}>
-                            {service.name}
-                          </span>
-                        </label>
-                        <input
-                          type="number"
-                          className={styles.durationInput}
-                          value={durations[service.id] ?? ""}
-                          onChange={(event) =>
-                            setDurations((prev) => ({
-                              ...prev,
-                              [service.id]: event.target.value,
-                            }))
-                          }
-                          min={30}
-                          step={30}
-                          disabled={!checked}
-                          placeholder={`預設 ${service.defaultDuration}`}
-                          aria-label={`${service.name} 個人時長（分鐘）`}
-                        />
-                        <span className={styles.durationUnit}>分</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
       <div className={styles.saveBar}>
-        <BusyButton
-          type="submit"
-          className={styles.primaryButton}
-          busy={pending}
-        >
-          儲存設定
-        </BusyButton>
+        <div className={styles.saveBarInner}>
+          {error && (
+            <p className={styles.formError} role="alert">
+              {error}
+            </p>
+          )}
+          <BusyButton
+            type="submit"
+            className={styles.saveButton}
+            busy={pending}
+          >
+            儲存設定
+          </BusyButton>
+        </div>
       </div>
     </form>
   );

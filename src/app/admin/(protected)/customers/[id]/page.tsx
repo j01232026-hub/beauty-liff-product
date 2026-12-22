@@ -39,6 +39,7 @@ type CustomerRow = {
   email: string | null;
   note: string | null;
   birthday: string | null;
+  tags: string[] | null;
   created_at: string;
 };
 
@@ -62,6 +63,25 @@ type EntitlementRow = {
   created_at: string;
 };
 
+type AppointmentRow = {
+  id: string;
+  service_name: string;
+  starts_at: string;
+  status: string;
+  price_snapshot: number | null;
+  staff_id: string | null;
+};
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
+  confirmed: "已確認",
+  completed: "已完成",
+  cancelled: "已取消",
+  no_show: "未到",
+};
+
 function formatLedgerTime(iso: string): string {
   const parts = isoToTaipeiParts(iso);
   const dateParts = parts.date.split("-");
@@ -80,14 +100,16 @@ export default async function CustomerDetailPage({
   const { id } = await params;
   const query = await searchParams;
   const notice =
-    typeof query.notice === "string" && query.notice ? query.notice : null;
+    typeof query.notice === "string" && query.notice
+      ? query.notice.slice(0, 200)
+      : null;
 
   const supabase = getSupabaseAdmin();
   const shop = await getCurrentShopSettings();
 
   if (!supabase || !shop) {
     return (
-      <div className={styles.content}>
+      <div className={`${styles.content} ${styles.detailPage}`}>
         {/* 原生連結 */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/admin/customers" className={styles.backLink}>
@@ -100,11 +122,32 @@ export default async function CustomerDetailPage({
     );
   }
 
-  const [customerResult, ledgerResult, entitlementsResult, courseServices] =
-    await Promise.all([
+  if (!UUID_PATTERN.test(id)) {
+    return (
+      <div className={`${styles.content} ${styles.detailPage}`}>
+        {/* 原生連結 */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/admin/customers" className={styles.backLink}>
+          ‹ 返回客人清單
+        </a>
+        <p className={styles.errorBox} role="alert">
+          找不到這筆客人資料。
+        </p>
+      </div>
+    );
+  }
+
+  const [
+    customerResult,
+    ledgerResult,
+    entitlementsResult,
+    courseServices,
+    appointmentsResult,
+    staffResult,
+  ] = await Promise.all([
     supabase
       .from("customers")
-      .select("id, name, phone, email, note, birthday, created_at")
+      .select("id, name, phone, email, note, birthday, tags, created_at")
       .eq("id", id)
       .eq("shop_id", shop.id)
       .maybeSingle(),
@@ -125,11 +168,22 @@ export default async function CustomerDetailPage({
       .order("created_at", { ascending: false })
       .limit(100),
     loadCourseServices(supabase, shop.id),
+    supabase
+      .from("appointments")
+      .select("id, service_name, starts_at, status, price_snapshot, staff_id")
+      .eq("shop_id", shop.id)
+      .eq("customer_id", id)
+      .order("starts_at", { ascending: false })
+      .limit(100),
+    supabase
+      .from("staff_members")
+      .select("id, display_name")
+      .eq("shop_id", shop.id),
   ]);
 
   if (customerResult.error) {
     return (
-      <div className={styles.content}>
+      <div className={`${styles.content} ${styles.detailPage}`}>
         {/* 原生連結 */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/admin/customers" className={styles.backLink}>
@@ -145,7 +199,7 @@ export default async function CustomerDetailPage({
   const customer = customerResult.data as CustomerRow | null;
   if (!customer) {
     return (
-      <div className={styles.content}>
+      <div className={`${styles.content} ${styles.detailPage}`}>
         {/* 原生連結 */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/admin/customers" className={styles.backLink}>
@@ -188,19 +242,53 @@ export default async function CustomerDetailPage({
     : ((entitlementsResult.data ?? []) as EntitlementRow[]);
   const today = todayInTaipei();
 
+  const appointments = appointmentsResult.error
+    ? []
+    : ((appointmentsResult.data ?? []) as AppointmentRow[]);
+  const appointmentsError = appointmentsResult.error
+    ? "讀取預約紀錄失敗，請稍後再試。"
+    : null;
+  const staffNameById = new Map(
+    ((staffResult.data ?? []) as { id: string; display_name: string }[]).map(
+      (member) => [member.id, member.display_name],
+    ),
+  );
+
   const created = isoToTaipeiParts(customer.created_at);
   const createdLabel = created.date.replaceAll("-", "/");
+  const customerTags = Array.isArray(customer.tags)
+    ? customer.tags.filter(
+        (tag): tag is string => typeof tag === "string" && tag.trim().length > 0,
+      )
+    : [];
+  const avatarInitial = Array.from(customer.name.trim())[0] ?? "客";
 
   return (
-    <div className={styles.content}>
-      <header className={styles.header}>
-        {/* 原生連結 */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a href="/admin/customers" className={styles.backLink}>
-          ‹ 返回客人清單
-        </a>
-        <div className={styles.titleRow}>
-          <h1 className={styles.pageTitle}>{customer.name}</h1>
+    <div className={`${styles.content} ${styles.detailPage}`}>
+      <section className={styles.customerHero} aria-label="客人資料">
+        <span
+          className={`${styles.customerAvatar} ${styles.toneRose}`}
+          aria-hidden="true"
+        >
+          {avatarInitial}
+        </span>
+        <div className={styles.customerHeroMain}>
+          <h1 className={styles.customerTitle}>{customer.name}</h1>
+          <p className={styles.customerPhone}>{customer.phone || "未填手機"}</p>
+          <div className={styles.customerTags}>
+            {customerTags.length > 0 ? (
+              customerTags.map((tag) => (
+                <span key={tag} className={styles.tagPill}>
+                  {tag}
+                </span>
+              ))
+            ) : (
+              <span className={styles.tagEmpty}>尚未標記標籤</span>
+            )}
+          </div>
+          <p className={styles.customerCreated}>建立於 {createdLabel}</p>
+        </div>
+        <div className={styles.heroAction}>
           <WalletSaleLauncher
             customerId={customer.id}
             customerName={customer.name}
@@ -208,10 +296,7 @@ export default async function CustomerDetailPage({
             courseServices={courseServices}
           />
         </div>
-        <p className={styles.pageSub}>
-          {customer.phone || "未填手機"}・建立於 {createdLabel}
-        </p>
-      </header>
+      </section>
 
       {notice && (
         <p className={styles.noticeBox} role="status">
@@ -241,61 +326,6 @@ export default async function CustomerDetailPage({
         </p>
       )}
 
-      <CustomerInfoForm
-        customer={{
-          id: customer.id,
-          name: customer.name,
-          phone: customer.phone ?? "",
-          email: customer.email ?? "",
-          note: customer.note ?? "",
-          birthday: customer.birthday ?? "",
-        }}
-      />
-
-      <AdjustWalletForm customerId={customer.id} />
-
-      <section className={styles.card} aria-label="錢包流水">
-        <h2 className={styles.sectionTitle}>流水紀錄</h2>
-        {ledgerEntries.length === 0 ? (
-          <p className={styles.emptyHint}>
-            尚無流水紀錄。可從上方「手動調整」新增期初餘額或儲值。
-          </p>
-        ) : (
-          <div className={styles.ledgerList}>
-            {ledgerEntries.map((entry) => (
-              <div key={entry.id} className={styles.ledgerRow}>
-                <div className={styles.ledgerMain}>
-                  <p className={styles.ledgerMeta}>
-                    {formatLedgerTime(entry.created_at)}・
-                    {WALLET_ACCOUNT_LABELS[entry.account] ?? entry.account}
-                  </p>
-                  <p className={styles.ledgerNote}>
-                    {entry.note ||
-                      WALLET_LEDGER_KIND_LABELS[entry.kind] ||
-                      entry.kind}
-                  </p>
-                </div>
-                <div className={styles.ledgerRight}>
-                  <p
-                    className={
-                      entry.change_amount < 0
-                        ? `${styles.ledgerChange} ${styles.ledgerChangeDecrease}`
-                        : styles.ledgerChange
-                    }
-                  >
-                    {formatLedgerChange(entry.account, entry.change_amount)}
-                  </p>
-                  <p className={styles.ledgerBalance}>
-                    餘額{" "}
-                    {formatWalletAmount(entry.account, entry.balance_after)}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
       <section className={styles.card} aria-label="售後權益">
         <h2 className={styles.sectionTitle}>權益清單</h2>
         {entitlementsError && (
@@ -320,13 +350,19 @@ export default async function CustomerDetailPage({
               return (
                 <div key={entitlement.id} className={styles.entitlementRow}>
                   <div className={styles.entitlementMain}>
-                    <p className={styles.entitlementTitle}>
-                      {entitlement.title}
-                    </p>
+                    <div className={styles.entitlementTop}>
+                      <span className={styles.kindPill}>
+                        {ENTITLEMENT_KIND_LABELS[entitlement.kind] ??
+                          entitlement.kind}
+                      </span>
+                      <p className={styles.entitlementTitle}>
+                        {entitlement.title}
+                      </p>
+                    </div>
                     <p className={styles.entitlementMeta}>
-                      {ENTITLEMENT_KIND_LABELS[entitlement.kind] ??
-                        entitlement.kind}
-                      ・到期日 {expiresLabel}
+                      <span className={styles.expiryPill}>
+                        到期日 {expiresLabel}
+                      </span>
                     </p>
                   </div>
                   <span
@@ -344,6 +380,125 @@ export default async function CustomerDetailPage({
           </div>
         ) : null}
       </section>
+
+      <section className={styles.card} aria-label="消費與預約紀錄">
+        <h2 className={styles.sectionTitle}>消費與預約紀錄</h2>
+
+        <div>
+          <h3 className={styles.subSectionTitle}>預約紀錄</h3>
+          {appointmentsError && (
+            <p className={styles.errorBox} role="alert">
+              {appointmentsError}
+            </p>
+          )}
+          {!appointmentsError && appointments.length === 0 ? (
+            <p className={styles.emptyHint}>目前沒有預約紀錄。</p>
+          ) : appointments.length > 0 ? (
+            <div className={styles.appointmentList}>
+              {appointments.map((appointment) => {
+                const statusLabel =
+                  APPOINTMENT_STATUS_LABELS[appointment.status] ??
+                  appointment.status;
+                const statusClass =
+                  appointment.status === "completed"
+                    ? styles.statusCompleted
+                    : appointment.status === "confirmed"
+                      ? styles.statusConfirmed
+                      : appointment.status === "no_show"
+                        ? styles.statusNoShow
+                        : styles.statusCancelled;
+                const staffName = appointment.staff_id
+                  ? staffNameById.get(appointment.staff_id)
+                  : null;
+                const priceLabel =
+                  appointment.price_snapshot !== null &&
+                  appointment.price_snapshot !== undefined
+                    ? `NT$ ${Number(appointment.price_snapshot).toLocaleString("zh-TW")}`
+                    : "—";
+                return (
+                  <div
+                    key={appointment.id}
+                    className={styles.appointmentRow}
+                  >
+                    <div className={styles.appointmentMain}>
+                      <p className={styles.appointmentTitle}>
+                        {appointment.service_name}
+                      </p>
+                      <p className={styles.appointmentMeta}>
+                        {formatLedgerTime(appointment.starts_at)}
+                        {staffName ? `・${staffName}` : ""}
+                      </p>
+                    </div>
+                    <div className={styles.appointmentRight}>
+                      <span className={`${styles.statusPill} ${statusClass}`}>
+                        {statusLabel}
+                      </span>
+                      <p className={styles.appointmentPrice}>{priceLabel}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+
+        <div className={styles.recordDivider} aria-hidden="true" />
+
+        <div>
+          <h3 className={styles.subSectionTitle}>流水紀錄</h3>
+          {ledgerEntries.length === 0 ? (
+            <p className={styles.emptyHint}>
+              尚無流水紀錄。可使用下方「手動調整」新增期初餘額或調整。
+            </p>
+          ) : (
+            <div className={styles.ledgerList}>
+              {ledgerEntries.map((entry) => (
+                <div key={entry.id} className={styles.ledgerRow}>
+                  <div className={styles.ledgerMain}>
+                    <p className={styles.ledgerMeta}>
+                      {formatLedgerTime(entry.created_at)}・
+                      {WALLET_ACCOUNT_LABELS[entry.account] ?? entry.account}
+                    </p>
+                    <p className={styles.ledgerNote}>
+                      {entry.note ||
+                        WALLET_LEDGER_KIND_LABELS[entry.kind] ||
+                        entry.kind}
+                    </p>
+                  </div>
+                  <div className={styles.ledgerRight}>
+                    <p
+                      className={
+                        entry.change_amount < 0
+                          ? `${styles.ledgerChange} ${styles.ledgerChangeDecrease}`
+                          : styles.ledgerChange
+                      }
+                    >
+                      {formatLedgerChange(entry.account, entry.change_amount)}
+                    </p>
+                    <p className={styles.ledgerBalance}>
+                      餘額{" "}
+                      {formatWalletAmount(entry.account, entry.balance_after)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <AdjustWalletForm customerId={customer.id} />
+
+      <CustomerInfoForm
+        customer={{
+          id: customer.id,
+          name: customer.name,
+          phone: customer.phone ?? "",
+          email: customer.email ?? "",
+          note: customer.note ?? "",
+          birthday: customer.birthday ?? "",
+        }}
+      />
     </div>
   );
 }
