@@ -181,62 +181,85 @@ export default function ReturnListClient({
 
       {filtered.length === 0 ? (
         <div className={styles.emptyCard}>
-          <p className={styles.emptyTitle}>目前沒有需要聯絡的客人</p>
+          <p className={styles.emptyTitle}>
+            {cards.length === 0
+              ? "今天沒有要聯絡的客人"
+              : "這個分類目前沒有客人"}
+          </p>
           <p className={styles.emptyText}>
             {cards.length === 0
-              ? "先休息一下，有新回客需求或權益即將到期時，會自動出現在這裡。"
-              : "這個分類目前沒有客人，切換其他篩選看看吧。"}
+              ? "沒有人要聯絡時，先休息一下，有新回客需求或權益即將到期時，會自動出現在這裡。"
+              : "切換其他篩選，看看有沒有其他需要聯絡的客人。"}
           </p>
         </div>
       ) : (
         <div className={styles.list}>
-          {filtered.map((card) => (
-            <article key={card.customerId} className={styles.card}>
-              <div className={styles.cardTop}>
-                <span className={styles.avatar}>{card.avatarInitial}</span>
-                <div className={styles.identity}>
-                  <h2 className={styles.name}>{card.name}</h2>
+          {filtered.map((card, index) => {
+            const toneClass = [
+              styles.tonePeach,
+              styles.toneSage,
+              styles.toneRose,
+              styles.toneSky,
+              styles.toneCream,
+            ][index % 5];
+            return (
+              <article key={card.customerId} className={styles.card}>
+                <div className={styles.cardTop}>
+                  <span
+                    className={`${styles.avatar} ${toneClass}`}
+                    aria-hidden="true"
+                  >
+                    {card.avatarInitial}
+                  </span>
+                  <div className={styles.cardBody}>
+                    <div className={styles.nameRow}>
+                      <h2 className={styles.name}>{card.name}</h2>
+                      <span
+                        className={
+                          card.tagUrgent ? styles.tagUrgent : styles.tag
+                        }
+                      >
+                        {card.tagText}
+                      </span>
+                    </div>
+                    <p className={styles.description}>
+                      {card.summaryText || card.tagText}
+                    </p>
+                    <p className={styles.description}>{card.metaText}</p>
+                  </div>
                 </div>
-                <span
-                  className={card.tagUrgent ? styles.tagUrgent : styles.tag}
-                >
-                  {card.tagText}
-                </span>
-              </div>
 
-              <p className={styles.description}>
-                {card.summaryText || card.tagText}
-              </p>
-              <p className={styles.description}>{card.metaText}</p>
-
-              <div className={styles.actions}>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  disabled={!card.hasEmail || pendingId === card.customerId}
-                  onClick={() => openEmailModal(card)}
-                >
-                  {card.hasEmail ? "寄提醒信" : "無 Email"}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.secondaryButton} ${styles.copyButton}`}
-                  disabled={pendingId === card.customerId}
-                  onClick={() => handleCopyLine(card)}
-                >
-                  {copiedId === card.customerId ? "已複製" : "複製 LINE 訊息"}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.secondaryButton} ${styles.skipButton}`}
-                  disabled={pendingId === card.customerId}
-                  onClick={() => handleSkip(card)}
-                >
-                  略過
-                </button>
-              </div>
-            </article>
-          ))}
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    disabled={!card.hasEmail || pendingId === card.customerId}
+                    onClick={() => openEmailModal(card)}
+                  >
+                    {card.hasEmail ? "寄提醒信" : "無 Email"}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.secondaryButton} ${styles.copyButton}`}
+                    disabled={pendingId === card.customerId}
+                    onClick={() => handleCopyLine(card)}
+                  >
+                    {copiedId === card.customerId
+                      ? "已複製"
+                      : "複製 LINE 訊息"}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.secondaryButton} ${styles.skipButton}`}
+                    disabled={pendingId === card.customerId}
+                    onClick={() => handleSkip(card)}
+                  >
+                    略過
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
