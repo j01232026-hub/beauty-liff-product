@@ -92,7 +92,67 @@ function revalidateServicePages(serviceId?: string) {
   revalidatePath("/admin/categories");
   revalidatePath("/admin");
   revalidatePath("/services");
+  revalidatePath("/services/[categoryId]", "page");
+  revalidatePath("/services/item/[id]", "page");
+  revalidatePath("/book/[serviceId]", "page");
   revalidatePath("/");
+}
+
+type ValidatedCategory = {
+  id: string;
+  parent_id: string | null;
+  name: string;
+};
+
+async function validateServiceCategory(
+  supabase: SupabaseClient,
+  shopId: string,
+  categoryId: string,
+): Promise<{ error: string } | { category: ValidatedCategory }> {
+  const { data: category, error: categoryError } = await supabase
+    .from("service_categories")
+    .select("id, parent_id, name")
+    .eq("id", categoryId)
+    .eq("shop_id", shopId)
+    .maybeSingle();
+
+  if (categoryError || !category) {
+    return { error: "所選的分類不存在，請重新選擇。" };
+  }
+
+  const row = category as ValidatedCategory;
+  if (row.parent_id) {
+    const { data: parent, error: parentError } = await supabase
+      .from("service_categories")
+      .select("id, parent_id")
+      .eq("id", row.parent_id)
+      .eq("shop_id", shopId)
+      .maybeSingle();
+    if (parentError || !parent) {
+      return { error: "所選的分類不存在，請重新選擇。" };
+    }
+    if ((parent as { parent_id: string | null }).parent_id) {
+      return { error: "分類只支援大分類與次分類兩層，請重新選擇次分類。" };
+    }
+    return { category: row };
+  }
+
+  const { count, error: childError } = await supabase
+    .from("service_categories")
+    .select("id", { count: "exact", head: true })
+    .eq("shop_id", shopId)
+    .eq("parent_id", row.id);
+
+  if (childError) {
+    return { error: "檢查分類資料時發生錯誤，請稍後再試。" };
+  }
+  if ((count ?? 0) > 0) {
+    return {
+      error: "這個大分類已有次分類，請選擇要歸入的次分類。",
+    };
+  }
+
+  return { category: row };
 }
 
 function redirectToList(
@@ -302,16 +362,12 @@ export async function createServiceAction(
   if ("error" in imageField) return { error: imageField.error };
   const imageUrl = "value" in imageField ? imageField.value : null;
 
-  const { data: category, error: categoryError } = await supabase
-    .from("service_categories")
-    .select("id")
-    .eq("id", values.category_id)
-    .eq("shop_id", shopId)
-    .maybeSingle();
-
-  if (categoryError || !category) {
-    return { error: "所選的分類不存在，請重新選擇。" };
-  }
+  const categoryCheck = await validateServiceCategory(
+    supabase,
+    shopId,
+    values.category_id,
+  );
+  if ("error" in categoryCheck) return categoryCheck;
 
   const sortOrder =
     values.sort_order ??
@@ -332,7 +388,7 @@ export async function createServiceAction(
   redirectToList(
     "success",
     `已新增服務項目「${values.name}」。`,
-    returnCategory,
+    values.category_id || returnCategory,
   );
 }
 
@@ -398,16 +454,12 @@ export async function updateServiceAction(
   const nextImageUrl =
     "omitted" in imageField ? previousImageUrl : imageField.value;
 
-  const { data: category, error: categoryError } = await supabase
-    .from("service_categories")
-    .select("id")
-    .eq("id", values.category_id)
-    .eq("shop_id", shopId)
-    .maybeSingle();
-
-  if (categoryError || !category) {
-    return { error: "所選的分類不存在，請重新選擇。" };
-  }
+  const categoryCheck = await validateServiceCategory(
+    supabase,
+    shopId,
+    values.category_id,
+  );
+  if ("error" in categoryCheck) return categoryCheck;
 
   const { error: updateError } = await supabase
     .from("services")
@@ -432,7 +484,7 @@ export async function updateServiceAction(
   redirectToList(
     "success",
     `已儲存服務項目「${values.name}」。`,
-    returnCategory,
+    values.category_id || returnCategory,
   );
 }
 

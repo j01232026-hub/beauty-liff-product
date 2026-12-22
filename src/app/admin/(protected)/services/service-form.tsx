@@ -8,6 +8,14 @@ import styles from "./service-form.module.css";
 export type CategoryOption = {
   id: string;
   label: string;
+  is_active?: boolean;
+};
+
+export type CategoryOptionGroup = {
+  id: string;
+  name: string;
+  is_active?: boolean;
+  options: CategoryOption[];
 };
 
 export type EditableService = {
@@ -35,7 +43,9 @@ export type EditableService = {
 type ServiceFormProps = {
   mode: "create" | "edit";
   service: EditableService;
-  categoryOptions: CategoryOption[];
+  categoryGroups: CategoryOptionGroup[];
+  categoryPath: string;
+  lockCategory?: boolean;
   returnCategory: string;
   saveAction: (
     prevState: ServiceFormState,
@@ -70,7 +80,7 @@ function PriceField({
 }) {
   return (
     <label className={styles.priceField}>
-      <span>{label}</span>
+      <span className={styles.fieldLabel}>{label}</span>
       <input
         type="number"
         inputMode="numeric"
@@ -114,37 +124,20 @@ function SwitchControl({
 
 function SwitchRow({
   label,
-  name,
-  defaultChecked,
-}: {
-  label: string;
-  name: string;
-  defaultChecked: boolean;
-}) {
-  return (
-    <label className={styles.switchRow}>
-      <span>{label}</span>
-      <SwitchControl name={name} defaultChecked={defaultChecked} />
-    </label>
-  );
-}
-
-function SwitchCard({
-  label,
   hint,
   name,
   defaultChecked,
 }: {
   label: string;
-  hint: string;
+  hint?: string;
   name: string;
   defaultChecked: boolean;
 }) {
   return (
-    <label className={styles.switchCard}>
-      <span className={styles.switchCardText}>
-        <span className={styles.switchCardLabel}>{label}</span>
-        <span className={styles.switchCardHint}>{hint}</span>
+    <label className={styles.switchRow}>
+      <span className={styles.switchText}>
+        <span className={styles.switchLabel}>{label}</span>
+        {hint && <span className={styles.switchHint}>{hint}</span>}
       </span>
       <SwitchControl name={name} defaultChecked={defaultChecked} />
     </label>
@@ -154,12 +147,15 @@ function SwitchCard({
 export default function ServiceForm({
   mode,
   service,
-  categoryOptions,
+  categoryGroups,
+  categoryPath,
+  lockCategory = false,
   returnCategory,
   saveAction,
   deleteAction,
 }: ServiceFormProps) {
   const [state, formAction, pending] = useActionState(saveAction, {});
+  const [dirty, setDirty] = useState(false);
 
   const [priceType, setPriceType] = useState(service.price_type);
   const [price, setPrice] = useState(toInputValue(service.price));
@@ -169,6 +165,8 @@ export default function ServiceForm({
     toInputValue(service.trial_price),
   );
   const [duration, setDuration] = useState(service.duration_minutes);
+
+  const markDirty = () => setDirty(true);
 
   const handleDeleteClick = (
     event: MouseEvent<HTMLButtonElement>,
@@ -184,22 +182,22 @@ export default function ServiceForm({
 
   return (
     <div className={styles.formLayout}>
-      <form action={formAction} className={styles.form}>
+      <form
+        action={formAction}
+        className={styles.form}
+        onChange={markDirty}
+        onInput={markDirty}
+      >
         {mode === "edit" && (
           <input type="hidden" name="serviceId" value={service.id} />
         )}
         <input type="hidden" name="returnCategory" value={returnCategory} />
 
         <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>基本資訊</h2>
+          <h2 className={styles.sectionTitle}>基本資料</h2>
           <div className={styles.fieldGroup}>
-            <ServiceImageField
-              key={service.id || "new"}
-              initialUrl={service.image_url}
-            />
-
             <label className={styles.field}>
-              <span>名稱</span>
+              <span className={styles.fieldLabel}>名稱</span>
               <input
                 name="name"
                 defaultValue={service.name}
@@ -211,7 +209,7 @@ export default function ServiceForm({
             </label>
 
             <label className={styles.field}>
-              <span>說明</span>
+              <span className={styles.fieldLabel}>說明</span>
               <textarea
                 name="description"
                 defaultValue={service.description}
@@ -221,24 +219,62 @@ export default function ServiceForm({
               />
             </label>
 
-            <label className={styles.field}>
-              <span>所屬分類</span>
-              <select
-                name="category_id"
-                defaultValue={service.category_id}
-                className={styles.input}
-                required
-              >
-                <option value="" disabled>
-                  請選擇分類
-                </option>
-                {categoryOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className={styles.field}>
+              <span className={styles.fieldLabel}>所屬分類</span>
+              {lockCategory ? (
+                <>
+                  <input
+                    type="hidden"
+                    name="category_id"
+                    value={service.category_id}
+                  />
+                  <div className={styles.categoryLockedBox}>
+                    {categoryPath || "未分類"}
+                  </div>
+                  <span className={styles.fieldHint}>
+                    新增的服務會自動歸到這個分類，不需要再選擇。
+                  </span>
+                </>
+              ) : (
+                <>
+                  {categoryPath && (
+                    <p className={styles.currentCategoryPath}>
+                      目前：{categoryPath}
+                    </p>
+                  )}
+                  <select
+                    name="category_id"
+                    defaultValue={service.category_id}
+                    className={styles.input}
+                    required
+                  >
+                    <option value="" disabled>
+                      請選擇分類
+                    </option>
+                    {categoryGroups.map((group) => (
+                      <optgroup
+                        key={group.id}
+                        label={
+                          group.is_active === false
+                            ? `${group.name}（已停用）`
+                            : group.name
+                        }
+                      >
+                        {group.options.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
+                            {option.is_active === false ? "（已停用）" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <span className={styles.fieldHint}>
+                    可改選其他大分類下的次分類搬移；儲存後只更新歸屬，其他欄位不變。
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </section>
 
@@ -246,150 +282,161 @@ export default function ServiceForm({
           <h2 className={styles.sectionTitle}>價格與時長</h2>
 
           <input type="hidden" name="price_type" value={priceType} />
-          <div className={styles.fieldGroup}>
-            <div className={styles.field}>
-              <span>價格類型</span>
-              <div
-                className={styles.typeGrid}
-                role="group"
-                aria-label="價格類型"
-              >
-                {PRICE_TYPE_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={priceType === option.value}
-                    className={
-                      priceType === option.value
-                        ? styles.typeButtonActive
-                        : styles.typeButton
-                    }
-                    onClick={() => setPriceType(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {priceType === "quote" ? (
-              <p className={styles.quoteNote}>
-                此類型不需填寫金額，將顯示為「諮詢報價」。
-              </p>
-            ) : (
-              <div className={styles.priceGrid}>
-                {priceType === "fixed" && (
-                  <PriceField
-                    label="金額"
-                    name="price"
-                    value={price}
-                    onChange={setPrice}
-                  />
-                )}
-                {priceType === "dual" && (
-                  <>
-                    <PriceField
-                      label="Lady 價格"
-                      name="price"
-                      value={price}
-                      onChange={setPrice}
-                    />
-                    <PriceField
-                      label="Man 價格"
-                      name="price_male"
-                      value={priceMale}
-                      onChange={setPriceMale}
-                    />
-                  </>
-                )}
-                {priceType === "starting" && (
-                  <PriceField
-                    label="起價"
-                    name="price"
-                    value={price}
-                    onChange={setPrice}
-                  />
-                )}
-                {priceType === "range" && (
-                  <>
-                    <PriceField
-                      label="最低價格"
-                      name="price"
-                      value={price}
-                      onChange={setPrice}
-                    />
-                    <PriceField
-                      label="最高價格"
-                      name="price_max"
-                      value={priceMax}
-                      onChange={setPriceMax}
-                    />
-                  </>
-                )}
-                {priceType === "trial" && (
-                  <>
-                    <PriceField
-                      label="原價"
-                      name="price"
-                      value={price}
-                      onChange={setPrice}
-                    />
-                    <PriceField
-                      label="體驗價"
-                      name="trial_price"
-                      value={trialPrice}
-                      onChange={setTrialPrice}
-                    />
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className={styles.field}>
-              <span>時長</span>
-              <div className={styles.stepper}>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>價格類型</span>
+            <div
+              className={styles.typeGrid}
+              role="group"
+              aria-label="價格類型"
+            >
+              {PRICE_TYPE_OPTIONS.map((option) => (
                 <button
+                  key={option.value}
                   type="button"
-                  className={styles.stepButton}
-                  onClick={() =>
-                    setDuration((value) => Math.max(30, value - 30))
+                  aria-pressed={priceType === option.value}
+                  className={
+                    priceType === option.value
+                      ? styles.typeButtonActive
+                      : styles.typeButton
                   }
-                  disabled={duration <= 30}
-                  aria-label="減少 30 分鐘"
+                  onClick={() => {
+                    setPriceType(option.value);
+                    markDirty();
+                  }}
                 >
-                  −
+                  {option.label}
                 </button>
-                <span className={styles.stepValue}>{duration} 分鐘</span>
-                <button
-                  type="button"
-                  className={styles.stepButton}
-                  onClick={() => setDuration((value) => value + 30)}
-                  aria-label="增加 30 分鐘"
-                >
-                  ＋
-                </button>
-                <input
-                  type="hidden"
-                  name="duration_minutes"
-                  value={duration}
-                />
-              </div>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.priceDurationGrid}>
+            <div className={styles.priceColumn}>
+              {priceType === "quote" ? (
+                <p className={styles.quoteNote}>
+                  此類型不需填寫金額，將顯示為「諮詢報價」。
+                </p>
+              ) : (
+                <>
+                  {priceType === "fixed" && (
+                    <PriceField
+                      label="金額"
+                      name="price"
+                      value={price}
+                      onChange={setPrice}
+                    />
+                  )}
+                  {priceType === "dual" && (
+                    <>
+                      <PriceField
+                        label="Lady 價格"
+                        name="price"
+                        value={price}
+                        onChange={setPrice}
+                      />
+                      <PriceField
+                        label="Man 價格"
+                        name="price_male"
+                        value={priceMale}
+                        onChange={setPriceMale}
+                      />
+                    </>
+                  )}
+                  {priceType === "starting" && (
+                    <PriceField
+                      label="起價"
+                      name="price"
+                      value={price}
+                      onChange={setPrice}
+                    />
+                  )}
+                  {priceType === "range" && (
+                    <>
+                      <PriceField
+                        label="最低價格"
+                        name="price"
+                        value={price}
+                        onChange={setPrice}
+                      />
+                      <PriceField
+                        label="最高價格"
+                        name="price_max"
+                        value={priceMax}
+                        onChange={setPriceMax}
+                      />
+                    </>
+                  )}
+                  {priceType === "trial" && (
+                    <>
+                      <PriceField
+                        label="原價"
+                        name="price"
+                        value={price}
+                        onChange={setPrice}
+                      />
+                      <PriceField
+                        label="體驗價"
+                        name="trial_price"
+                        value={trialPrice}
+                        onChange={setTrialPrice}
+                      />
+                    </>
+                  )}
+                </>
+              )}
             </div>
 
-            <label className={styles.field}>
-              <span>訂金（可留空）</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step={1}
-                name="deposit_amount"
-                defaultValue={toInputValue(service.deposit_amount)}
-                className={styles.input}
-                placeholder="不收取請留空"
-              />
-            </label>
+            <div className={styles.durationColumn}>
+              <div className={styles.field}>
+                <span className={styles.fieldLabel}>時長</span>
+                <div className={styles.stepper}>
+                  <button
+                    type="button"
+                    className={styles.stepButton}
+                    onClick={() => {
+                      setDuration((value) => Math.max(30, value - 30));
+                      markDirty();
+                    }}
+                    disabled={duration <= 30}
+                    aria-label="減少 30 分鐘"
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepValue}>{duration} 分鐘</span>
+                  <button
+                    type="button"
+                    className={styles.stepButton}
+                    onClick={() => {
+                      setDuration((value) => value + 30);
+                      markDirty();
+                    }}
+                    aria-label="增加 30 分鐘"
+                  >
+                    ＋
+                  </button>
+                  <input
+                    type="hidden"
+                    name="duration_minutes"
+                    value={duration}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
+
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>訂金（可留空）</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              name="deposit_amount"
+              defaultValue={toInputValue(service.deposit_amount)}
+              className={styles.input}
+              placeholder="不收取請留空"
+            />
+          </label>
         </section>
 
         <section className={styles.card}>
@@ -397,14 +444,14 @@ export default function ServiceForm({
           <p className={styles.sectionHint}>
             兩個開關彼此獨立，可同時開啟，不會互相排斥。
           </p>
-          <div className={styles.switchGrid}>
-            <SwitchCard
+          <div className={styles.switchList}>
+            <SwitchRow
               label="開放線上預約"
               hint="客人可選美容師與時段"
               name="is_bookable"
               defaultChecked={service.is_bookable}
             />
-            <SwitchCard
+            <SwitchRow
               label="開放先諮詢"
               hint="客人可先透過 LINE 詢問"
               name="consult_first"
@@ -430,10 +477,20 @@ export default function ServiceForm({
         </section>
 
         <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>售後與排序</h2>
-          <div className={styles.fieldGroup}>
+          <h2 className={styles.sectionTitle}>主圖</h2>
+          <ServiceImageField
+            key={service.id || "new"}
+            initialUrl={service.image_url}
+            onChange={markDirty}
+            hideLabel
+          />
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.sectionTitle}>售後與說明</h2>
+          <div className={styles.twoColumnGrid}>
             <label className={styles.field}>
-              <span>售後天數（可留空）</span>
+              <span className={styles.fieldLabel}>售後天數（可留空）</span>
               <input
                 type="number"
                 inputMode="numeric"
@@ -447,18 +504,7 @@ export default function ServiceForm({
             </label>
 
             <label className={styles.field}>
-              <span>售後說明</span>
-              <textarea
-                name="aftercare_text"
-                defaultValue={service.aftercare_text}
-                className={styles.textarea}
-                rows={3}
-                placeholder="可留空，例如：含三個月內免費補色乙次"
-              />
-            </label>
-
-            <label className={styles.field}>
-              <span>排序值</span>
+              <span className={styles.fieldLabel}>排序值</span>
               <input
                 type="number"
                 inputMode="numeric"
@@ -467,11 +513,22 @@ export default function ServiceForm({
                 defaultValue={toInputValue(service.sort_order)}
                 className={styles.input}
                 placeholder={
-                  mode === "create" ? "留空自動排在該分類最後" : undefined
+                  mode === "create" ? "留空排在分類最後" : undefined
                 }
               />
             </label>
           </div>
+
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>售後說明</span>
+            <textarea
+              name="aftercare_text"
+              defaultValue={service.aftercare_text}
+              className={styles.textarea}
+              rows={3}
+              placeholder="可留空，例如：含三個月內免費補色乙次"
+            />
+          </label>
         </section>
 
         <div className={styles.saveBar}>
@@ -481,10 +538,13 @@ export default function ServiceForm({
                 {state.error}
               </p>
             )}
+            {!dirty && !pending && (
+              <p className={styles.saveHint}>修改任何欄位後即可儲存</p>
+            )}
             <button
               type="submit"
               className={styles.saveButton}
-              disabled={pending}
+              disabled={pending || !dirty}
             >
               {pending
                 ? "儲存中…"
@@ -500,6 +560,7 @@ export default function ServiceForm({
         <form action={deleteAction} className={styles.deleteForm}>
           <input type="hidden" name="serviceId" value={service.id} />
           <input type="hidden" name="returnCategory" value={returnCategory} />
+          <span className={styles.deleteTitle}>刪除服務</span>
           <button
             type="submit"
             className={styles.deleteButton}

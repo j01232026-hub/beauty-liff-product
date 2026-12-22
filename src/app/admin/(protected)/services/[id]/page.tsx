@@ -1,12 +1,18 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import {
+  buildAdminCategoryGroups,
+  buildAdminCategoryTree,
+  getAdminCategoryPathText,
+  type AdminCategoryRow,
+} from "@/lib/service-admin";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   deleteServiceAction,
   updateServiceAction,
 } from "../actions";
 import ServiceForm, {
-  type CategoryOption,
+  type CategoryOptionGroup,
   type EditableService,
 } from "../service-form";
 import styles from "../service-form.module.css";
@@ -20,14 +26,6 @@ type ServiceEditPageProps = {
   searchParams: Promise<{ category?: string }>;
 };
 
-type CategoryRow = {
-  id: string;
-  parent_id: string | null;
-  name: string;
-  sort_order: number;
-  is_active: boolean;
-};
-
 export default async function ServiceEditPage({
   params,
   searchParams,
@@ -37,16 +35,14 @@ export default async function ServiceEditPage({
 
   const { id } = await params;
   const query = await searchParams;
-  const returnCategory =
+  const queryCategory =
     typeof query.category === "string" ? query.category.trim() : "";
-  const backHref = returnCategory
-    ? `/admin/services?category=${encodeURIComponent(returnCategory)}`
-    : "/admin/services";
 
   const supabase = getSupabaseAdmin();
   let loadError: string | null = null;
   let service: EditableService | null = null;
-  let categoryOptions: CategoryOption[] = [];
+  let categoryGroups: CategoryOptionGroup[] = [];
+  let categoryPath = "";
 
   if (!supabase) {
     loadError =
@@ -74,7 +70,7 @@ export default async function ServiceEditPage({
           .maybeSingle(),
         supabase
           .from("service_categories")
-          .select("id, parent_id, name, sort_order, is_active")
+          .select("id, parent_id, name, sort_order, is_active, image_url")
           .eq("shop_id", shop.id)
           .order("sort_order", { ascending: true })
           .order("created_at", { ascending: true }),
@@ -129,45 +125,25 @@ export default async function ServiceEditPage({
           image_url: rawService.image_url ?? null,
         };
 
-        const categories = (categoriesResult.data ?? []) as CategoryRow[];
-        const byId = new Map(
-          categories.map((category) => [category.id, category]),
-        );
-        const childrenMap = new Map<string | null, CategoryRow[]>();
-
-        for (const category of categories) {
-          const parentKey =
-            category.parent_id && byId.has(category.parent_id)
-              ? category.parent_id
-              : null;
-          const siblings = childrenMap.get(parentKey) ?? [];
-          siblings.push(category);
-          childrenMap.set(parentKey, siblings);
-        }
-
-        const options: CategoryOption[] = [];
-        const walk = (parentId: string | null, trail: string[]) => {
-          for (const category of childrenMap.get(parentId) ?? []) {
-            const nextTrail = [...trail, category.name];
-            options.push({
-              id: category.id,
-              label: nextTrail.join(" › "),
-            });
-            walk(category.id, nextTrail);
-          }
-        };
-        walk(null, []);
-        categoryOptions = options;
+        const categories = (categoriesResult.data ?? []) as AdminCategoryRow[];
+        const tree = buildAdminCategoryTree(categories);
+        categoryGroups = buildAdminCategoryGroups(categories).map((group) => ({
+          id: group.id,
+          name: group.name,
+          is_active: group.is_active,
+          options: group.options.map((option) => ({
+            id: option.id,
+            label: option.label,
+            is_active: option.is_active,
+          })),
+        }));
+        categoryPath = getAdminCategoryPathText(tree.byId, service.category_id);
       }
     }
   }
 
   return (
     <div className={styles.content}>
-      <a href={backHref} className={styles.backLink}>
-        ‹ 返回清單
-      </a>
-
       {loadError || !service ? (
         <section className={styles.noticeError} role="alert">
           {loadError ?? "找不到這個服務項目，可能已被移除。"}
@@ -175,15 +151,16 @@ export default async function ServiceEditPage({
       ) : (
         <>
           <div>
-            <h1 className={styles.pageTitle}>編輯服務項目</h1>
+            <h1 className={styles.pageTitle}>編輯服務</h1>
             <p className={styles.pageSubtitle}>{service.name}</p>
           </div>
 
           <ServiceForm
             mode="edit"
             service={service}
-            categoryOptions={categoryOptions}
-            returnCategory={returnCategory}
+            categoryGroups={categoryGroups}
+            categoryPath={categoryPath}
+            returnCategory={queryCategory || service.category_id}
             saveAction={updateServiceAction}
             deleteAction={deleteServiceAction}
           />

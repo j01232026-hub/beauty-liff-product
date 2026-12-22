@@ -114,11 +114,15 @@ async function compressImage(file: File): Promise<Blob> {
 type ServiceImageFieldProps = {
   name?: string;
   initialUrl?: string | null;
+  onChange?: () => void;
+  hideLabel?: boolean;
 };
 
 export default function ServiceImageField({
   name = "imageUrl",
   initialUrl,
+  onChange,
+  hideLabel = false,
 }: ServiceImageFieldProps) {
   const [url, setUrl] = useState(initialUrl ?? "");
   const [localPreview, setLocalPreview] = useState<string | null>(null);
@@ -183,6 +187,7 @@ export default function ServiceImageField({
       }
       setUrl(result.url);
       clearLocalPreview();
+      onChange?.();
     } catch (uploadError) {
       clearLocalPreview();
       setError(
@@ -199,6 +204,7 @@ export default function ServiceImageField({
     clearLocalPreview();
     setUrl("");
     setError(null);
+    onChange?.();
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -207,7 +213,7 @@ export default function ServiceImageField({
   return (
     <div className={styles.field}>
       <div className={styles.labelRow}>
-        <span className={styles.label}>主圖</span>
+        {!hideLabel && <span className={styles.label}>主圖</span>}
         <span className={styles.hint}>
           4:3 比例，自動壓縮至最寬 1200px、2MB 以內
         </span>

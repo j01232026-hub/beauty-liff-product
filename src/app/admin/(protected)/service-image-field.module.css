@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
 }
 
@@ -13,14 +13,15 @@
 }
 
 .label {
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--color-cocoa-soft);
 }
 
 .hint {
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
 }
 
 .fileInput {
@@ -58,7 +59,7 @@
 
 .previewWrap:focus-within,
 .dropzone:focus-within {
-  outline: 2px solid var(--line);
+  outline: 2px solid color-mix(in srgb, var(--brand-soft) 46%, transparent);
   outline-offset: 1px;
 }
 
@@ -91,30 +92,30 @@
 .removeButton {
   min-height: 44px;
   padding: 0 12px;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
   font-family: inherit;
-  border-radius: 12px;
+  border: none;
+  border-radius: 999px;
   cursor: pointer;
 }
 
 .changeButton {
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 18%, var(--surface));
 }
 
 .changeButton:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--brand-soft) 28%, var(--surface));
 }
 
 .removeButton {
-  color: var(--ink-soft);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  color: color-mix(in srgb, var(--brand-soft) 60%, var(--brand));
+  background: color-mix(in srgb, var(--brand-soft) 14%, var(--surface));
 }
 
 .removeButton:hover:not(:disabled) {
-  background: var(--soft);
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
 }
 
 .changeButton:disabled,
@@ -145,15 +146,15 @@
 }
 
 .dropzoneTitle {
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand);
 }
 
 .dropzoneHint {
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--color-cocoa-soft);
   text-align: center;
 }
 
@@ -162,8 +163,8 @@
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
-  border: 1px solid var(--line);
+  color: color-mix(in srgb, var(--brand-soft) 60%, var(--brand));
+  background: color-mix(in srgb, var(--brand-soft) 16%, var(--surface));
+  border: none;
   border-radius: 12px;
 }

@@ -22,16 +22,34 @@ type CategoryRow = {
 };
 
 function revalidateCategoryPages() {
+  revalidatePath("/admin/services");
+  revalidatePath("/admin/services/[id]", "page");
   revalidatePath("/admin/categories");
   revalidatePath("/admin");
   revalidatePath("/services");
+  revalidatePath("/services/[categoryId]", "page");
   revalidatePath("/");
 }
 
 function back(type: NoticeType, message: string): never {
   redirect(
-    `/admin/categories?type=${type}&notice=${encodeURIComponent(message)}&t=${Date.now()}`,
+    `/admin/services?type=${type}&notice=${encodeURIComponent(message)}&t=${Date.now()}`,
   );
+}
+
+async function countDirectServices(
+  supabase: SupabaseClient,
+  shopId: string,
+  categoryId: string,
+): Promise<number | null> {
+  const { count, error } = await supabase
+    .from("services")
+    .select("id", { count: "exact", head: true })
+    .eq("shop_id", shopId)
+    .eq("category_id", categoryId);
+
+  if (error) return null;
+  return count ?? 0;
 }
 
 async function ensureAdmin(): Promise<void> {
@@ -173,8 +191,22 @@ export async function createCategoryAction(formData: FormData): Promise<void> {
     if (!parent) {
       back("error", "找不到所選的父層分類，請重新整理後再試。");
     }
-    if (getLevel(byId, parent.id) >= 3) {
-      back("error", "分類最多三層，第三層分類下不可再新增子分類。");
+    if (getLevel(byId, parent.id) >= 2) {
+      back("error", "分類只支援大分類與次分類兩層，次分類下不可再新增子分類。");
+    }
+    const directServices = await countDirectServices(
+      supabase,
+      shopId,
+      parent.id,
+    );
+    if (directServices === null) {
+      back("error", "檢查服務項目時發生錯誤，請稍後再試。");
+    }
+    if (directServices > 0) {
+      back(
+        "error",
+        `「${parent.name}」目前有直接掛載的服務項目，請先將項目歸入次分類或搬移後，再新增次分類。`,
+      );
     }
     parentId = parent.id;
   }
@@ -186,6 +218,9 @@ export async function createCategoryAction(formData: FormData): Promise<void> {
   const imageUrl = "value" in imageField ? imageField.value : null;
 
   const sortOrder = await nextSortOrder(supabase, shopId, parentId);
+  const isActive = formData.has("activeFieldPresent")
+    ? formData.get("isActive") === "true"
+    : true;
 
   const { error } = await supabase.from("service_categories").insert({
     shop_id: shopId,
@@ -193,6 +228,7 @@ export async function createCategoryAction(formData: FormData): Promise<void> {
     name,
     image_url: imageUrl,
     sort_order: sortOrder,
+    is_active: isActive,
   });
 
   if (error) {
@@ -252,12 +288,31 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
     if (isDescendant(byId, parent.id, current.id)) {
       back("error", "不可將分類移到自己的子分類底下。");
     }
-    if (getLevel(byId, parent.id) >= 3) {
-      back("error", "分類最多三層，第三層分類下不可再放置子分類。");
+    if (getLevel(byId, parent.id) >= 2) {
+      back("error", "分類只支援大分類與次分類兩層，次分類下不可再放置子分類。");
     }
     const newLevel = getLevel(byId, parent.id) + 1;
-    if (newLevel + getSubtreeHeight(rows, current.id) > 3) {
-      back("error", "分類最多三層，此分類底下還有子分類，無法移到該父層。");
+    if (newLevel + getSubtreeHeight(rows, current.id) > 2) {
+      back(
+        "error",
+        "分類只支援大分類與次分類兩層，此分類底下還有次分類，無法移到該父層。",
+      );
+    }
+    if ((current.parent_id ?? null) !== parent.id) {
+      const directServices = await countDirectServices(
+        supabase,
+        shopId,
+        parent.id,
+      );
+      if (directServices === null) {
+        back("error", "檢查服務項目時發生錯誤，請稍後再試。");
+      }
+      if (directServices > 0) {
+        back(
+          "error",
+          `「${parent.name}」目前有直接掛載的服務項目，請先將項目歸入次分類或搬移後，再新增次分類。`,
+        );
+      }
     }
     newParentId = parent.id;
   }
@@ -418,7 +473,7 @@ export async function deleteCategoryAction(formData: FormData): Promise<void> {
   if (childCount > 0) {
     back(
       "error",
-      `無法刪除「${categoryName}」：底下還有 ${childCount} 個子分類，請先刪除子分類後再試。`,
+      `無法刪除「${categoryName}」：底下還有 ${childCount} 個次分類，請先搬移或停用次分類後再試。`,
     );
   }
 
@@ -435,7 +490,7 @@ export async function deleteCategoryAction(formData: FormData): Promise<void> {
   if ((serviceCount ?? 0) > 0) {
     back(
       "error",
-      `無法刪除「${categoryName}」：底下還有 ${serviceCount} 個服務項目，請先移除或調整這些服務項目後再試。`,
+      `無法刪除「${categoryName}」：底下還有 ${serviceCount} 個服務項目，請先搬移或停用服務項目後再試。`,
     );
   }
 

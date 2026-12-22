@@ -55,8 +55,7 @@ const LINKS: NavLink[] = [
     match: ["/admin/reports", "/admin/checkout"],
   },
   { href: "/admin/portfolio", label: "作品牆", icon: "portfolio" },
-  { href: "/admin/services", label: "服務項目", icon: "services" },
-  { href: "/admin/categories", label: "分類", icon: "categories" },
+  { href: "/admin/services", label: "服務管理", icon: "services" },
   { href: "/admin/staff", label: "人員與班表", icon: "staff" },
   { href: "/admin/settings", label: "店家設定", icon: "settings" },
 ];
@@ -72,8 +71,7 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/reports", title: "結帳對帳" },
   { prefix: "/admin/checkout", title: "結帳對帳" },
   { prefix: "/admin/portfolio", title: "作品牆" },
-  { prefix: "/admin/services", title: "服務項目" },
-  { prefix: "/admin/categories", title: "分類" },
+  { prefix: "/admin/services", title: "服務管理" },
   { prefix: "/admin/staff", title: "人員與班表" },
   { prefix: "/admin/settings", title: "店家設定" },
 ];
