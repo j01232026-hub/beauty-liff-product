@@ -1,31 +1,14 @@
-.page {
-  flex: 1;
-  min-height: 100dvh;
-}
-
 .container {
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding: 12px 16px 48px;
+  padding: 0 16px;
+  box-sizing: border-box;
 }
 
 .serif {
   font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
     "Times New Roman", serif;
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 15px;
-  color: var(--ink-soft);
-  text-decoration: none;
-}
-
-.backLink:hover {
-  color: var(--ink);
 }
 
 .header {

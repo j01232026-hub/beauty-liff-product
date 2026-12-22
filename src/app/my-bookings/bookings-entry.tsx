@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LineLoginButton } from "@/components/line-auth-provider";
 import MyBookingsClient from "./my-bookings-client";
 import styles from "./my-bookings.module.css";
 
@@ -18,7 +17,7 @@ type MePayload = {
   lineLoginEnabled: boolean;
 };
 
-export default function BookingsEntry({ shopName }: { shopName: string }) {
+export default function BookingsEntry() {
   const [me, setMe] = useState<MePayload | null>(null);
 
   useEffect(() => {
@@ -46,21 +45,7 @@ export default function BookingsEntry({ shopName }: { shopName: string }) {
   return (
     <>
       <header className={styles.header}>
-        <div className={styles.headerTop}>
-          <div>
-            {shopName && <p className={styles.eyebrow}>{shopName}</p>}
-            <h1 className={`${styles.title} ${styles.serif}`}>我的預約</h1>
-          </div>
-          {!me ? (
-            <span className={`${styles.skeletonBlock} ${styles.skeletonBadge}`} />
-          ) : customer ? (
-            <span className={styles.headerLoggedBadge}>已登入</span>
-          ) : (
-            <LineLoginButton className={styles.headerLoginButton}>
-              LINE 登入
-            </LineLoginButton>
-          )}
-        </div>
+        <h1 className={`${styles.title} ${styles.serif}`}>我的預約</h1>
         {!me ? (
           <span className={`${styles.skeletonBlock} ${styles.skeletonText}`} />
         ) : (

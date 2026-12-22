@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import CustomerFrame from "@/components/customer-frame";
 import type { ProductMode, PublicProduct } from "@/lib/products";
 import styles from "./products.module.css";
 
@@ -63,12 +64,8 @@ export default function ProductsPage() {
   const isOff = payload?.mode === "off";
 
   return (
-    <main className={styles.page}>
+    <CustomerFrame active="products">
       <div className={styles.container}>
-        <Link href="/" className={styles.backLink}>
-          ‹ 返回首頁
-        </Link>
-
         <header className={styles.header}>
           <h1 className={`${styles.title} ${styles.serif}`}>好物推薦</h1>
           {payload?.shopName && (
@@ -166,6 +163,6 @@ export default function ProductsPage() {
           </div>
         )}
       </div>
-    </main>
+    </CustomerFrame>
   );
 }

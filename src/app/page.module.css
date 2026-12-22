@@ -793,6 +793,10 @@
   cursor: pointer;
 }
 
+.navCenterActive {
+  font-weight: 600;
+}
+
 .centerCircle {
   display: inline-flex;
   align-items: center;

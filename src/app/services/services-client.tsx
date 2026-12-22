@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import CustomerFrame from "@/components/customer-frame";
 import ServicesCatalog, {
   type CatalogRootCategory,
 } from "./services-catalog-client";
@@ -64,12 +65,8 @@ export default function ServicesClient() {
 
   if (failed) {
     return (
-      <main className={styles.page}>
+      <CustomerFrame active="services">
         <div className={styles.container}>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className={styles.backLink}>
-            ‹ 返回首頁
-          </a>
           <section className={styles.noticeCard} role="alert">
             <p>目前無法載入服務資料，請稍後再試。</p>
             <button
@@ -84,7 +81,7 @@ export default function ServicesClient() {
             </button>
           </section>
         </div>
-      </main>
+      </CustomerFrame>
     );
   }
 
@@ -92,12 +89,8 @@ export default function ServicesClient() {
   const rootCards = payload?.rootCards ?? [];
 
   return (
-    <main className={styles.page}>
+    <CustomerFrame active="services">
       <div className={styles.container}>
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a href="/" className={styles.backLink}>
-          ‹ 返回首頁
-        </a>
         {!payload ? (
           <ServicesSkeleton />
         ) : (
@@ -117,6 +110,6 @@ export default function ServicesClient() {
           </>
         )}
       </div>
-    </main>
+    </CustomerFrame>
   );
 }

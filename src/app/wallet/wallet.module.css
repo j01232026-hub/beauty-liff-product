@@ -1,32 +1,12 @@
-.page {
-  min-height: 100vh;
-  padding: 16px 16px calc(48px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg);
-  color: var(--ink);
-  box-sizing: border-box;
-}
-
 .container {
   width: 100%;
-  max-width: 608px;
+  max-width: 640px;
   margin: 0 auto;
+  padding: 0 16px;
   display: flex;
   flex-direction: column;
   gap: 20px;
-}
-
-.backLink {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 15px;
-  color: var(--color-cocoa-soft);
-  text-decoration: none;
-}
-
-.backLink:hover {
-  color: var(--ink);
+  box-sizing: border-box;
 }
 
 .header {

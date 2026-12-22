@@ -1,20 +1,14 @@
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import CustomerFrame from "@/components/customer-frame";
 import BookingsEntry from "./bookings-entry";
 import styles from "./my-bookings.module.css";
 
 // 靜態預渲染外殼：個人登入身分與預約資料由前端進站後向即時 API 取得
-export default async function MyBookingsPage() {
-  const shop = await getCurrentShopSettings();
-
+export default function MyBookingsPage() {
   return (
-    <main className={styles.page}>
+    <CustomerFrame active="bookings">
       <div className={styles.container}>
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a href="/" className={styles.backLink}>
-          ‹ 返回首頁
-        </a>
-        <BookingsEntry shopName={shop?.name ?? ""} />
+        <BookingsEntry />
       </div>
-    </main>
+    </CustomerFrame>
   );
 }

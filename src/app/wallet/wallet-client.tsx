@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LineLoginButton, LineLogoutButton } from "@/components/line-auth-provider";
+import CustomerFrame from "@/components/customer-frame";
 import CustomerAvatar from "@/app/customer-avatar";
 import { isoToTaipeiParts } from "@/lib/calendar";
 import {
@@ -133,12 +134,8 @@ export default function WalletClient() {
 
   if (failed) {
     return (
-      <main className={styles.page}>
+      <CustomerFrame active="wallet">
         <div className={styles.container}>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className={styles.backLink}>
-            ‹ 返回首頁
-          </a>
           <section className={styles.loginCard} role="alert">
             <p className={styles.loginTitle}>無法載入錢包</p>
             <p className={styles.loginText}>
@@ -156,32 +153,24 @@ export default function WalletClient() {
             </button>
           </section>
         </div>
-      </main>
+      </CustomerFrame>
     );
   }
 
   if (!payload) {
     return (
-      <main className={styles.page}>
+      <CustomerFrame active="wallet">
         <div className={styles.container}>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className={styles.backLink}>
-            ‹ 返回首頁
-          </a>
           <WalletSkeleton />
         </div>
-      </main>
+      </CustomerFrame>
     );
   }
 
   if (!payload.loggedIn || !payload.customer) {
     return (
-      <main className={styles.page}>
+      <CustomerFrame active="wallet">
         <div className={styles.container}>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className={styles.backLink}>
-            ‹ 返回首頁
-          </a>
           <header className={styles.header}>
             {payload.shopName && (
               <p className={styles.eyebrow}>{payload.shopName}</p>
@@ -212,7 +201,7 @@ export default function WalletClient() {
             </a>
           </section>
         </div>
-      </main>
+      </CustomerFrame>
     );
   }
 
@@ -223,12 +212,8 @@ export default function WalletClient() {
   const ledgerError = payload.ledgerError ?? null;
 
   return (
-    <main className={styles.page}>
+    <CustomerFrame active="wallet">
       <div className={styles.container}>
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a href="/" className={styles.backLink}>
-          ‹ 返回首頁
-        </a>
         <header className={styles.header}>
           {payload.shopName && (
             <p className={styles.eyebrow}>{payload.shopName}</p>
@@ -376,6 +361,6 @@ export default function WalletClient() {
           </a>
         </div>
       </div>
-    </main>
+    </CustomerFrame>
   );
 }

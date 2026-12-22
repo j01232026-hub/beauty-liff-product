@@ -5,7 +5,6 @@ import {
   formatBusinessHours,
   loadCatalogRows,
 } from "@/lib/customer-catalog";
-import { resolveHeaderBackground } from "@/lib/header-background";
 import {
   buildWallCategories,
   buildWallPortfolio,
@@ -14,9 +13,9 @@ import {
   INITIAL_PORTFOLIO_LIMIT,
   type WallShop,
 } from "@/lib/home-wall-data";
+import { buildCustomerHeaderShop } from "@/lib/customer-header";
 import { loadPublishedPortfolio } from "@/lib/portfolio";
 import { loadPublicProducts } from "@/lib/products";
-import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -57,37 +56,13 @@ export async function GET() {
     allPortfolio,
   );
 
-  const legacyParts = shopSettings.name.split(" ").filter(Boolean);
-  const brandName = shopSettings.nameEn
-    ? shopSettings.name
-    : (legacyParts[0] ?? shopSettings.name);
-  const brandEn = shopSettings.nameEn || legacyParts.slice(1).join(" ");
-
-  const headerBackground = resolveHeaderBackground({
-    enabled: shopSettings.headerBgEnabled,
-    source: shopSettings.headerBgSource,
-    imageUrl: shopSettings.headerBgImageUrl,
-    colors: {
-      primary: shopSettings.themeColor,
-      secondary: shopSettings.accentColor,
-      background: shopSettings.backgroundColor,
-      categoryColors: shopSettings.categoryColors,
-    },
-  });
-  const logoUrl = resolveShopLogoUrl({
-    source: shopSettings.logoSource,
-    customUrl: shopSettings.logoUrl,
-    builtinCode: shopSettings.logoBuiltin,
-  });
+  const headerShop = buildCustomerHeaderShop(shopSettings);
 
   const shop: WallShop = {
-    name: brandName,
-    nameEn: brandEn,
-    logoUrl,
+    ...headerShop,
     hours: formatBusinessHours(shopSettings.openTime, shopSettings.closeTime),
     address: shopSettings.address ?? "",
     phone: shopSettings.phone ?? "",
-    headerBgImageUrl: headerBackground?.imageUrl ?? "",
   };
 
   return NextResponse.json(

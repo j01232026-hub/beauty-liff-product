@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LineLoginButton } from "@/components/line-auth-provider";
+import {
+  CustomerBottomNav,
+  CustomerHeader,
+  useSmartHeader,
+} from "@/components/customer-frame";
 import type {
   WallCategory,
   WallPortfolio,
@@ -10,7 +14,6 @@ import type {
 } from "@/lib/home-wall-data";
 import type { ProductMode, PublicProduct } from "@/lib/products";
 import { toggleFavoriteAction, type FavoriteItemType } from "./favorites-actions";
-import CustomerAvatar from "./customer-avatar";
 import styles from "./page.module.css";
 
 const PORTFOLIO_PAGE_SIZE = 12;
@@ -163,64 +166,7 @@ export default function HomeWall({
   });
   const [toast, setToast] = useState<string | null>(null);
   const [favoritePending, setFavoritePending] = useState<Record<string, boolean>>({});
-  const [headerHidden, setHeaderHidden] = useState(false);
-  const [failedHeaderBgUrl, setFailedHeaderBgUrl] = useState<string | null>(
-    null,
-  );
-  const showHeaderBg =
-    Boolean(shop.headerBgImageUrl) &&
-    failedHeaderBgUrl !== shop.headerBgImageUrl;
-
-  // 智慧收放：往下滑超過門檻收起表頭與分類膠囊，往上滑超過門檻立刻彈回；頂部永遠顯示
-  useEffect(() => {
-    const HIDE_THRESHOLD = 16; // 小距離門檻，避免手指微動造成抖動
-    const TOP_OFFSET = 8; // 距離頂部這段以內一律顯示
-    let lastY = Math.max(0, window.scrollY);
-    let accumulated = 0;
-    let ticking = false;
-
-    const update = () => {
-      ticking = false;
-      const y = Math.max(0, window.scrollY);
-      const delta = y - lastY;
-      lastY = y;
-
-      if (y <= TOP_OFFSET) {
-        accumulated = 0;
-        setHeaderHidden(false);
-        return;
-      }
-
-      if (Math.abs(delta) < 1) return;
-
-      // 同方向累加、反向重新累計，避免交替微幅移動觸發切換
-      if (
-        (delta > 0 && accumulated >= 0) ||
-        (delta < 0 && accumulated <= 0)
-      ) {
-        accumulated += delta;
-      } else {
-        accumulated = delta;
-      }
-
-      if (accumulated > HIDE_THRESHOLD) {
-        accumulated = 0;
-        setHeaderHidden(true);
-      } else if (accumulated < -HIDE_THRESHOLD) {
-        accumulated = 0;
-        setHeaderHidden(false);
-      }
-    };
-
-    const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(update);
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  const headerHidden = useSmartHeader();
 
   const showToast = (message: string) => {
     setToast(message);
@@ -503,8 +449,6 @@ export default function HomeWall({
     return { left, right };
   }, [items]);
 
-  const firstChar = Array.from(shop.name.trim())[0] ?? "店";
-
   const handleSelectCategory = (categoryId: string) => {
     setActiveCategory(categoryId);
     setActiveTag(null);
@@ -516,77 +460,7 @@ export default function HomeWall({
 
   return (
     <div className={styles.page}>
-      <div
-        className={`${styles.topBar} ${
-          headerHidden ? styles.topBarHidden : ""
-        }`}
-      >
-        <header
-          className={`${styles.header} ${
-            showHeaderBg ? styles.headerWithBg : ""
-          }`}
-        >
-          {showHeaderBg && (
-            <div className={styles.headerBgLayer} aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={shop.headerBgImageUrl}
-                alt=""
-                decoding="async"
-                fetchPriority="high"
-                className={styles.headerBgImage}
-                onError={() => setFailedHeaderBgUrl(shop.headerBgImageUrl)}
-              />
-              <span className={styles.headerBgOverlay} />
-            </div>
-          )}
-          <div className={styles.headerInner}>
-            <div className={styles.brand}>
-              {shop.logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={shop.logoUrl}
-                  alt={shop.name}
-                  width={44}
-                  height={44}
-                  decoding="async"
-                  className={styles.logoImage}
-                />
-              ) : (
-                <span className={styles.logoBadge} aria-hidden="true">
-                  {firstChar}
-                </span>
-              )}
-              <div className={styles.brandText}>
-                <p className={`${styles.brandName} ${styles.serif}`}>
-                  {shop.name}
-                </p>
-                {shop.nameEn && (
-                  <p className={styles.brandEn}>{shop.nameEn}</p>
-                )}
-              </div>
-            </div>
-
-            {customer ? (
-              // 原生連結：確保每次進入都向伺服器取得最新資料
-              <a
-                href="/wallet"
-                className={styles.accountLink}
-                aria-label={`會員錢包，${customer.name || "會員"}`}
-              >
-                <CustomerAvatar
-                  avatarUrl={customer.avatarUrl}
-                  alt={customer.name || "會員頭像"}
-                />
-              </a>
-            ) : (
-              <LineLoginButton className={styles.headerLoginButton}>
-                LINE 登入
-              </LineLoginButton>
-            )}
-          </div>
-        </header>
-
+      <CustomerHeader shop={shop} customer={customer} hidden={headerHidden}>
         <div className={styles.pills} role="group" aria-label="分類篩選">
           <button
             type="button"
@@ -635,7 +509,7 @@ export default function HomeWall({
             ))}
           </div>
         )}
-      </div>
+      </CustomerHeader>
 
       <main
         className={`${styles.main} ${showTagRow ? styles.mainWithTags : ""}`}
@@ -913,134 +787,11 @@ export default function HomeWall({
         />
       </main>
 
-      <nav className={styles.bottomNav} aria-label="主要導覽">
-        {toast && (
-          <p className={styles.toast} role="status">
-            {toast}
-          </p>
-        )}
-        <div className={styles.bottomNavInner}>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className={styles.navItemActive} aria-current="page">
-            <svg
-              viewBox="0 0 24 24"
-              width="22"
-              height="22"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 10.5 12 3l9 7.5" />
-              <path d="M5 9.5V21h14V9.5" />
-            </svg>
-            <span>首頁</span>
-          </a>
-
-          {productMode === "off" ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-              <a href="/services" className={styles.navItem}>
-                <svg
-                  viewBox="0 0 24 24"
-                  width="22"
-                  height="22"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 6h16M4 12h16M4 18h10" />
-                </svg>
-                <span>服務價目</span>
-              </a>
-            </>
-          ) : (
-            <>
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-              <a href="/products" className={styles.navItem}>
-                <svg
-                  viewBox="0 0 24 24"
-                  width="22"
-                  height="22"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5.5 8.5h13l-.8 10.2a1.5 1.5 0 0 1-1.5 1.3H7.8a1.5 1.5 0 0 1-1.5-1.3L5.5 8.5Z" />
-                  <path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" />
-                  <path d="M9.5 12.5h5" />
-                </svg>
-                <span>好物推薦</span>
-              </a>
-            </>
-          )}
-
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/services" className={styles.navCenter} aria-label="預約">
-            <span className={styles.centerCircle}>
-              <svg
-                viewBox="0 0 24 24"
-                width="24"
-                height="24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="5" width="18" height="16" rx="2" />
-                <path d="M3 10h18M8 3v4M16 3v4" />
-              </svg>
-            </span>
-            <span>預約</span>
-          </a>
-
-          <a href="/my-bookings" className={styles.navItem}>
-            <svg
-              viewBox="0 0 24 24"
-              width="22"
-              height="22"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-            <span>我的預約</span>
-          </a>
-
-          <a href="/wallet" className={styles.navItem}>
-            <svg
-              viewBox="0 0 24 24"
-              width="22"
-              height="22"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="8" r="3.5" />
-              <path d="M5 20a7 7 0 0 1 14 0" />
-            </svg>
-            <span>我</span>
-          </a>
-        </div>
-      </nav>
+      <CustomerBottomNav
+        active="home"
+        productMode={productMode}
+        toast={toast}
+      />
     </div>
   );
 }

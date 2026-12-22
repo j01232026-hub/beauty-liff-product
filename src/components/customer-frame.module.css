@@ -1,0 +1,11 @@
+.frame {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 內容區避開固定表頭（表頭高 65px＋12px 呼吸空間） */
+.main {
+  padding-top: calc(77px + env(safe-area-inset-top, 0px));
+}
