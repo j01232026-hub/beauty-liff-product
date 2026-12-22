@@ -119,6 +119,13 @@
   min-width: 0;
 }
 
+@media (max-width: 899px) {
+  .content {
+    padding: 20px 16px 48px;
+    box-sizing: border-box;
+  }
+}
+
 /* 手機版：白卡內 5 個一排、兩頁橫向吸附滑動 */
 .mobileNavCard {
   margin: 8px 16px 0;
@@ -126,6 +133,11 @@
   background: var(--surface);
   border-radius: 18px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+/* 總覽頁：圖示格在今日卡下方；外距交给總覽頁的 20px 區塊間距 */
+.mobileNavCardInOverview {
+  margin: 0;
 }
 
 .mobilePager {

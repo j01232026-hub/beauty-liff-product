@@ -13,6 +13,7 @@ import {
 } from "@/lib/calendar";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import AdminNav from "./admin-nav";
 import styles from "./admin-overview.module.css";
 
 export const instant = false;
@@ -225,6 +226,13 @@ export default async function AdminPage() {
           </a>
         </div>
       </section>
+
+      <AdminNav
+        mobileOnly
+        depositPendingCount={badgeCounts.depositPending}
+        waitlistWaitingCount={badgeCounts.waitlistWaiting}
+        returnReminderCount={badgeCounts.returnReminder}
+      />
 
       <section className={styles.statsGrid} aria-label="本月與回客統計">
         <a href="/admin/calendar?view=month" className={styles.statCard}>

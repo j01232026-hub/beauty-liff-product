@@ -2,7 +2,7 @@
   width: 100%;
   max-width: 880px;
   margin: 0 auto;
-  padding: 20px 16px 48px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -113,10 +113,9 @@
 .statCard {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 4px;
   min-width: 0;
-  min-height: 96px;
   padding: 16px;
   background: var(--surface);
   border-radius: 16px;

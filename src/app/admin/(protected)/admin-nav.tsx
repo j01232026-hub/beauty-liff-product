@@ -192,14 +192,20 @@ export default function AdminNav({
   depositPendingCount = 0,
   waitlistWaitingCount = 0,
   returnReminderCount = 0,
+  mobileOnly = false,
 }: {
   depositPendingCount?: number;
   waitlistWaitingCount?: number;
   returnReminderCount?: number;
+  mobileOnly?: boolean;
 }) {
   const pathname = usePathname();
   const pagerRef = useRef<HTMLDivElement | null>(null);
   const [page, setPage] = useState(0);
+  // 總覽頁的行動版圖示格放在今日卡下方，由總覽頁自己渲染；
+  // 其他後台頁面維持由外框渲染在表頭下方。
+  const showMobileNav = mobileOnly || pathname !== "/admin";
+  const showDesktopNav = !mobileOnly;
   const toneClasses = [
     styles.tonePeach,
     styles.toneSage,
@@ -234,13 +240,20 @@ export default function AdminNav({
 
   return (
     <>
-      <div className={styles.mobileNavCard}>
+      {showMobileNav && (
         <div
-          ref={pagerRef}
-          className={styles.mobilePager}
-          onScroll={handleScroll}
-          aria-label="後台功能選單"
+          className={
+            mobileOnly
+              ? `${styles.mobileNavCard} ${styles.mobileNavCardInOverview}`
+              : styles.mobileNavCard
+          }
         >
+          <div
+            ref={pagerRef}
+            className={styles.mobilePager}
+            onScroll={handleScroll}
+            aria-label="後台功能選單"
+          >
           {PAGES.map((links, pageIndex) => (
             <div
               key={pageIndex}
@@ -283,57 +296,60 @@ export default function AdminNav({
             </div>
           ))}
         </div>
-        <div className={styles.pagerIndicators}>
-          {PAGES.map((_, index) => (
-            <button
-              key={index}
-              type="button"
-              className={styles.pagerIndicatorButton}
-              aria-label={`切換到第 ${index + 1} 頁`}
-              aria-pressed={page === index}
-              onClick={() => goToPage(index)}
-            >
-              <span
-                className={
-                  page === index ? styles.pagerLineActive : styles.pagerLine
-                }
-              />
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <aside className={styles.desktopNav} aria-label="後台導覽">
-        <nav className={styles.desktopNavList}>
-          {LINKS.map((link, index) => {
-            const active = isActivePath(pathname, link);
-            const badgeCount = badgeFor(link);
-            return (
-              // 原生連結：確保切換頁面時重新向伺服器取得最新設定與資料
-              <a
-                key={link.href}
-                href={link.href}
-                aria-current={active ? "page" : undefined}
-                className={
-                  active ? styles.desktopLinkActive : styles.desktopLink
-                }
+          <div className={styles.pagerIndicators}>
+            {PAGES.map((_, index) => (
+              <button
+                key={index}
+                type="button"
+                className={styles.pagerIndicatorButton}
+                aria-label={`切換到第 ${index + 1} 頁`}
+                aria-pressed={page === index}
+                onClick={() => goToPage(index)}
               >
                 <span
-                  className={`${styles.desktopIconCircle} ${toneClasses[index % toneClasses.length]}`}
+                  className={
+                    page === index ? styles.pagerLineActive : styles.pagerLine
+                  }
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {showDesktopNav && (
+        <aside className={styles.desktopNav} aria-label="後台導覽">
+          <nav className={styles.desktopNavList}>
+            {LINKS.map((link, index) => {
+              const active = isActivePath(pathname, link);
+              const badgeCount = badgeFor(link);
+              return (
+                // 原生連結：確保切換頁面時重新向伺服器取得最新設定與資料
+                <a
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    active ? styles.desktopLinkActive : styles.desktopLink
+                  }
                 >
-                  <NavIcon name={link.icon} />
-                </span>
-                <span className={styles.desktopLabel}>{link.label}</span>
-                {badgeCount > 0 && (
-                  <span className={styles.desktopBadge}>
-                    {formatBadgeCount(badgeCount)}
+                  <span
+                    className={`${styles.desktopIconCircle} ${toneClasses[index % toneClasses.length]}`}
+                  >
+                    <NavIcon name={link.icon} />
                   </span>
-                )}
-              </a>
-            );
-          })}
-        </nav>
-      </aside>
+                  <span className={styles.desktopLabel}>{link.label}</span>
+                  {badgeCount > 0 && (
+                    <span className={styles.desktopBadge}>
+                      {formatBadgeCount(badgeCount)}
+                    </span>
+                  )}
+                </a>
+              );
+            })}
+          </nav>
+        </aside>
+      )}
     </>
   );
 }
