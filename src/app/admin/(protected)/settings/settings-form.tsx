@@ -373,53 +373,6 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
       </section>
 
       <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>圖像與連結</h2>
-        <div className={styles.fieldGroup}>
-          <ShopLogoField
-            source={logoState.source}
-            customUrl={logoState.customUrl}
-            builtinCode={logoState.builtinCode}
-            activePalette={activeLogoPalette}
-            shopName={name}
-            shopNameEn={nameEn}
-            themePrimary={primary}
-            themeBackground={background}
-            onSelectCustom={(url) =>
-              setLogoState({
-                source: "custom",
-                customUrl: url,
-                builtinCode: "",
-              })
-            }
-            onSelectBuiltin={(code) =>
-              setLogoState({
-                source: "builtin",
-                customUrl: "",
-                builtinCode: code,
-              })
-            }
-            onRemove={() =>
-              setLogoState({
-                source: "none",
-                customUrl: "",
-                builtinCode: "",
-              })
-            }
-          />
-          <label className={styles.field}>
-            <span>Messenger 連結</span>
-            <input
-              name="messenger_url"
-              type="url"
-              defaultValue={initial.messengerUrl}
-              className={styles.input}
-              placeholder="https://m.me/...（可留空）"
-            />
-          </label>
-        </div>
-      </section>
-
-      <section className={styles.card}>
         <h2 className={styles.sectionTitle}>候補名單</h2>
         <p className={styles.sectionHint}>
           客人候補到空位後，需在此期限內完成認領，逾時自動釋出給下一位。
@@ -838,6 +791,53 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
               ))}
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>圖像與連結</h2>
+        <div className={styles.fieldGroup}>
+          <ShopLogoField
+            source={logoState.source}
+            customUrl={logoState.customUrl}
+            builtinCode={logoState.builtinCode}
+            activePalette={activeLogoPalette}
+            shopName={name}
+            shopNameEn={nameEn}
+            themePrimary={primary}
+            themeBackground={background}
+            onSelectCustom={(url) =>
+              setLogoState({
+                source: "custom",
+                customUrl: url,
+                builtinCode: "",
+              })
+            }
+            onSelectBuiltin={(code) =>
+              setLogoState({
+                source: "builtin",
+                customUrl: "",
+                builtinCode: code,
+              })
+            }
+            onRemove={() =>
+              setLogoState({
+                source: "none",
+                customUrl: "",
+                builtinCode: "",
+              })
+            }
+          />
+          <label className={styles.field}>
+            <span>Messenger 連結</span>
+            <input
+              name="messenger_url"
+              type="url"
+              defaultValue={initial.messengerUrl}
+              className={styles.input}
+              placeholder="https://m.me/...（可留空）"
+            />
+          </label>
         </div>
       </section>
 
