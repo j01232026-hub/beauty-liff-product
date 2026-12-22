@@ -121,7 +121,7 @@ export default function CalendarView(props: CalendarViewProps) {
   const selectedParsed = parseDateString(selectedDate);
   const selectedWeekday = selectedParsed?.weekday ?? 0;
   const selectedLabel = selectedParsed
-    ? `${selectedParsed.month} 月 ${selectedParsed.day} 日　週${WEEKDAY_LABELS[selectedParsed.weekday]}`
+    ? `${selectedParsed.month}月${selectedParsed.day}日 星期${WEEKDAY_LABELS[selectedParsed.weekday]}`
     : selectedDate;
 
   const appointmentsByDate = new Map<string, number>();
@@ -146,6 +146,13 @@ export default function CalendarView(props: CalendarViewProps) {
     selectedStaffId === "all"
       ? props.staff
       : props.staff.filter((member) => member.id === selectedStaffId);
+  const isClosedDay =
+    props.closedWeekdays.includes(selectedWeekday) ||
+    (props.staff.length > 0 &&
+      props.staff.every(
+        (member) =>
+          !findWorkingHour(props.hours, member.id, selectedWeekday)?.isWorking,
+      ));
 
   const defaultStaff = filteredStaff[0] ?? props.staff[0] ?? null;
   const defaultHourRow = defaultStaff
@@ -160,39 +167,48 @@ export default function CalendarView(props: CalendarViewProps) {
 
   return (
     <div className={`${styles.page} ${styles.dayPage}`}>
-      <div className={styles.topRow}>
-        <div>
-          <h1 className={styles.pageTitle}>行事曆</h1>
-          <p className={styles.pageSub}>{selectedLabel}</p>
-        </div>
-        <div className={styles.topActions}>
+      <div className={styles.titleRow}>
+        <h1 className={`${styles.pageTitle} ${styles.serif}`}>行事曆</h1>
+        <div className={styles.titleActions}>
           {/* 原生連結 */}
           <a
-            href={`/admin/calendar?date=${addDays(weekStart, -7)}`}
-            className={styles.weekArrow}
-            aria-label="上一週"
+            href={`/admin/calendar?date=${props.today}`}
+            className={styles.todayPill}
           >
-            ‹
-          </a>
-          {/* 原生連結 */}
-          <a
-            href={`/admin/calendar?date=${addDays(weekStart, 7)}`}
-            className={styles.weekArrow}
-            aria-label="下一週"
-          >
-            ›
+            今天
           </a>
           {/* 原生連結 */}
           <a
             href={`/admin/calendar?view=month&date=${selectedDate}`}
-            className={styles.viewSwitch}
+            className={styles.monthSwitch}
           >
             月檢視
           </a>
         </div>
       </div>
 
-      <div className={styles.weekStripWrap}>
+      <section className={styles.dateCard}>
+        <div className={styles.dateCardHead}>
+          <h2 className={styles.dateLabel}>{selectedLabel}</h2>
+          <div className={styles.weekNav}>
+            {/* 原生連結 */}
+            <a
+              href={`/admin/calendar?date=${addDays(weekStart, -7)}`}
+              className={styles.weekArrow}
+              aria-label="上一週"
+            >
+              ‹
+            </a>
+            {/* 原生連結 */}
+            <a
+              href={`/admin/calendar?date=${addDays(weekStart, 7)}`}
+              className={styles.weekArrow}
+              aria-label="下一週"
+            >
+              ›
+            </a>
+          </div>
+        </div>
         <div className={styles.weekStrip}>
           {props.weekDays.map((date) => {
             const parsed = parseDateString(date);
@@ -219,20 +235,18 @@ export default function CalendarView(props: CalendarViewProps) {
                 </span>
                 <span className={styles.dayNum}>{parsed.day}</span>
                 <span className={styles.dayDots} aria-hidden="true">
-                  {[0, 1, 2].map((index) => (
-                    <span
-                      key={index}
-                      className={
-                        index < count ? styles.dayDot : styles.dayDotHidden
-                      }
-                    />
-                  ))}
+                  {count > 0 &&
+                    [0, 1, 2].map((index) =>
+                      index < Math.min(count, 3) ? (
+                        <span key={index} className={styles.dayDot} />
+                      ) : null,
+                    )}
                 </span>
               </button>
             );
           })}
         </div>
-      </div>
+      </section>
 
       {props.staff.length > 1 && (
         <div
@@ -274,12 +288,24 @@ export default function CalendarView(props: CalendarViewProps) {
         <p className={styles.empty}>
           目前沒有接客中的美容師，請先確認人員資料。
         </p>
+      ) : isClosedDay && dayAppointments.length === 0 ? (
+        <div className={styles.closedState}>
+          <p className={styles.closedStateTitle}>今日公休</p>
+          <p className={styles.closedStateText}>
+            今天為店家公休日，不提供預約時段。
+          </p>
+        </div>
       ) : (
         <>
+          {dayAppointments.length === 0 && !isClosedDay && (
+            <div className={styles.emptyState}>
+              <p className={styles.emptyStateTitle}>今天還沒有預約</p>
+              <p className={styles.emptyStateText}>
+                點下方「新增預約或卡時段」即可開始安排。
+              </p>
+            </div>
+          )}
           <div className={styles.mobileAgenda}>
-            {dayAppointments.length === 0 && (
-              <p className={styles.emptyHint}>今天還沒有預約</p>
-            )}
             {filteredStaff.map((member) => (
               <AgendaSection
                 key={member.id}
@@ -289,6 +315,7 @@ export default function CalendarView(props: CalendarViewProps) {
                 hours={props.hours}
                 appointments={dayAppointments}
                 blocks={dayBlocks}
+                closed={isClosedDay}
                 onOpenFree={(staffId, startMinutes) =>
                   setModal({
                     type: "menu",
@@ -325,10 +352,21 @@ export default function CalendarView(props: CalendarViewProps) {
                 <div className={styles.timeHead}>時間</div>
                 {filteredStaff.map((member) => (
                   <div key={member.id} className={styles.staffHead}>
-                    <p className={styles.staffHeadName}>{member.name}</p>
-                    <p className={styles.staffHeadShift}>
-                      {shiftLabel(props.hours, member.id, selectedWeekday)}
-                    </p>
+                    <span className={styles.staffHeadAvatar} aria-hidden="true">
+                      {Array.from(member.name)[0] ?? "美"}
+                    </span>
+                    <div className={styles.staffHeadInfo}>
+                      <p className={styles.staffHeadName}>{member.name}</p>
+                      <p className={styles.staffHeadShift}>
+                        {shiftLabel(props.hours, member.id, selectedWeekday)}・今天{" "}
+                        {
+                          dayAppointments.filter(
+                            (item) => item.staffId === member.id,
+                          ).length
+                        }{" "}
+                        筆
+                      </p>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -358,12 +396,14 @@ export default function CalendarView(props: CalendarViewProps) {
                     style={{ height: timelineHeight }}
                   >
                     {START_SLOTS.map((minutes) => {
-                      const working = shiftSlotIsWorking(
-                        props.hours,
-                        member.id,
-                        selectedWeekday,
-                        minutes,
-                      );
+                      const working =
+                        !isClosedDay &&
+                        shiftSlotIsWorking(
+                          props.hours,
+                          member.id,
+                          selectedWeekday,
+                          minutes,
+                        );
                       return (
                         <button
                           key={minutes}
@@ -606,6 +646,7 @@ function AgendaSection({
   hours,
   appointments,
   blocks,
+  closed,
   onOpenFree,
   onOpenAppointment,
   onOpenBlock,
@@ -616,6 +657,7 @@ function AgendaSection({
   hours: WorkingHourRow[];
   appointments: AppointmentItem[];
   blocks: BlockItem[];
+  closed: boolean;
   onOpenFree: (staffId: string, startMinutes: number) => void;
   onOpenAppointment: (appointment: AppointmentItem) => void;
   onOpenBlock: (block: BlockItem) => void;
@@ -684,7 +726,7 @@ function AgendaSection({
     for (const entry of occupancy) {
       if (entry.end <= cursor) continue;
       const start = Math.max(entry.start, cursor);
-      if (start > cursor) {
+      if (start > cursor && !closed) {
         entries.push({ kind: "free", start: cursor, end: start });
       }
       entries.push(
@@ -699,10 +741,15 @@ function AgendaSection({
       );
       cursor = entry.end;
     }
-    if (cursor < shift.end) {
+    if (cursor < shift.end && !closed) {
       entries.push({ kind: "free", start: cursor, end: shift.end });
     }
   }
+
+  const memberCount = appointments.filter(
+    (item) => item.staffId === member.id,
+  ).length;
+  const isWorking = !closed && Boolean(shift);
 
   return (
     <section className={styles.agendaSection}>
@@ -710,27 +757,29 @@ function AgendaSection({
         <span className={styles.agendaBadge} aria-hidden="true">
           {Array.from(member.name)[0] ?? "美"}
         </span>
-        <span className={styles.agendaStaffName}>{member.name}</span>
-        <span className={styles.agendaShift}>
-          {shiftLabel(hours, member.id, weekday)}
+        <div className={styles.agendaStaffInfo}>
+          <span className={styles.agendaStaffName}>{member.name}</span>
+          <span className={styles.agendaShift}>
+            {closed ? "今日公休" : shiftLabel(hours, member.id, weekday)}・今天{" "}
+            {memberCount} 筆
+          </span>
+        </div>
+        <span className={isWorking ? styles.statusOn : styles.statusOff}>
+          {isWorking ? "接客中" : "休假"}
         </span>
       </div>
 
-      {shift && shift.start > DAY_START_MINUTES && (
+      {shift && !closed && shift.start > DAY_START_MINUTES && (
         <p className={styles.outsideHours}>
           營業時間外（{formatMinutes(DAY_START_MINUTES)}–
           {formatMinutes(shift.start)}）
         </p>
       )}
 
-      {shift ? (
+      {shift && entries.length > 0 ? (
         <div className={styles.agendaList}>
           {entries.map((entry) => {
             if (entry.kind === "free") {
-              const durationHours = (entry.end - entry.start) / 60;
-              const hoursLabel = Number.isInteger(durationHours)
-                ? String(durationHours)
-                : durationHours.toFixed(1);
               return (
                 <div
                   key={`free-${entry.start}`}
@@ -739,16 +788,14 @@ function AgendaSection({
                   <span className={styles.agendaTime}>
                     {formatMinutes(entry.start)}
                   </span>
-                  <span className={styles.agendaRail} aria-hidden="true">
-                    <span className={styles.agendaDot} />
-                  </span>
                   <button
                     type="button"
                     className={styles.freeCard}
                     onClick={() => onOpenFree(member.id, entry.start)}
                   >
-                    <span className={styles.freeTitle}>
-                      空檔 {hoursLabel} 小時・點此新增
+                    <span className={styles.freeTitle}>空檔 · 點此新增</span>
+                    <span className={styles.freeMeta}>
+                      {formatMinutes(entry.start)}–{formatMinutes(entry.end)}
                     </span>
                   </button>
                 </div>
@@ -757,10 +804,6 @@ function AgendaSection({
 
             if (entry.kind === "appointment") {
               const item = entry.item;
-              const priceText =
-                item.priceSnapshot !== null
-                  ? `NT$ ${item.priceSnapshot.toLocaleString("zh-TW")}`
-                  : "—";
               return (
                 <div
                   key={item.id}
@@ -768,9 +811,6 @@ function AgendaSection({
                 >
                   <span className={styles.agendaTime}>
                     {formatMinutes(entry.start)}
-                  </span>
-                  <span className={styles.agendaRail} aria-hidden="true">
-                    <span className={styles.agendaDot} />
                   </span>
                   <button
                     type="button"
@@ -783,27 +823,41 @@ function AgendaSection({
                       if (!item.waitlistOffer) onOpenAppointment(item);
                     }}
                   >
-                    <span className={styles.agendaCardTitle}>
-                      {item.customerName}・{item.serviceName}
-                      {item.waitlistOffer && (
-                        <span className={styles.waitlistTag}>候補認領中</span>
-                      )}
-                      {!item.hasEmail && (
-                        <span className={styles.noEmailTag}>無 Email</span>
-                      )}
-                      {(item.depositStatus === "pending" ||
+                    <span className={styles.agendaCardMain}>
+                      <span className={styles.agendaCardTitle}>
+                        {item.customerName}・{item.serviceName}
+                      </span>
+                      <span className={styles.agendaCardMeta}>
+                        {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
+                        {item.source === "customer" ? "線上預約" : "手動預約"}
+                      </span>
+                      {(item.waitlistOffer ||
+                        !item.hasEmail ||
+                        item.depositStatus === "pending" ||
                         item.depositStatus === "submitted") && (
-                        <span className={styles.depositTag}>
-                          {item.depositStatus === "pending"
-                            ? "待付訂金"
-                            : "待核對訂金"}
+                        <span className={styles.agendaTags}>
+                          {item.waitlistOffer && (
+                            <span className={styles.waitlistTag}>候補認領中</span>
+                          )}
+                          {!item.hasEmail && (
+                            <span className={styles.noEmailTag}>無 Email</span>
+                          )}
+                          {(item.depositStatus === "pending" ||
+                            item.depositStatus === "submitted") && (
+                            <span className={styles.depositTag}>
+                              {item.depositStatus === "pending"
+                                ? "待付訂金"
+                                : "待核對訂金"}
+                            </span>
+                          )}
                         </span>
                       )}
                     </span>
-                    <span className={styles.agendaCardMeta}>
-                      {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
-                      {priceText}
-                    </span>
+                    {item.source === "customer" && (
+                      <span className={styles.statusPill}>
+                        {STATUS_LABELS[item.status]}
+                      </span>
+                    )}
                   </button>
                 </div>
               );
@@ -818,20 +872,20 @@ function AgendaSection({
                 <span className={styles.agendaTime}>
                   {formatMinutes(entry.start)}
                 </span>
-                <span className={styles.agendaRail} aria-hidden="true">
-                  <span className={styles.agendaDot} />
-                </span>
                 <button
                   type="button"
                   className={styles.agendaBlockCard}
                   onClick={() => onOpenBlock(block)}
                 >
-                  <span className={styles.agendaCardTitle}>
-                    {block.title}
-                    {block.staffId === null ? "（全店）" : ""}
-                  </span>
-                  <span className={styles.agendaCardMeta}>
-                    {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・卡時段
+                  <span className={styles.agendaCardMain}>
+                    <span className={styles.agendaCardTitle}>
+                      {block.title}
+                      {block.staffId === null ? "（全店）" : ""}
+                    </span>
+                    <span className={styles.agendaCardMeta}>
+                      {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
+                      卡時段
+                    </span>
                   </span>
                 </button>
               </div>
@@ -839,10 +893,12 @@ function AgendaSection({
           })}
         </div>
       ) : (
-        <p className={styles.agendaOff}>今日未排班</p>
+        <p className={styles.agendaOff}>
+          {closed ? "今日公休" : "今日休假"}
+        </p>
       )}
 
-      {shift && shift.end < DAY_END_MINUTES && (
+      {shift && !closed && shift.end < DAY_END_MINUTES && (
         <p className={styles.outsideHours}>
           營業時間外（{formatMinutes(shift.end)}–
           {formatMinutes(DAY_END_MINUTES)}）
@@ -873,41 +929,42 @@ function MonthView(props: CalendarViewProps) {
 
   return (
     <div className={styles.page}>
-      <div className={styles.topRow}>
-        <div>
-          <h1 className={styles.pageTitle}>行事曆</h1>
-          <p className={styles.pageSub}>{formatMonthLabel(props.monthDate)}</p>
+      <div className={styles.titleRow}>
+        <h1 className={`${styles.pageTitle} ${styles.serif}`}>行事曆</h1>
+        <div className={styles.titleActions}>
+          {/* 原生連結 */}
+          <a
+            href={`/admin/calendar?date=${props.selectedDate}`}
+            className={styles.monthSwitch}
+          >
+            日檢視
+          </a>
         </div>
-        {/* 原生連結 */}
-        <a
-          href={`/admin/calendar?date=${props.selectedDate}`}
-          className={styles.viewSwitch}
-        >
-          日檢視
-        </a>
       </div>
 
-      <div className={styles.monthNav}>
+      <section className={styles.monthNavCard}>
         {/* 原生連結 */}
         <a
           href={`/admin/calendar?view=month&date=${prevMonth}`}
-          className={styles.navArrow}
+          className={styles.monthArrow}
           aria-label="上個月"
         >
           ‹
         </a>
-        <p className={styles.monthLabel}>{formatMonthLabel(props.monthDate)}</p>
+        <p className={`${styles.monthLabel} ${styles.serif}`}>
+          {formatMonthLabel(props.monthDate)}
+        </p>
         {/* 原生連結 */}
         <a
           href={`/admin/calendar?view=month&date=${nextMonth}`}
-          className={styles.navArrow}
+          className={styles.monthArrow}
           aria-label="下個月"
         >
           ›
         </a>
-      </div>
+      </section>
 
-      <div className={styles.monthCard}>
+      <section className={styles.monthCard}>
         <div className={styles.monthWeekdays}>
           {["一", "二", "三", "四", "五", "六", "日"].map((label) => (
             <span key={label} className={styles.monthWeekday}>
@@ -919,6 +976,7 @@ function MonthView(props: CalendarViewProps) {
           {grid.map((cell) => {
             const status = statusByDate.get(cell.date);
             const isToday = cell.date === props.today;
+            const isSelected = cell.date === props.selectedDate;
             const classes = [
               styles.monthCell,
               !cell.inMonth ? styles.monthCellOutside : "",
@@ -927,7 +985,8 @@ function MonthView(props: CalendarViewProps) {
                 : status?.full
                   ? styles.monthCellFull
                   : "",
-              isToday ? styles.monthCellToday : "",
+              isToday && !isSelected ? styles.monthCellToday : "",
+              isSelected ? styles.monthCellSelected : "",
             ]
               .filter(Boolean)
               .join(" ");
@@ -955,7 +1014,7 @@ function MonthView(props: CalendarViewProps) {
             );
           })}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

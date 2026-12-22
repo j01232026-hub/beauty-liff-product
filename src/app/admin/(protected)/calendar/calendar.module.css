@@ -1,113 +1,156 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .dayPage {
-  padding-bottom: 92px;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
-.pageTitle {
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--color-cocoa);
-  line-height: 1.4;
+.serif {
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
 }
 
-.pageSub {
-  margin-top: 2px;
-  font-size: 15px;
-  color: var(--color-cocoa-soft);
-}
-
-.topRow {
+/* 標題列：行事曆襯線＋今天／月檢視膠囊 */
+.titleRow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.topActions {
+.pageTitle {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  color: var(--brand);
+}
+
+.titleActions {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  align-self: center;
 }
 
-.weekArrow {
+.todayPill,
+.monthSwitch {
+  position: relative;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  height: 34px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+/* 擴大可點擊區至 44px 高 */
+.todayPill::after,
+.monthSwitch::after,
+.weekArrow::after,
+.monthArrow::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
+.todayPill {
+  color: var(--brand);
+  background: var(--surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.todayPill:hover {
+  background: var(--soft);
+}
+
+.monthSwitch {
+  color: #ffffff;
+  background: var(--brand);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
+.monthSwitch:hover {
+  background: var(--brand-hover);
+}
+
+/* 日期卡 */
+.dateCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
+}
+
+.dateCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dateLabel {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--brand);
+}
+
+.weekNav {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weekArrow,
+.monthArrow {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   font-size: 20px;
   line-height: 1;
-  color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
+  color: var(--brand);
+  background: var(--soft);
+  border: none;
   border-radius: 50%;
   text-decoration: none;
   box-sizing: border-box;
 }
 
-.weekArrow:hover {
-  background: var(--color-latte);
-}
-
-.viewSwitch {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 18px;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
-  border-radius: 999px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.viewSwitch:hover {
-  background: var(--color-latte);
-}
-
-.weekStripWrap {
-  display: block;
-  width: 100%;
-}
-
-.navArrow {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  font-size: 24px;
-  line-height: 1;
-  color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
-  border-radius: 50%;
-  text-decoration: none;
-}
-
-.navArrow:hover {
-  background: var(--color-latte);
+.weekArrow:hover,
+.monthArrow:hover {
+  background: color-mix(in srgb, var(--brand-soft) 28%, var(--bg));
 }
 
 .weekStrip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
   width: 100%;
 }
 
@@ -115,117 +158,83 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 0;
+  justify-content: center;
+  gap: 1px;
   width: 100%;
   height: 64px;
   min-height: 64px;
-  padding: 5px 2px;
+  padding: 6px 2px;
   font-family: inherit;
-  color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-latte);
-  border-radius: 16px;
+  color: var(--brand);
+  background: transparent;
+  border: none;
+  border-radius: 14px;
   box-sizing: border-box;
   cursor: pointer;
+  transition: background-color 0.15s ease;
 }
 
 .dayButton:hover {
-  background: var(--color-latte);
-}
-
-.dayButtonToday {
-  border: 1.5px solid var(--color-cocoa);
-}
-
-.dayButtonSelected,
-.dayButtonSelected:hover {
-  color: #ffffff;
-  background: var(--color-cocoa);
-  border: 1.5px solid var(--color-cocoa);
+  background: var(--soft);
 }
 
 .dayWeek {
-  font-size: 15px;
-  line-height: 1.2;
-  opacity: 0.85;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-cocoa-soft);
 }
 
 .dayNum {
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .dayDots {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  height: 5px;
-}
-
-.dayDot,
-.dayDotHidden {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
+  gap: 3px;
+  height: 6px;
+  margin-top: 1px;
 }
 
 .dayDot {
-  background: var(--color-cocoa);
-}
-
-.dayButtonSelected .dayDot {
-  background: #ffffff;
-}
-
-.dayDotHidden {
-  background: transparent;
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  font-size: 15px;
-  color: var(--color-cocoa-soft);
-}
-
-.legendItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.legendSwatchCustomer,
-.legendSwatchManual,
-.legendSwatchBlock {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-}
-
-.legendSwatchCustomer {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
   background: var(--brand);
 }
 
-.legendSwatchManual {
-  background: var(--brand-soft);
+.dayButtonToday .dayNum {
+  color: var(--brand);
 }
 
-.legendSwatchBlock {
-  background: repeating-linear-gradient(
-    135deg,
-    #e7e2dd 0,
-    #e7e2dd 4px,
-    #f4f1ee 4px,
-    #f4f1ee 8px
-  );
-  border: 1px solid #d8d2cc;
+.dayButtonToday .dayDot {
+  background: var(--brand);
 }
 
-/* 人員切換膠囊 */
+.dayButtonSelected,
+.dayButtonSelected:hover {
+  background: var(--brand);
+  color: #ffffff;
+}
+
+.dayButtonSelected .dayWeek {
+  color: color-mix(in srgb, #ffffff 82%, transparent);
+}
+
+.dayButtonSelected .dayNum {
+  color: #ffffff;
+}
+
+.dayButtonSelected .dayDot {
+  background: color-mix(in srgb, #ffffff 82%, transparent);
+}
+
+/* 人員切換膠囊（多位接客人員時維持既有切換） */
 .staffSwitch {
   display: flex;
   align-items: center;
@@ -245,35 +254,69 @@
   flex: 0 0 auto;
   min-height: 44px;
   padding: 0 18px;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
   font-family: inherit;
+  border: none;
   border-radius: 999px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .staffPill {
-  color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
+  color: var(--brand);
+  background: var(--surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 6%, transparent);
 }
 
 .staffPill:hover {
-  background: var(--color-latte);
+  background: var(--soft);
 }
 
 .staffPillActive {
   color: #ffffff;
-  background: var(--color-cocoa);
-  border: 1px solid var(--color-cocoa);
-  font-weight: 500;
+  background: var(--brand);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
+/* 空狀態與公休 */
+.emptyState,
+.closedState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  text-align: center;
+}
+
+.emptyStateTitle,
+.closedStateTitle {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--brand);
+}
+
+.emptyStateText,
+.closedStateText {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+}
+
+.closedState {
+  background: color-mix(in srgb, var(--soft) 40%, var(--surface));
 }
 
 /* 手機日檢視：議程卡片清單 */
 .mobileAgenda {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .desktopTimeline {
@@ -289,60 +332,87 @@
 .agendaStaffHeader {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 2px 0;
+  gap: 10px;
 }
 
 .agendaBadge {
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--brand-soft);
-  color: #ffffff;
-  font-size: 15px;
+  background: color-mix(in srgb, var(--brand-soft) 20%, var(--surface));
+  color: var(--brand);
+  font-size: 16px;
   font-weight: 600;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+}
+
+.agendaStaffInfo {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .agendaStaffName {
   font-size: 16px;
-  font-weight: 600;
-  color: var(--color-cocoa);
-  line-height: 1.4;
+  font-weight: 700;
+  color: var(--brand);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agendaShift {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
+  line-height: 1.45;
+}
+
+.statusOn,
+.statusOff {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.4;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.statusOn {
+  color: color-mix(in srgb, var(--cat-3, #a8b99a) 34%, var(--brand));
+  background: color-mix(in srgb, var(--cat-3, #a8b99a) 42%, #ffffff);
+}
+
+.statusOff {
+  color: var(--color-cocoa-soft);
+  background: var(--soft);
 }
 
 .outsideHours {
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.5;
-  color: var(--muted);
-  padding: 2px 4px;
+  color: var(--color-cocoa-soft);
+  padding: 0 2px;
 }
 
 .agendaOff {
-  padding: 18px 16px;
-  font-size: 15px;
+  padding: 16px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--color-cocoa-soft);
-  background: var(--color-cream);
-  border: 1px dashed var(--color-blush);
-  border-radius: 16px;
-  text-align: center;
-}
-
-.emptyHint {
-  padding: 12px 16px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--color-cocoa-soft);
-  background: var(--color-cream);
+  background: color-mix(in srgb, var(--soft) 40%, var(--surface));
   border-radius: 14px;
   text-align: center;
 }
@@ -350,145 +420,179 @@
 .agendaList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .agendaRow {
   display: grid;
-  grid-template-columns: 44px 16px minmax(0, 1fr);
-  column-gap: 8px;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 10px;
   align-items: stretch;
 }
 
 .agendaTime {
-  width: 44px;
-  padding-top: 12px;
+  width: 40px;
+  padding-top: 13px;
   text-align: right;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--color-cocoa-soft);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.agendaRail {
-  position: relative;
+/* 四種議程卡片 */
+.freeCard,
+.agendaApptCustomer,
+.agendaApptManual,
+.agendaBlockCard {
   display: flex;
-  justify-content: center;
-}
-
-.agendaRail::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: -10px;
-  left: 50%;
-  width: 1px;
-  background: var(--color-blush);
-  transform: translateX(-50%);
-}
-
-.agendaRow:last-child .agendaRail::before {
-  bottom: 0;
-}
-
-.agendaDot {
-  position: relative;
-  z-index: 1;
-  width: 10px;
-  height: 10px;
-  margin-top: 17px;
-  border-radius: 50%;
-  background: var(--brand);
-}
-
-.agendaRowFree .agendaDot {
-  background: var(--surface);
-  border: 1.5px solid var(--color-blush);
-  box-sizing: border-box;
-}
-
-.agendaRowBlock .agendaDot {
-  background: #b6aaa2;
-}
-
-.freeCard {
-  display: flex;
-  align-items: center;
   width: 100%;
   min-width: 0;
   min-height: 56px;
-  padding: 10px 16px;
+  padding: 14px;
   font-family: inherit;
   text-align: left;
-  color: var(--color-cocoa-soft);
-  background: var(--surface);
-  border: 1.5px dashed var(--color-blush);
-  border-radius: 16px;
+  border-radius: 14px;
   cursor: pointer;
   box-sizing: border-box;
 }
 
+.freeCard {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--soft) 28%, var(--surface));
+  border: 1.5px dashed var(--line);
+}
+
 .freeCard:hover {
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--soft) 55%, var(--surface));
 }
 
 .freeTitle {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--brand);
+}
+
+.freeMeta {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-cocoa-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.agendaCardMain {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.5;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .agendaApptCustomer,
 .agendaApptManual,
 .agendaBlockCard {
-  display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
-  min-height: 64px;
-  padding: 16px;
-  font-family: inherit;
-  text-align: left;
-  border-radius: 18px;
-  cursor: pointer;
-  box-sizing: border-box;
-}
-
-.agendaApptCustomer,
-.agendaApptManual {
-  color: #ffffff;
+  justify-content: space-between;
+  gap: 10px;
   border: none;
 }
 
 .agendaApptCustomer {
+  color: #ffffff;
   background: var(--brand);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 18%, transparent);
 }
 
 .agendaApptManual {
-  background: var(--brand-soft);
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
 }
 
 .agendaBlockCard {
-  color: var(--color-cocoa);
-  border: 1px solid #d8d2cc;
+  color: var(--brand);
   background: repeating-linear-gradient(
     135deg,
-    #e7e2dd 0,
-    #e7e2dd 8px,
-    #f4f1ee 8px,
-    #f4f1ee 16px
+    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 0,
+    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 9px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 9px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 18px
   );
+  overflow: hidden;
 }
 
+.agendaCardTitle {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.agendaCardMeta {
+  font-size: 13px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--brand) 66%, var(--surface));
+  word-break: break-word;
+}
+
+.agendaApptCustomer .agendaCardTitle {
+  color: #ffffff;
+}
+
+.agendaApptCustomer .agendaCardMeta {
+  color: color-mix(in srgb, #ffffff 82%, transparent);
+}
+
+.agendaTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.statusPill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--brand);
+  background: var(--surface);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.waitlistTag,
 .noEmailTag,
+.depositTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--brand) 72%, var(--brand-soft));
+  background: color-mix(in srgb, var(--brand-soft) 20%, var(--surface));
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.agendaApptCustomer .waitlistTag,
+.agendaApptCustomer .noEmailTag,
+.agendaApptCustomer .depositTag {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.2);
+}
+
 .noEmailTagDetail {
   display: inline-block;
   margin-left: 6px;
@@ -499,32 +603,11 @@
   border-radius: 12px;
   white-space: nowrap;
   vertical-align: middle;
-}
-
-.noEmailTag {
-  color: var(--brand);
-  background: var(--surface);
-}
-
-.noEmailTagDetail {
   color: var(--color-cocoa-soft);
-  background: var(--color-cream);
+  background: var(--soft);
 }
 
-.agendaCardTitle {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.5;
-  word-break: break-word;
-}
-
-.agendaCardMeta {
-  font-size: 15px;
-  line-height: 1.5;
-  opacity: 0.9;
-  word-break: break-word;
-}
-
+/* 底部固定新增列 */
 .fabButton {
   position: fixed;
   left: 50%;
@@ -537,12 +620,12 @@
   padding: 0 20px;
   font-family: inherit;
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   color: #ffffff;
-  background: var(--color-cocoa);
+  background: var(--brand);
   border: none;
   border-radius: 999px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand) 28%, transparent);
   cursor: pointer;
 }
 
@@ -552,10 +635,9 @@
 
 /* 日檢視時間軸（桌機） */
 .timelineCard {
-  background: #ffffff;
-  border: 1px solid var(--color-latte);
-  border-radius: 18px;
-  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   overflow: hidden;
 }
 
@@ -570,42 +652,68 @@
 
 .dayHeader {
   display: grid;
-  background: var(--color-cream);
-  border-bottom: 1px solid var(--color-latte);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-soft);
 }
 
 .timeHead {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 10px 8px;
-  font-size: 15px;
+  padding: 12px 8px;
+  font-size: 12px;
   color: var(--color-cocoa-soft);
-  border-right: 1px solid var(--color-latte);
 }
 
 .staffHead {
-  padding: 10px 8px;
-  text-align: center;
-  border-right: 1px solid var(--color-latte);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px;
+  border-left: 1px solid var(--line-soft);
+  min-width: 0;
 }
 
-.staffHead:last-child {
-  border-right: none;
+.staffHeadAvatar {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-soft) 20%, var(--surface));
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+}
+
+.staffHeadInfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .staffHeadName {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--color-cocoa);
-  line-height: 1.4;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--brand);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .staffHeadShift {
-  margin-top: 2px;
-  font-size: 15px;
+  font-size: 12px;
   color: var(--color-cocoa-soft);
   line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dayBody {
@@ -613,29 +721,25 @@
 }
 
 .timeCol {
-  border-right: 1px solid var(--color-latte);
-  background: var(--color-cream);
+  border-right: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--soft) 24%, var(--surface));
 }
 
 .timeSlot {
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
-  padding: 2px 8px 0 0;
-  font-size: 15px;
+  padding: 3px 8px 0 0;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--color-cocoa-soft);
-  border-top: 1px solid var(--color-latte);
   box-sizing: border-box;
-}
-
-.timeSlot:first-child {
-  border-top: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .staffCol {
   position: relative;
-  border-right: 1px solid var(--color-latte);
+  border-right: 1px solid var(--line-soft);
 }
 
 .staffCol:last-child {
@@ -651,30 +755,23 @@
   padding: 0;
   margin: 0;
   border: none;
-  border-top: 1px solid var(--color-latte);
   box-sizing: border-box;
   cursor: pointer;
 }
 
 .slotHint {
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1;
-  color: var(--muted);
-  opacity: 0.6;
+  color: var(--color-cocoa-soft);
+  opacity: 0.5;
 }
 
 .slot:hover .slotHint {
   opacity: 1;
-  color: var(--color-cocoa-soft);
-}
-
-.slot:first-child,
-.slotOff:first-child {
-  border-top: none;
 }
 
 .slot {
-  background: #ffffff;
+  background: var(--surface);
 }
 
 .slot:hover {
@@ -682,14 +779,14 @@
 }
 
 .slotOff {
-  background: color-mix(in srgb, var(--ink-soft) 9%, #ffffff);
+  background: color-mix(in srgb, var(--ink-soft) 6%, var(--surface));
 }
 
 .slotOff:hover {
-  background: color-mix(in srgb, var(--ink-soft) 14%, #ffffff);
+  background: color-mix(in srgb, var(--ink-soft) 11%, var(--surface));
 }
 
-/* 占用卡片 */
+/* 桌機占用卡片 */
 .apptCustomer,
 .apptManual,
 .blockCard {
@@ -703,66 +800,62 @@
   padding: 6px 8px;
   font-family: inherit;
   text-align: left;
-  border-radius: 10px;
+  border: none;
+  border-radius: 12px;
   overflow: hidden;
   cursor: pointer;
   box-sizing: border-box;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-}
-
-.apptCustomer,
-.apptManual {
-  color: #ffffff;
-  border: none;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--brand) 12%, transparent);
 }
 
 .apptCustomer {
+  color: #ffffff;
   background: var(--brand);
 }
 
 .apptManual {
-  background: var(--brand-soft);
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
 }
 
 .blockCard {
-  color: var(--color-cocoa);
-  border: 1px solid #d8d2cc;
+  color: var(--brand);
   background: repeating-linear-gradient(
     135deg,
-    #e7e2dd 0,
-    #e7e2dd 8px,
-    #f4f1ee 8px,
-    #f4f1ee 16px
+    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 0,
+    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 8px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 8px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 16px
   );
 }
 
 .occTime {
-  font-size: 15px;
+  font-size: 12px;
   line-height: 1.3;
-  opacity: 0.9;
+  opacity: 0.85;
   white-space: nowrap;
 }
 
 .occTitle {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   line-height: 1.4;
   word-break: break-word;
 }
 
 .occSub {
-  font-size: 15px;
+  font-size: 12px;
   line-height: 1.3;
-  opacity: 0.88;
+  opacity: 0.85;
   word-break: break-word;
 }
 
 .empty,
 .notice {
   padding: 24px 18px;
-  background: #ffffff;
-  border: 1px solid var(--color-latte);
-  border-radius: 18px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   font-size: 15px;
   line-height: 1.7;
   color: var(--color-cocoa-soft);
@@ -771,93 +864,95 @@
 
 .notice {
   color: #8f4038;
-  border-color: #efd3cf;
-  background: #fbf0ee;
+  background: color-mix(in srgb, var(--brand-soft) 14%, var(--surface));
 }
 
 /* 月檢視 */
-.monthNav {
-  display: flex;
+.monthNavCard {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
 }
 
 .monthLabel {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--color-cocoa);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--brand);
   text-align: center;
+  line-height: 1.4;
 }
 
 .monthCard {
-  background: #ffffff;
-  border: 1px solid var(--color-latte);
-  border-radius: 18px;
-  box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
-  overflow: hidden;
+  padding: 12px 10px 14px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
 }
 
 .monthWeekdays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  background: var(--color-cream);
-  border-bottom: 1px solid var(--color-latte);
+  gap: 4px;
+  margin-bottom: 4px;
 }
 
 .monthWeekday {
-  padding: 10px 0;
+  padding: 4px 0;
   text-align: center;
-  font-size: 15px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--color-cocoa-soft);
 }
 
 .monthGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .monthCell {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 2px;
-  min-height: 46px;
-  padding: 4px 5px;
-  text-decoration: none;
-  color: var(--color-cocoa);
-  background: #ffffff;
-  border-right: 1px solid var(--color-latte);
-  border-bottom: 1px solid var(--color-latte);
-  box-sizing: border-box;
+  min-height: 52px;
   min-width: 0;
-  transition: background 0.15s ease;
-}
-
-.monthCell:nth-child(7n) {
-  border-right: none;
+  padding: 6px 2px 5px;
+  text-decoration: none;
+  color: var(--brand);
+  background: transparent;
+  border-radius: 14px;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
 }
 
 .monthCell:hover {
-  background: var(--surface-hover);
+  background: var(--soft);
 }
 
 .monthCellOutside {
-  opacity: 0.4;
+  opacity: 0.35;
 }
 
 /* 公休灰底 */
 .monthCellRest {
-  background: color-mix(in srgb, var(--ink-soft) 10%, var(--surface));
+  background: color-mix(in srgb, var(--ink-soft) 9%, var(--surface));
 }
 
 .monthCellRest:hover {
-  background: color-mix(in srgb, var(--ink-soft) 15%, var(--surface));
+  background: color-mix(in srgb, var(--ink-soft) 14%, var(--surface));
 }
 
-/* 滿：淡紅底 */
+/* 滿：主題輔色淺底 */
 .monthCellFull {
   background: color-mix(in srgb, var(--brand-soft) 26%, var(--surface));
 }
@@ -866,33 +961,42 @@
   background: color-mix(in srgb, var(--brand-soft) 34%, var(--surface));
 }
 
-/* 今天：深色底白字（放在最後覆蓋滿／休底色） */
-.monthCellToday,
-.monthCellToday:hover {
-  background: var(--color-cocoa);
+/* 今天非選中：主色字 */
+.monthCellToday {
+  color: var(--brand);
+}
+
+.monthCellToday .monthDay {
+  color: var(--brand);
+}
+
+/* 選中日：深色色塊 */
+.monthCellSelected,
+.monthCellSelected:hover {
+  background: var(--brand);
   color: #ffffff;
 }
 
-.monthCellToday .monthDay,
-.monthCellToday .monthCount {
+.monthCellSelected .monthDay,
+.monthCellSelected .monthCount {
   color: #ffffff;
 }
 
-.monthCellToday .monthBadgeRest {
+.monthCellSelected .monthBadgeRest {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.22);
-  border-color: transparent;
 }
 
-.monthCellToday .monthBadgeFull {
-  color: var(--color-cocoa);
+.monthCellSelected .monthBadgeFull {
+  color: var(--brand);
   background: #ffffff;
 }
 
 .monthDay {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
+  font-variant-numeric: tabular-nums;
 }
 
 .monthCellFooter {
@@ -901,8 +1005,8 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 2px 4px;
-  min-height: 20px;
+  gap: 1px 3px;
+  min-height: 16px;
 }
 
 .monthBadgeRest,
@@ -910,18 +1014,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
+  min-width: 18px;
   padding: 0 5px;
-  font-size: 15px;
-  line-height: 1.35;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
   border-radius: 999px;
   white-space: nowrap;
 }
 
 .monthBadgeRest {
-  color: #6f655e;
-  background: #eeeae6;
-  border: 1px solid #ddd6cf;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--ink-soft) 9%, var(--surface));
 }
 
 .monthBadgeFull {
@@ -930,7 +1034,7 @@
 }
 
 .monthCount {
-  font-size: 15px;
+  font-size: 11px;
   color: var(--color-cocoa-soft);
   line-height: 1.35;
   white-space: nowrap;
@@ -952,10 +1056,10 @@
   max-width: 500px;
   max-height: 88dvh;
   overflow-y: auto;
-  background: #ffffff;
-  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+  border-radius: 18px 18px 0 0;
   padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
-  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 -4px 24px color-mix(in srgb, var(--brand) 18%, transparent);
   box-sizing: border-box;
 }
 
@@ -968,16 +1072,18 @@
 }
 
 .sheetTitle {
-  font-size: 20px;
-  font-weight: 600;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--color-cocoa);
+  color: var(--brand);
   line-height: 1.4;
 }
 
 .sheetSub {
   margin-top: 2px;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-cocoa-soft);
   line-height: 1.5;
 }
@@ -990,11 +1096,11 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  font-size: 26px;
+  font-size: 24px;
   line-height: 1;
-  color: var(--color-cocoa);
-  background: var(--color-cream);
-  border: 1px solid var(--color-latte);
+  color: var(--brand);
+  background: var(--soft);
+  border: none;
   border-radius: 50%;
   cursor: pointer;
 }
@@ -1018,7 +1124,7 @@
 }
 
 .fieldLabel {
-  font-size: 15px;
+  font-size: 14px;
   color: var(--color-cocoa-soft);
 }
 
@@ -1036,9 +1142,9 @@
   padding: 10px 12px;
   font-size: 16px;
   font-family: inherit;
-  color: var(--color-cocoa);
-  background: var(--color-cream);
-  border: 1px solid var(--color-blush);
+  color: var(--brand);
+  background: color-mix(in srgb, var(--soft) 30%, var(--surface));
+  border: 1px solid var(--line-soft);
   border-radius: 12px;
   box-sizing: border-box;
 }
@@ -1051,33 +1157,31 @@
 .input:focus,
 .select:focus,
 .textarea:focus {
-  outline: 2px solid var(--color-blush);
+  outline: 2px solid color-mix(in srgb, var(--brand-soft) 55%, transparent);
   outline-offset: 1px;
-  border-color: var(--color-rose);
+  border-color: var(--brand-soft);
 }
 
 .hint {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--color-cocoa-soft);
 }
 
 .warning {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.6;
   color: #8a5a1f;
   background: #fdf4e3;
-  border: 1px solid #f0dab0;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 10px 12px;
 }
 
 .errorBox {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.6;
   color: #8f4038;
   background: #fbf0ee;
-  border: 1px solid #efd3cf;
   border-radius: 12px;
   padding: 12px 14px;
 }
@@ -1106,10 +1210,10 @@
   margin-top: 16px;
   padding: 0 14px;
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   color: #ffffff;
-  background: var(--color-cocoa);
-  border: 1px solid var(--color-cocoa);
+  background: var(--brand);
+  border: none;
   border-radius: 999px;
   text-decoration: none;
   box-sizing: border-box;
@@ -1129,17 +1233,17 @@
   padding: 0 14px;
   font-family: inherit;
   font-size: 16px;
-  font-weight: 500;
-  color: var(--color-cocoa);
+  font-weight: 600;
+  color: var(--brand);
   background: var(--surface);
-  border: 1px solid var(--color-blush);
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   box-sizing: border-box;
   cursor: pointer;
 }
 
 .waiveDepositButton:hover:not(:disabled) {
-  background: var(--color-latte);
+  background: var(--soft);
 }
 
 .waiveDepositButton:disabled {
@@ -1153,8 +1257,9 @@
   min-height: 48px;
   padding: 0 14px;
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   font-family: inherit;
+  border: none;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -1168,8 +1273,7 @@
 
 .primaryButton {
   color: #ffffff;
-  background: var(--color-cocoa);
-  border: 1px solid var(--color-cocoa);
+  background: var(--brand);
 }
 
 .primaryButton:hover:not(:disabled) {
@@ -1177,19 +1281,17 @@
 }
 
 .secondaryButton {
-  color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
+  color: var(--brand);
+  background: var(--soft);
 }
 
 .secondaryButton:hover:not(:disabled) {
-  background: var(--color-latte);
+  background: color-mix(in srgb, var(--brand-soft) 26%, var(--bg));
 }
 
 .dangerButton {
   color: #8f4038;
   background: #fbf0ee;
-  border: 1px solid #efd3cf;
 }
 
 .dangerButton:hover:not(:disabled) {
@@ -1206,7 +1308,7 @@
   display: flex;
   gap: 12px;
   padding: 10px 0;
-  border-top: 1px solid var(--color-latte);
+  border-top: 1px solid var(--line-soft);
 }
 
 .detailRow:first-child {
@@ -1216,7 +1318,7 @@
 
 .detailLabel {
   flex: 0 0 84px;
-  font-size: 15px;
+  font-size: 14px;
   color: var(--color-cocoa-soft);
   line-height: 1.6;
 }
@@ -1225,8 +1327,8 @@
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: 16px;
-  color: var(--color-cocoa);
+  font-size: 15px;
+  color: var(--brand);
   line-height: 1.6;
   word-break: break-word;
 }
@@ -1234,19 +1336,24 @@
 .confirmBox {
   margin-top: 16px;
   padding: 14px;
-  background: var(--color-cream);
-  border: 1px solid var(--color-latte);
+  background: color-mix(in srgb, var(--soft) 40%, var(--surface));
   border-radius: 14px;
 }
 
 .confirmText {
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.7;
-  color: var(--color-cocoa);
+  color: var(--brand);
 }
 
 .confirmBox .buttonRow {
   margin-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .fabButton {
+    left: calc(50% + 110px);
+  }
 }
 
 @media (min-width: 768px) {
@@ -1266,45 +1373,7 @@
   }
 
   .sheet {
-    border-radius: 22px;
+    border-radius: 18px;
     padding: 22px 22px;
   }
-}
-
-@media (max-width: 420px) {
-  .monthCell {
-    min-height: 46px;
-    padding: 4px 4px;
-  }
-
-  .dayButton {
-    height: 64px;
-    min-height: 64px;
-  }
-}
-
-.depositTag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.5;
-  color: #b4473c;
-  background: #fbe9e6;
-  border-radius: 999px;
-  vertical-align: middle;
-}
-
-.waitlistTag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.5;
-  color: #b4473c;
-  background: #fbe9e6;
-  border-radius: 999px;
-  vertical-align: middle;
 }
