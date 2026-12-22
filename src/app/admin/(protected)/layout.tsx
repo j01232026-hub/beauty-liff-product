@@ -1,7 +1,11 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import {
+  EMPTY_ADMIN_NAV_BADGE_COUNTS,
+  loadAdminNavBadgeCounts,
+} from "@/lib/admin-overview";
+import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { logoutAction } from "../actions";
 import AdminNav from "./admin-nav";
 import styles from "./admin.module.css";
@@ -17,40 +21,62 @@ export default async function AdminProtectedLayout({
   await requireAdmin();
 
   const shop = await getCurrentShopSettings();
-  let waitlistOfferedCount = 0;
-  if (shop) {
-    const supabase = getSupabaseAdmin();
-    if (supabase) {
-      try {
-        const { count } = await supabase
-          .from("waitlist_entries")
-          .select("id", { count: "exact", head: true })
-          .eq("shop_id", shop.id)
-          .eq("status", "offered");
-        waitlistOfferedCount = count ?? 0;
-      } catch {
-        waitlistOfferedCount = 0;
-      }
-    }
-  }
+  const badgeCounts = shop
+    ? await loadAdminNavBadgeCounts(shop.id)
+    : EMPTY_ADMIN_NAV_BADGE_COUNTS;
+  const brandName = shop?.name?.trim() || "店家";
+  const firstChar = Array.from(brandName)[0] ?? "店";
+  const logoUrl = shop
+    ? resolveShopLogoUrl({
+        source: shop.logoSource,
+        customUrl: shop.logoUrl,
+        builtinCode: shop.logoBuiltin,
+      })
+    : "";
 
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <div>
-          {shop?.nameEn && <p className={styles.brandEn}>{shop.nameEn}</p>}
-          <p className={styles.title}>管理後台</p>
+        <div className={styles.headerInner}>
+          <div className={styles.brand}>
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt=""
+                width={40}
+                height={40}
+                decoding="async"
+                className={styles.brandLogo}
+              />
+            ) : (
+              <span className={styles.brandBadge} aria-hidden="true">
+                {firstChar}
+              </span>
+            )}
+            <div className={styles.brandText}>
+              <p className={`${styles.brandName} ${styles.serif}`}>
+                {brandName}
+              </p>
+              <p className={styles.brandSub}>管理後台</p>
+            </div>
+          </div>
+          <form action={logoutAction}>
+            <button type="submit" className={styles.logoutButton}>
+              登出
+            </button>
+          </form>
         </div>
-        <form action={logoutAction}>
-          <button type="submit" className={styles.logoutButton}>
-            登出
-          </button>
-        </form>
       </header>
 
-      <AdminNav waitlistOfferedCount={waitlistOfferedCount} />
-
-      {children}
+      <div className={styles.shell}>
+        <AdminNav
+          depositPendingCount={badgeCounts.depositPending}
+          waitlistWaitingCount={badgeCounts.waitlistWaiting}
+          returnReminderCount={badgeCounts.returnReminder}
+        />
+        <div className={styles.content}>{children}</div>
+      </div>
     </main>
   );
 }

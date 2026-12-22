@@ -1,0 +1,295 @@
+.overview {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.serif {
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+}
+
+/* 深色主卡 */
+.heroCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  background: var(--brand);
+  color: #ffffff;
+  border-radius: 18px;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.heroDate {
+  font-size: 13px;
+  line-height: 1.5;
+  color: color-mix(in srgb, #ffffff 80%, transparent);
+  letter-spacing: 0.02em;
+}
+
+.heroCount {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+}
+
+.heroEmpty {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  padding: 2px 0;
+}
+
+.heroNext {
+  font-size: 15px;
+  line-height: 1.55;
+  color: color-mix(in srgb, #ffffff 92%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.heroBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-top: 8px;
+}
+
+.heroMeta {
+  font-size: 13px;
+  line-height: 1.5;
+  color: color-mix(in srgb, #ffffff 78%, transparent);
+}
+
+.heroButton {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--brand);
+  background: #ffffff;
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.heroButton:hover {
+  background: color-mix(in srgb, #ffffff 90%, var(--bg));
+}
+
+/* 三個小卡 */
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 96px;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  text-decoration: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.statCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand) 11%, transparent);
+}
+
+.statLabel {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-cocoa-soft);
+}
+
+.statValue {
+  font-size: clamp(15px, 4.2vw, 20px);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 接客人員卡 */
+.staffCard {
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.sectionTitle {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--brand);
+  margin-bottom: 6px;
+}
+
+.staffList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.staffItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.staffItem:first-child {
+  border-top: none;
+  padding-top: 6px;
+}
+
+.staffItem:last-child {
+  padding-bottom: 2px;
+}
+
+.staffMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.staffAvatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-soft) 20%, var(--surface));
+  color: var(--brand);
+  font-size: 16px;
+  font-weight: 600;
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+}
+
+.staffInfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.staffName {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--brand);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staffMeta {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
+.staffBadge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.staffBadgeOn {
+  color: color-mix(in srgb, var(--cat-3, #a8b99a) 34%, var(--brand));
+  background: color-mix(in srgb, var(--cat-3, #a8b99a) 42%, #ffffff);
+}
+
+.staffBadgeOff {
+  color: var(--color-cocoa-soft);
+  background: var(--soft);
+}
+
+.empty {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+  padding: 4px 0 2px;
+}
+
+.notice {
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  font-size: 15px;
+  line-height: 1.7;
+  color: #8f4038;
+}
+
+@media (min-width: 900px) {
+  .overview {
+    padding: 0 0 48px;
+  }
+
+  .heroCard {
+    padding: 16px;
+  }
+
+  .heroCount {
+    font-size: 36px;
+  }
+
+  .statValue {
+    font-size: 22px;
+  }
+}
