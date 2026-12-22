@@ -3,7 +3,6 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { invalidateShopSettingsCache } from "@/lib/shop-settings-server";
 import {
   deleteHeaderBackgroundByUrl,
   isHeaderBackgroundPublicUrl,
@@ -469,7 +468,6 @@ export async function updateShopSettingsAction(
     await deleteShopLogoByUrl(supabase, previousLogoUrl).catch(() => {});
   }
 
-  invalidateShopSettingsCache();
   updateTag("shop-settings");
   revalidatePath("/admin/settings");
   revalidatePath("/admin");

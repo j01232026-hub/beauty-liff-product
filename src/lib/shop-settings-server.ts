@@ -14,12 +14,6 @@ async function loadShopSettingsCached(): Promise<ShopSettings | null> {
   return loadShopSettings(supabase);
 }
 
-// 保留給後台 Server Action 呼叫：實際失效由 updateTag("shop-settings") 與
-// revalidatePath("/", "layout") 完成，這裡僅預留同步清理入口。
-export function invalidateShopSettingsCache() {
-  // no-op：店家設定已不維護程序內 TTL 快取，統一由 Next cache tag 失效
-}
-
 // 同一請求內（layout、generateMetadata、page）由 React cache 去重
 export const getCurrentShopSettings = cache(
   async (): Promise<ShopSettings | null> => loadShopSettingsCached(),
