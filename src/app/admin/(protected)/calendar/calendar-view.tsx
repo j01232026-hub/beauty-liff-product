@@ -179,13 +179,27 @@ export default function CalendarView(props: CalendarViewProps) {
           >
             今天
           </a>
-          {/* 原生連結 */}
-          <a
-            href={`/admin/calendar?view=month&date=${selectedDate}`}
-            className={styles.monthSwitch}
+          <div
+            className={styles.viewSegment}
+            role="group"
+            aria-label="行事曆檢視切換"
           >
-            月檢視
-          </a>
+            {/* 原生連結 */}
+            <a
+              href={`/admin/calendar?date=${selectedDate}`}
+              className={`${styles.viewSegmentOption} ${styles.viewSegmentOptionActive}`}
+              aria-current="page"
+            >
+              日檢視
+            </a>
+            {/* 原生連結 */}
+            <a
+              href={`/admin/calendar?view=month&date=${selectedDate}`}
+              className={styles.viewSegmentOption}
+            >
+              月檢視
+            </a>
+          </div>
         </div>
       </div>
 
@@ -934,13 +948,27 @@ function MonthView(props: CalendarViewProps) {
       <div className={styles.titleRow}>
         <h1 className={`${styles.pageTitle} ${styles.serif}`}>行事曆</h1>
         <div className={styles.titleActions}>
-          {/* 原生連結 */}
-          <a
-            href={`/admin/calendar?date=${props.selectedDate}`}
-            className={styles.monthSwitch}
+          <div
+            className={styles.viewSegment}
+            role="group"
+            aria-label="行事曆檢視切換"
           >
-            日檢視
-          </a>
+            {/* 原生連結 */}
+            <a
+              href={`/admin/calendar?date=${props.selectedDate}`}
+              className={styles.viewSegmentOption}
+            >
+              日檢視
+            </a>
+            {/* 原生連結 */}
+            <a
+              href={`/admin/calendar?view=month&date=${props.selectedDate}`}
+              className={`${styles.viewSegmentOption} ${styles.viewSegmentOptionActive}`}
+              aria-current="page"
+            >
+              月檢視
+            </a>
+          </div>
         </div>
       </div>
 

@@ -40,8 +40,7 @@
   gap: 8px;
 }
 
-.todayPill,
-.monthSwitch {
+.todayPill {
   position: relative;
   flex: 0 0 auto;
   display: inline-flex;
@@ -61,7 +60,6 @@
 
 /* 擴大可點擊區至 44px 高 */
 .todayPill::after,
-.monthSwitch::after,
 .weekArrow::after,
 .monthArrow::after {
   content: "";
@@ -79,13 +77,51 @@
   background: var(--soft);
 }
 
-.monthSwitch {
-  color: #ffffff;
-  background: var(--brand);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 18%, transparent);
+/* 分段檢視切換：淺色膠囊容器，目前模式深色底白字，另一模式透明底深字 */
+.viewSegment {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+  box-sizing: border-box;
 }
 
-.monthSwitch:hover {
+.viewSegmentOption {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--brand);
+  background: transparent;
+  text-decoration: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+/* 擴大可點擊區至 44px 高 */
+.viewSegmentOption::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+
+.viewSegmentOptionActive {
+  color: #ffffff;
+  background: var(--brand);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
+.viewSegmentOption[aria-current="page"]:hover {
   background: var(--brand-hover);
 }
 
