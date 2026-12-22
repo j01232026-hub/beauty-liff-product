@@ -1034,10 +1034,10 @@ export default function HomeWall({
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <rect x="3" y="6" width="18" height="14" rx="2" />
-              <path d="M3 10h18M16 15h2" />
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
             </svg>
-            <span>會員錢包</span>
+            <span>我</span>
           </a>
         </div>
       </nav>
