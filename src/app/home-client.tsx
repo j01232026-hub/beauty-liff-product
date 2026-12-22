@@ -7,12 +7,13 @@ import type {
   WallService,
   WallShop,
 } from "@/lib/home-wall-data";
-import type { PublicProduct } from "@/lib/products";
+import type { ProductMode, PublicProduct } from "@/lib/products";
 import HomeWall from "./home-wall";
 import styles from "./page.module.css";
 
 type HomeData = {
   shop: WallShop;
+  productMode?: ProductMode;
   categories: WallCategory[];
   services: WallService[];
   portfolio: WallPortfolio[];
@@ -147,6 +148,7 @@ export default function HomeClient() {
       services={data.services}
       portfolio={data.portfolio}
       initialPortfolioHasMore={data.hasMore}
+      productMode={data.productMode ?? "inventory"}
       portfolioTagsByCategory={data.portfolioTagsByCategory ?? {}}
       products={data.products ?? []}
       shop={data.shop}

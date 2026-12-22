@@ -93,6 +93,7 @@ export async function GET() {
   return NextResponse.json(
     {
       shop,
+      productMode: shopSettings.productMode,
       categories,
       services,
       portfolio,

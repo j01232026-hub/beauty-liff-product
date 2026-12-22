@@ -8,7 +8,7 @@ import type {
   WallService,
   WallShop,
 } from "@/lib/home-wall-data";
-import type { PublicProduct } from "@/lib/products";
+import type { ProductMode, PublicProduct } from "@/lib/products";
 import { toggleFavoriteAction, type FavoriteItemType } from "./favorites-actions";
 import CustomerAvatar from "./customer-avatar";
 import styles from "./page.module.css";
@@ -28,6 +28,7 @@ type HomeWallProps = {
   initialPortfolioHasMore?: boolean;
   portfolioTagsByCategory?: Record<string, string[]>;
   products?: PublicProduct[];
+  productMode?: ProductMode;
   shop: WallShop;
   customer?: WallCustomer | null;
   initialFavoriteKeys?: string[];
@@ -130,6 +131,7 @@ export default function HomeWall({
   initialPortfolioHasMore = false,
   portfolioTagsByCategory = {},
   products = [],
+  productMode = "inventory",
   shop,
   customer = null,
   initialFavoriteKeys = [],
@@ -937,23 +939,49 @@ export default function HomeWall({
             <span>首頁</span>
           </a>
 
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/services" className={styles.navItem}>
-            <svg
-              viewBox="0 0 24 24"
-              width="22"
-              height="22"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 6h16M4 12h16M4 18h10" />
-            </svg>
-            <span>服務價目</span>
-          </a>
+          {productMode === "off" ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/services" className={styles.navItem}>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 6h16M4 12h16M4 18h10" />
+                </svg>
+                <span>服務價目</span>
+              </a>
+            </>
+          ) : (
+            <>
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/products" className={styles.navItem}>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5.5 8.5h13l-.8 10.2a1.5 1.5 0 0 1-1.5 1.3H7.8a1.5 1.5 0 0 1-1.5-1.3L5.5 8.5Z" />
+                  <path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" />
+                  <path d="M9.5 12.5h5" />
+                </svg>
+                <span>好物推薦</span>
+              </a>
+            </>
+          )}
 
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href="/services" className={styles.navCenter} aria-label="預約">
