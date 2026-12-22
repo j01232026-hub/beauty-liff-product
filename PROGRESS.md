@@ -456,6 +456,11 @@
   - 正式站 `POST /api/auth/line` 對假 idToken 回 401 `verify_failed`，代表 Production 環境變數已生效、後端確實在呼叫 LINE verify API；待重新部署本修正後即可用正式 LINE 帳號登入。
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 通過。
 
+### M35 客人端表頭登入後只顯示 LINE 頭像
+- 登入後表頭改為只顯示 44px 圓形 LINE 頭像，不顯示姓名；點頭像進入 `/wallet` 會員錢包。
+- 未登入維持「LINE 登入」膠囊；其他頁面與功能不動，無 migration。
+- 通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。

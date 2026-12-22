@@ -413,9 +413,6 @@ export default function HomeWall({
                   avatarUrl={customer.avatarUrl}
                   alt={customer.name || "會員頭像"}
                 />
-                <span className={styles.accountName}>
-                  {customer.name || "會員"}
-                </span>
               </a>
             ) : (
               <LineLoginButton className={styles.headerLoginButton}>
