@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
+import { useGlobalLoading } from "@/components/global-loading";
 import styles from "./line-auth.module.css";
 
 type LiffSdk = {
@@ -263,6 +264,7 @@ export default function LineAuthProvider({
   children,
 }: LineAuthProviderProps) {
   const router = useRouter();
+  const { beginLoading } = useGlobalLoading();
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingToken, setPendingToken] = useState<string | null>(null);
@@ -328,6 +330,7 @@ export default function LineAuthProvider({
     }
     if (busy) return;
     setBusy(true);
+    const loading = beginLoading();
     try {
       const sdk = await initLiff(liffId, liffSdkUrl);
       if (!sdk.isLoggedIn()) {
@@ -360,9 +363,10 @@ export default function LineAuthProvider({
           : "LINE 登入暫時無法使用，請稍後再試。",
       );
     } finally {
+      loading.finish();
       setBusy(false);
     }
-  }, [busy, disabledMessage, enabled, liffId, liffSdkUrl, showNotice, submitIdToken]);
+  }, [beginLoading, busy, disabledMessage, enabled, liffId, liffSdkUrl, showNotice, submitIdToken]);
 
   const logout = useCallback(async () => {
     try {
@@ -395,6 +399,7 @@ export default function LineAuthProvider({
     startedResume.current = true;
     (async () => {
       setBusy(true);
+      const loading = beginLoading();
       try {
         if (params.get("error")) {
           console.warn(
@@ -449,10 +454,11 @@ export default function LineAuthProvider({
             : "LINE 登入暫時無法使用，請稍後再試。",
         );
       } finally {
+        loading.finish();
         setBusy(false);
       }
     })();
-  }, [enabled, liffId, liffSdkUrl, loggedIn, showNotice, submitIdToken]);
+  }, [beginLoading, enabled, liffId, liffSdkUrl, loggedIn, showNotice, submitIdToken]);
 
   const completePending = async (mode: "submit" | "skip") => {
     if (!pendingToken || modalBusy) return;
@@ -462,6 +468,7 @@ export default function LineAuthProvider({
     }
     setModalBusy(mode);
     setModalError(null);
+    const loading = beginLoading();
     try {
       const result = await postLineAuth("/api/auth/line/complete", {
         pendingToken,
@@ -487,6 +494,7 @@ export default function LineAuthProvider({
     } catch {
       setModalError("完成綁定失敗，請檢查網路後再試。");
     } finally {
+      loading.finish();
       setModalBusy(null);
     }
   };

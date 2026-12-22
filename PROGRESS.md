@@ -461,6 +461,20 @@
 - 未登入維持「LINE 登入」膠囊；其他頁面與功能不動，無 migration。
 - 通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。
 
+### M36 進入系統 Loading 畫面（店家設定動態主題）
+- **全站 Loading Provider**：新增 `src/components/global-loading.tsx`、`global-loading.module.css`，掛在根 layout、包住 `LineAuthProvider`；店名、Logo URL、主題色皆由店家設定計算（`shop.name`、`resolveShopLogoUrl`、根 layout 注入的 `--bg／--brand／--surface／--line`），不硬編碼「帑娜」。SSR 首次輸出即顯示 overlay，避免先白屏。
+- **樣式**：全屏主題背景色（`var(--bg)`）、中央 96px 圓形 Logo（內建 Logo 與上傳 Logo 皆用同一 `img`，圓形裁切）、店名襯線字、三點呼吸動畫（主題色，無轉圈圖示、無漸層）；後台路徑（`/admin` 開頭）自動加上「管理後台」字樣，與客人端共用同一套元件。
+- **時機與逾時**：首次載入、LIFF 初始化等待、登入驗證／手機綁定等待、後台登入送出皆呼叫 `beginLoading()`；換頁由既有頂部進度條處理（`route_progress_pending` 存在時不顯示全屏 Loading）。最短顯示 600ms、最長 8 秒自動隱藏並顯示「載入時間較長，請檢查網路後重新整理。」提示（10 秒自動消失）；React 尚未 hydration 時由 root layout inline script 8 秒強制隱藏並顯示 fallback 錯誤，不會卡死白屏。
+- **Logo 失敗／未設定**：無 Logo 時顯示店名首字圓形主題色塊；Logo 載入失敗（含 hydration 前已失敗）以 `onError` 與 ref 檢查 `complete && naturalWidth === 0` 即時切換首字色塊，不破圖。
+- **無障礙／動效**：`prefers-reduced-motion: reduce` 停用三點呼吸動畫與過場，改靜態顯示。
+- **驗證**：
+  - 實際 SSR 截圖：客人端首頁（主題底色＋內建 Logo＋「帑娜美學」＋三點）與後台登入頁（多「管理後台」字樣）。
+  - 截圖自檢（暫存預覽已刪除）：奶茶可可／鼠尾草綠／乾燥玫瑰／霧藍灰四套配色切換、四色內建 Logo、上傳自訂圖片 Logo、Logo 未設定＋後台字樣，Loading 樣式同步跟隨主題與 Logo 來源。
+  - 實際頁面阻擋 Logo 請求：React `onError`／ref 切換為「帑」首字圓形色塊，Console 無錯誤；hydration 無 mismatch。
+  - 首次載入時間軸：載入中顯示 overlay，總計約 600ms 後淡出；`prefers-reduced-motion` 下動畫名稱 `none`；設定 `route_progress_pending` 後站內換頁立即 `display:none`、不閃全屏 Loading。
+  - 阻擋 JS chunks 模擬未 hydration：1.5 秒仍顯示、8 秒後自動隱藏並出現逾時錯誤提示；LIFF 登入按鈕點擊後顯示全屏 Loading，失敗時按鈕與錯誤訊息正常恢復，overlay 至少顯示 600ms 後淡出。
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過。本次無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -475,4 +489,4 @@
 - `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql`：LINE 登入綁定（`customers.line_user_id` 唯一索引、`line_picture_url`）、候補 LINE 自動核准開關（`shops.waitlist_line_auto_approve` 預設 false）、`customer_favorites`、`notification_queue`、`line_push_logs`（可重複執行）；**待執行**。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；M34 修正 LINE 登入 LIFF SDK 網址、SDK 載入重試與逾時／錯誤訊息，已用 production 建置＋headless Chrome 驗證 SDK 載入與失敗後逾時恢復；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；M34 修正 LINE 登入 LIFF SDK 網址、SDK 載入重試與逾時／錯誤訊息，已用 production 建置＋headless Chrome 驗證 SDK 載入與失敗後逾時恢復；M35 客人端表頭登入後只顯示 LINE 頭像；M36 進入系統全屏 Loading 畫面（店家設定動態主題／Logo／店名、後台「管理後台」字樣、600ms 最短／8 秒逾時 fallback、Logo 失敗首字色塊、reduced-motion 靜態）；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**

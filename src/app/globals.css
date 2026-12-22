@@ -84,6 +84,36 @@ a[href][class*="customerCard"]:active {
   background-color: color-mix(in srgb, var(--surface) 92%, var(--brand)) !important;
 }
 
+/* 站內換頁（route_progress_pending）不顯示全屏 Loading，沿用頂部進度條 */
+html[data-skip-initial-loading="1"] #system-loading {
+  display: none !important;
+}
+
+/* React 尚未 hydrate 時，inline script 8 秒逾時 fallback 用 */
+.system-loading-fallback-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.system-loading-fallback-error {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 10001;
+  transform: translateX(-50%);
+  max-width: min(92vw, 440px);
+  padding: 12px 16px;
+  background: var(--surface);
+  color: #8f4038;
+  border: 1px solid #efd3cf;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  font-size: 14px;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+
 /* 換頁進度條與新頁面淡入 */
 .route-progress {
   position: fixed;
