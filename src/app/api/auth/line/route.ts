@@ -23,6 +23,22 @@ type Body = {
 };
 
 export async function POST(request: Request) {
+  try {
+    return await handlePost(request);
+  } catch (error) {
+    console.error("[line-auth] login handler failed", error);
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "system_error",
+        error: "LINE 登入服務暫時無法使用，請稍後再試。",
+      },
+      { status: 500 },
+    );
+  }
+}
+
+async function handlePost(request: Request) {
   const config = getLineLoginConfig();
   if (!config.enabled) {
     return NextResponse.json(
@@ -39,6 +55,10 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as Body;
+  console.info("[line-auth] login request", {
+    hasIdToken: typeof body.idToken === "string" && body.idToken.length > 0,
+    phoneProvided: Boolean(String(body.phone ?? "").trim()),
+  });
   const verified = await verifyLineIdToken(String(body.idToken ?? ""));
   if (!verified.ok) {
     return NextResponse.json(
@@ -69,6 +89,7 @@ export async function POST(request: Request) {
   }
   const shop = await loadActiveShop(supabase);
   if (!shop) {
+    console.error("[line-auth] active shop not found");
     return NextResponse.json(
       { ok: false, code: "system_error", error: "找不到店家資料。" },
       { status: 500 },
@@ -84,11 +105,15 @@ export async function POST(request: Request) {
   if (alreadyBound) {
     const cookieSet = await setCustomerSessionCookie(alreadyBound.id, shop.id);
     if (!cookieSet) {
+      console.error("[line-auth] session cookie not set (alreadyBound)");
       return NextResponse.json(
         { ok: false, code: "line_not_configured", error: "LINE 登入尚未設定，請稍後再試。" },
         { status: 503 },
       );
     }
+    console.info("[line-auth] stage=bound_existing", {
+      needsPhone: !alreadyBound.phone,
+    });
     return NextResponse.json({
       ok: true,
       connected: true,
@@ -103,6 +128,7 @@ export async function POST(request: Request) {
 
   // 尚未綁定且未帶手機：不先建立空客人，回傳暫存授權請客人補手機再完成綁定
   if (!phone) {
+    console.info("[line-auth] stage=pending_phone");
     const pendingToken = createLinePendingToken(
       {
         shopId: shop.id,
@@ -128,6 +154,9 @@ export async function POST(request: Request) {
     phone,
   });
   if (!resolved.ok) {
+    console.warn("[line-auth] stage=resolve_failed", {
+      code: resolved.code,
+    });
     return NextResponse.json(
       { ok: false, code: resolved.code, error: resolved.error },
       { status: resolved.code === "conflict" ? 409 : 500 },
@@ -138,11 +167,15 @@ export async function POST(request: Request) {
     shop.id,
   );
   if (!cookieSet) {
+    console.error("[line-auth] session cookie not set (resolved)");
     return NextResponse.json(
       { ok: false, code: "line_not_configured", error: "LINE 登入尚未設定，請稍後再試。" },
       { status: 503 },
     );
   }
+  console.info("[line-auth] stage=session_created", {
+    needsPhone: resolved.needsPhone,
+  });
   return NextResponse.json({
     ok: true,
     connected: true,

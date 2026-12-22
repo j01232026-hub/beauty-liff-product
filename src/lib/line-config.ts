@@ -3,7 +3,8 @@
 // 若公司 Provider 走不同 API base 也可以只改環境變數、不改程式）。
 
 const DEFAULT_LINE_API_BASE = "https://api.line.me";
-const DEFAULT_LIFF_SDK_URL = "https://static.line-sdc.com/liff/v2/liff.min.js";
+// LINE 官方 LIFF SDK v2 CDN（edge 路徑會自動更新到最新版）
+const DEFAULT_LIFF_SDK_URL = "https://static.line-scdn.net/liff/edge/2/sdk.js";
 
 function readEnv(name: string): string {
   return (process.env[name] ?? "").trim();

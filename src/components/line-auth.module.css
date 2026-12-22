@@ -160,15 +160,17 @@
   bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   z-index: 130;
   transform: translateX(-50%);
-  max-width: min(92vw, 420px);
-  padding: 10px 16px;
-  font-size: 13px;
-  line-height: 1.5;
+  width: max-content;
+  max-width: min(92vw, 440px);
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.6;
   text-align: center;
   color: #ffffff;
   background: color-mix(in srgb, var(--brand) 92%, #000000);
-  border-radius: 999px;
+  border-radius: 16px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  box-sizing: border-box;
 }
 
 @media (min-width: 600px) {

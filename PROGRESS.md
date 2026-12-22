@@ -441,6 +441,21 @@
   - 截圖自檢（500px 寬）：首頁表頭 LINE 登入膠囊與底部「會員錢包」連結、我的預約保留手機查詢＋LINE 登入按鈕、錢包未登入提示；另以暫存預覽（已刪除）檢查登入後錢包版面與待發送通知清單卡（已核准／未綁 LINE／失敗原因／額度等狀態）。
   - **待補驗證**：需先將 `20261222_0024_line_login_and_notification_queue.sql` 套用到 Supabase，並設定四個 LINE 環境變數後，才能實測測試 LINE 帳號登入綁定、我的預約／錢包本人資料、愛心持久化、登出、候補或手動佇列核准後 LINE 收到訊息、額度扣 1、未綁 LINE 不可發送等端到端流程。
 
+### M34 修正：LINE 登入卡在「登入中…」
+- **根因**：
+  1. LIFF SDK 預設網址寫錯（`https://static.line-sdc.com/liff/v2/liff.min.js`，網域不存在 NXDOMAIN），正式環境根本載不到 `window.liff`。
+  2. `loadLiffSdk` 沒有逾時機制，且失敗後重試會對已存在的失敗 `<script>` 重新掛 listener、沒有重新插入新 script，導致 Promise 永遠 pending、按鈕永久停在「登入中…」。
+  3. `liff.init`、`fetch`（後端驗證）與回首頁自動完成流程都缺少逾時／部分錯誤分支（idToken 為 null、LINE 取消授權時靜默結束），失敗時可能一直轉圈或沒有訊息。
+- **修正**：
+  - 改用 LINE 官方 LIFF SDK v2 CDN：`https://static.line-scdn.net/liff/edge/2/sdk.js`（可用 `NEXT_PUBLIC_LIFF_SDK_URL` 覆寫）。
+  - `loadLiffSdk`：重試先移除舊 script、8 秒載入逾時、失敗重置 promise；`liff.init` 10 秒逾時；`/api/auth/line`、`/api/auth/line/complete` 請求 15 秒逾時；所有錯誤顯示明確 toast 並重置按鈕，不再無限轉圈。
+  - 回首頁自動登入：檢查 `error` callback、`liff.isLoggedIn()`、`getIDToken()` 為空等情況，失敗時清除 `sessionStorage` 旗標與 URL callback 參數並顯示訊息；成功／需補手機時也清除殘留參數，避免重複觸發。
+  - 後端 `/api/auth/line` 與完成綁定 API 加上階段 logs（`login request`、`LINE verify ok/rejected`、`stage=bound_existing/pending_phone/session_created`、`resolve_failed` 等，不記錄 token 或密鑰），並包覆 try/catch 回傳友善 JSON；LINE verify 失敗／逾時會記錄原因到 Vercel Function Logs。
+- **驗證**：
+  - 以 dummy LIFF ID 建置 production server 並用 headless Chrome 實測：SDK 正確從 `https://static.line-scdn.net/liff/edge/2/sdk.js` 載入（`window.liff` 存在），`liff.init` 因測試 channel 不存在失敗後 1 秒內按鈕由「登入中…」恢復為「LINE 登入」並顯示「LINE 登入初始化失敗，請確認 LIFF Endpoint 與網域設定後再試。」；重試不會卡死。
+  - 正式站 `POST /api/auth/line` 對假 idToken 回 401 `verify_failed`，代表 Production 環境變數已生效、後端確實在呼叫 LINE verify API；待重新部署本修正後即可用正式 LINE 帳號登入。
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 通過。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -455,4 +470,4 @@
 - `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql`：LINE 登入綁定（`customers.line_user_id` 唯一索引、`line_picture_url`）、候補 LINE 自動核准開關（`shops.waitlist_line_auto_approve` 預設 false）、`customer_favorites`、`notification_queue`、`line_push_logs`（可重複執行）；**待執行**。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景、店家 Logo 上傳與內建 Logo、移除主視覺／LINE 連結死欄位、管理後台總覽與手機／電腦導航改版、店家設定頁版面縮短與固定儲存列、行事曆頁風格統一、客人清單頁風格統一、結帳頁與每日對帳頁風格統一、訂金核對頁與候補頁風格統一、回客清單頁風格統一、服務項目與分類合併為服務管理＋三層分類、全站互動回饋（按壓感、換頁進度條、按鈕忙碌狀態、觸控優化）、作品牆後台（清單＋編輯作品）風格統一、人員與班表頁＋客人詳情頁風格統一、作品牆標籤與價格顯示（後台＋客人端）、作品牆卡片版式與價格覆寫格式、作品卡自然高度與名稱列收緊、LINE 登入綁定＋緊急通知佇列（待發送通知）功能完成；M34 修正 LINE 登入 LIFF SDK 網址、SDK 載入重試與逾時／錯誤訊息，已用 production 建置＋headless Chrome 驗證 SDK 載入與失敗後逾時恢復；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**migration `supabase/migrations/20261222_0023_portfolio_feature_price_tags.sql` 已套用；M33 新增 `supabase/migrations/20261222_0024_line_login_and_notification_queue.sql` 待執行，執行並設定 LINE 環境變數後需再補一輪 LINE 登入／發送端到端實測。**

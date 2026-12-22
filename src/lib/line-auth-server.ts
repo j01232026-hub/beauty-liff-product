@@ -60,17 +60,32 @@ export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResu
       exp?: unknown;
       name?: unknown;
       picture?: unknown;
+      error?: unknown;
       error_description?: unknown;
     } | null;
 
     if (!response.ok || !data) {
+      console.warn("[line-auth] LINE verify rejected", {
+        status: response.status,
+        error: typeof data?.error === "string" ? data.error : undefined,
+        errorDescription:
+          typeof data?.error_description === "string"
+            ? data.error_description
+            : undefined,
+      });
       return { ok: false, error: "LINE 驗證失敗，請重新登入。" };
     }
     const lineUserId = typeof data.sub === "string" ? data.sub.trim() : "";
     if (!lineUserId) {
+      console.warn("[line-auth] LINE verify missing sub", {
+        status: response.status,
+      });
       return { ok: false, error: "LINE 驗證失敗，請重新登入。" };
     }
     if (typeof data.aud === "string" && data.aud !== config.channelId) {
+      console.warn("[line-auth] LINE verify aud mismatch", {
+        audType: "string",
+      });
       return { ok: false, error: "LINE 驗證頻道不符，請聯絡店家。" };
     }
     if (
@@ -78,12 +93,17 @@ export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResu
       Array.isArray(data.aud) &&
       !data.aud.includes(config.channelId)
     ) {
+      console.warn("[line-auth] LINE verify aud mismatch", {
+        audType: "array",
+      });
       return { ok: false, error: "LINE 驗證頻道不符，請聯絡店家。" };
     }
     if (typeof data.exp === "number" && data.exp * 1000 <= Date.now()) {
+      console.warn("[line-auth] LINE verify token expired");
       return { ok: false, error: "LINE 登入已過期，請重新登入。" };
     }
 
+    console.info("[line-auth] LINE verify ok");
     return {
       ok: true,
       lineUserId,
@@ -93,7 +113,20 @@ export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResu
           : "LINE 會員",
       pictureUrl: typeof data.picture === "string" ? data.picture : "",
     };
-  } catch {
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "UnknownError";
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[line-auth] LINE verify request failed", {
+      apiBase: config.apiBase,
+      errorName: name,
+      message,
+    });
+    if (name === "TimeoutError" || name === "AbortError") {
+      return {
+        ok: false,
+        error: "LINE 驗證服務逾時，請稍後再試。",
+      };
+    }
     return { ok: false, error: "LINE 驗證服務暫時無法使用，請稍後再試。" };
   }
 }

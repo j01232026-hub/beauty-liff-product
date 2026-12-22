@@ -36,6 +36,9 @@ type LineAuthContextValue = {
 };
 
 const LineAuthContext = createContext<LineAuthContextValue | null>(null);
+const SDK_LOAD_TIMEOUT_MS = 8000;
+const LIFF_INIT_TIMEOUT_MS = 10000;
+const AUTH_REQUEST_TIMEOUT_MS = 15000;
 
 export function useLineAuth(): LineAuthContextValue {
   const value = useContext(LineAuthContext);
@@ -56,29 +59,113 @@ type LoginApiResponse = {
 
 let liffScriptPromise: Promise<void> | null = null;
 
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  timeoutMessage: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(timeoutMessage));
+    }, ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        window.clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+function clearLineCallbackParams() {
+  if (typeof window === "undefined") return;
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    for (const key of [
+      "code",
+      "state",
+      "liff.state",
+      "error",
+      "error_description",
+    ]) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.history.replaceState(
+        {},
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function loadLiffSdk(src: string): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (window.liff) return Promise.resolve();
   if (liffScriptPromise) return liffScriptPromise;
 
   liffScriptPromise = new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[data-line-liff="true"]',
-    );
-    const script = existing ?? document.createElement("script");
-    const handleLoad = () => resolve();
-    const handleError = () => {
-      liffScriptPromise = null;
-      reject(new Error("LINE SDK 載入失敗"));
+    // 重試時先移除上次失敗的 script，避免對已失敗節點掛 listener 而永遠 pending
+    document
+      .querySelectorAll('script[data-line-liff="true"]')
+      .forEach((node) => node.remove());
+
+    const script = document.createElement("script");
+    let settled = false;
+    let timer = 0;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (error) {
+        liffScriptPromise = null;
+        script.remove();
+        reject(error);
+      } else {
+        resolve();
+      }
     };
-    script.addEventListener("load", handleLoad, { once: true });
-    script.addEventListener("error", handleError, { once: true });
-    if (!existing) {
-      script.src = src;
-      script.async = true;
-      script.dataset.lineLiff = "true";
-      document.head.appendChild(script);
-    }
+
+    timer = window.setTimeout(() => {
+      finish(
+        new Error("LINE 登入程式載入逾時，請檢查網路後再試。"),
+      );
+    }, SDK_LOAD_TIMEOUT_MS);
+
+    script.addEventListener(
+      "load",
+      () => {
+        if (window.liff) {
+          finish();
+        } else {
+          finish(new Error("LINE 登入程式載入失敗，請稍後再試。"));
+        }
+      },
+      { once: true },
+    );
+    script.addEventListener(
+      "error",
+      () => {
+        finish(new Error("LINE 登入程式載入失敗，請檢查網路後再試。"));
+      },
+      { once: true },
+    );
+
+    script.src = src;
+    script.async = true;
+    script.dataset.lineLiff = "true";
+    document.head.appendChild(script);
   });
   return liffScriptPromise;
 }
@@ -86,8 +173,22 @@ function loadLiffSdk(src: string): Promise<void> {
 async function initLiff(liffId: string, sdkUrl: string): Promise<LiffSdk> {
   await loadLiffSdk(sdkUrl);
   const sdk = window.liff;
-  if (!sdk) throw new Error("LINE SDK 載入失敗");
-  await sdk.init({ liffId });
+  if (!sdk) throw new Error("LINE 登入程式載入失敗，請稍後再試。");
+  try {
+    await withTimeout(
+      sdk.init({ liffId }),
+      LIFF_INIT_TIMEOUT_MS,
+      "LINE 登入初始化逾時，請稍後再試。",
+    );
+  } catch (error) {
+    console.error("[line-auth] liff.init failed", error);
+    if (error instanceof Error && error.message.includes("逾時")) {
+      throw error;
+    }
+    throw new Error(
+      "LINE 登入初始化失敗，請確認 LIFF Endpoint 與網域設定後再試。",
+    );
+  }
   return sdk;
 }
 
@@ -95,14 +196,53 @@ async function postLineAuth(
   path: string,
   body: Record<string, unknown>,
 ): Promise<LoginApiResponse> {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await response.json().catch(() => null)) as LoginApiResponse | null;
-  if (!data) return { ok: false, error: "LINE 登入失敗，請稍後再試。" };
-  return data;
+  const controller = new AbortController();
+  const timer = window.setTimeout(
+    () => controller.abort(),
+    AUTH_REQUEST_TIMEOUT_MS,
+  );
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    const data = (await response.json().catch(() => null)) as
+      | LoginApiResponse
+      | null;
+    if (!data) {
+      return {
+        ok: false,
+        error:
+          response.status >= 500
+            ? "LINE 登入服務暫時無法使用，請稍後再試。"
+            : `LINE 登入失敗（HTTP ${response.status}）。`,
+      };
+    }
+    if (!response.ok && data.ok !== false) {
+      return {
+        ok: false,
+        error: `LINE 登入失敗（HTTP ${response.status}）。`,
+      };
+    }
+    return data;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return {
+        ok: false,
+        error: "LINE 登入驗證逾時，請檢查網路後再試。",
+      };
+    }
+    console.error("[line-auth] request failed", error);
+    return {
+      ok: false,
+      error: "無法連線至 LINE 登入服務，請檢查網路後再試。",
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 type LineAuthProviderProps = {
@@ -135,7 +275,7 @@ export default function LineAuthProvider({
   const showNotice = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
   }, []);
 
   useEffect(() => {
@@ -145,26 +285,38 @@ export default function LineAuthProvider({
   }, []);
 
   const submitIdToken = useCallback(
-    async (idToken: string) => {
+    async (
+      idToken: string,
+    ): Promise<"connected" | "needsPhone" | "error"> => {
       const result = await postLineAuth("/api/auth/line", { idToken });
       if (!result.ok) {
         showNotice(result.error ?? "LINE 登入失敗，請稍後再試。");
-        return;
+        return "error";
       }
       if (result.needsPhone && result.pendingToken) {
+        try {
+          sessionStorage.removeItem("line_login_pending");
+        } catch {
+          // ignore
+        }
+        clearLineCallbackParams();
         setPendingToken(result.pendingToken);
         setPhone("");
         setModalError(null);
-        return;
-      }
-      try {
-        sessionStorage.removeItem("line_login_pending");
-      } catch {
-        // ignore
+        return "needsPhone";
       }
       if (result.connected) {
+        try {
+          sessionStorage.removeItem("line_login_pending");
+        } catch {
+          // ignore
+        }
+        clearLineCallbackParams();
         window.location.reload();
+        return "connected";
       }
+      showNotice("LINE 登入未完成，請重新登入。");
+      return "error";
     },
     [showNotice],
   );
@@ -178,24 +330,35 @@ export default function LineAuthProvider({
     setBusy(true);
     try {
       const sdk = await initLiff(liffId, liffSdkUrl);
-      try {
-        sessionStorage.setItem("line_login_pending", "1");
-      } catch {
-        // ignore
-      }
       if (!sdk.isLoggedIn()) {
+        try {
+          sessionStorage.setItem("line_login_pending", "1");
+        } catch {
+          // ignore
+        }
         sdk.login({ redirectUri: window.location.href });
         return;
       }
       const idToken = sdk.getIDToken();
       if (!idToken) {
-        setBusy(false);
-        showNotice("無法取得 LINE 驗證資訊，請重新登入。");
+        showNotice(
+          "無法取得 LINE 驗證資訊（idToken），請確認 LIFF 已開啟 OpenID Connect，或重新登入 LINE 後再試。",
+        );
         return;
       }
       await submitIdToken(idToken);
-    } catch {
-      showNotice("LINE 登入暫時無法使用，請稍後再試。");
+    } catch (error) {
+      try {
+        sessionStorage.removeItem("line_login_pending");
+      } catch {
+        // ignore
+      }
+      console.error("[line-auth] login failed", error);
+      showNotice(
+        error instanceof Error && error.message
+          ? error.message
+          : "LINE 登入暫時無法使用，請稍後再試。",
+      );
     } finally {
       setBusy(false);
     }
@@ -211,7 +374,8 @@ export default function LineAuthProvider({
     router.refresh();
   }, [router]);
 
-  // 從 LINE 授權頁導回後，自動以 LIFF idToken 換取後端 session
+  // 從 LINE 授權頁導回後，自動以 LIFF idToken 換取後端 session；
+  // 每一步都有逾時與錯誤訊息，失敗會清除暫存旗標與 callback 參數，避免無限等待。
   useEffect(() => {
     if (!enabled || !liffId || loggedIn || startedResume.current) return;
     let pending = false;
@@ -220,20 +384,72 @@ export default function LineAuthProvider({
     } catch {
       pending = false;
     }
+    const params = new URLSearchParams(window.location.search);
     const hasCallbackParams =
-      /[?&](code|state|liff\.state)=/.test(window.location.search);
+      params.has("code") ||
+      params.has("state") ||
+      params.has("liff.state") ||
+      params.has("error");
     if (!pending && !hasCallbackParams) return;
 
     startedResume.current = true;
     (async () => {
+      setBusy(true);
       try {
+        if (params.get("error")) {
+          console.warn(
+            "[line-auth] callback returned error",
+            params.get("error"),
+          );
+          try {
+            sessionStorage.removeItem("line_login_pending");
+          } catch {
+            // ignore
+          }
+          clearLineCallbackParams();
+          showNotice("LINE 登入已取消或未完成，請重新登入。");
+          return;
+        }
         const sdk = await initLiff(liffId, liffSdkUrl);
-        if (!sdk.isLoggedIn()) return;
+        if (!sdk.isLoggedIn()) {
+          try {
+            sessionStorage.removeItem("line_login_pending");
+          } catch {
+            // ignore
+          }
+          clearLineCallbackParams();
+          showNotice("LINE 登入未完成，請重新點擊 LINE 登入。");
+          return;
+        }
         const idToken = sdk.getIDToken();
-        if (!idToken) return;
+        if (!idToken) {
+          try {
+            sessionStorage.removeItem("line_login_pending");
+          } catch {
+            // ignore
+          }
+          clearLineCallbackParams();
+          showNotice(
+            "無法取得 LINE 驗證資訊（idToken），請確認 LIFF 已開啟 OpenID Connect 後再試。",
+          );
+          return;
+        }
         await submitIdToken(idToken);
-      } catch {
-        showNotice("LINE 登入暫時無法使用，請稍後再試。");
+      } catch (error) {
+        console.error("[line-auth] resume failed", error);
+        try {
+          sessionStorage.removeItem("line_login_pending");
+        } catch {
+          // ignore
+        }
+        clearLineCallbackParams();
+        showNotice(
+          error instanceof Error && error.message
+            ? error.message
+            : "LINE 登入暫時無法使用，請稍後再試。",
+        );
+      } finally {
+        setBusy(false);
       }
     })();
   }, [enabled, liffId, liffSdkUrl, loggedIn, showNotice, submitIdToken]);

@@ -16,6 +16,22 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 export const instant = false;
 
 export async function POST(request: Request) {
+  try {
+    return await handlePost(request);
+  } catch (error) {
+    console.error("[line-auth] complete handler failed", error);
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "system_error",
+        error: "完成 LINE 綁定時發生錯誤，請稍後再試。",
+      },
+      { status: 500 },
+    );
+  }
+}
+
+async function handlePost(request: Request) {
   const config = getLineLoginConfig();
   if (!config.enabled) {
     return NextResponse.json(
@@ -82,6 +98,9 @@ export async function POST(request: Request) {
     phone,
   });
   if (!resolved.ok) {
+    console.warn("[line-auth] complete resolve_failed", {
+      code: resolved.code,
+    });
     return NextResponse.json(
       { ok: false, code: resolved.code, error: resolved.error },
       { status: resolved.code === "conflict" ? 409 : 500 },
@@ -92,11 +111,15 @@ export async function POST(request: Request) {
     shop.id,
   );
   if (!cookieSet) {
+    console.error("[line-auth] complete session cookie not set");
     return NextResponse.json(
       { ok: false, code: "line_not_configured", error: "LINE 登入尚未設定，請稍後再試。" },
       { status: 503 },
     );
   }
+  console.info("[line-auth] complete session_created", {
+    needsPhone: resolved.needsPhone,
+  });
   return NextResponse.json({
     ok: true,
     connected: true,
