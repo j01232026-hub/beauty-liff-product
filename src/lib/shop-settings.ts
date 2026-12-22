@@ -1,5 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  normalizeHeaderBackgroundSource,
+  normalizeHeaderBannerId,
+  resolveHeaderBannerId,
+} from "./header-background";
+import {
   DEFAULT_THEME,
   normalizeCategoryColors,
   normalizeHex,
@@ -44,6 +49,10 @@ export type ShopSettings = {
   peakAllowDepositHold: boolean;
   peakAllowCourseVoucher: boolean;
   waitlistClaimHours: number;
+  headerBgEnabled: boolean;
+  headerBgSource: "builtin" | "custom" | "off";
+  headerBgBuiltin: string;
+  headerBgImageUrl: string;
 };
 
 type Row = Record<string, unknown>;
@@ -53,6 +62,26 @@ function text(value: unknown): string {
 }
 
 function mapRow(row: Row): ShopSettings {
+  const themeColor = normalizeHex(text(row.theme_color), DEFAULT_THEME.primary);
+  const accentColor = normalizeHex(
+    text(row.accent_color),
+    DEFAULT_THEME.secondary,
+  );
+  const backgroundColor = normalizeHex(
+    text(row.background_color),
+    DEFAULT_THEME.background,
+  );
+  const categoryColors = normalizeCategoryColors(
+    Array.isArray(row.category_colors)
+      ? row.category_colors.map((color) => String(color))
+      : null,
+  );
+  const themeColors = {
+    primary: themeColor,
+    secondary: accentColor,
+    background: backgroundColor,
+    categoryColors,
+  };
   return {
     id: String(row.id ?? ""),
     name: text(row.name),
@@ -66,20 +95,10 @@ function mapRow(row: Row): ShopSettings {
           .map((day) => Number(day))
           .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
       : [],
-    themeColor: normalizeHex(text(row.theme_color), DEFAULT_THEME.primary),
-    accentColor: normalizeHex(
-      text(row.accent_color),
-      DEFAULT_THEME.secondary,
-    ),
-    backgroundColor: normalizeHex(
-      text(row.background_color),
-      DEFAULT_THEME.background,
-    ),
-    categoryColors: normalizeCategoryColors(
-      Array.isArray(row.category_colors)
-        ? row.category_colors.map((color) => String(color))
-        : null,
-    ),
+    themeColor,
+    accentColor,
+    backgroundColor,
+    categoryColors,
     logoUrl: text(row.logo_url),
     heroImageUrl: text(row.hero_image_url),
     lineOaUrl: text(row.line_oa_url),
@@ -118,6 +137,13 @@ function mapRow(row: Row): ShopSettings {
       const value = Number(row.waitlist_claim_hours);
       return Number.isInteger(value) && value > 0 ? value : 2;
     })(),
+    headerBgEnabled: row.header_bg_enabled !== false,
+    headerBgSource: normalizeHeaderBackgroundSource(row.header_bg_source),
+    headerBgBuiltin:
+      row.header_bg_builtin === undefined || row.header_bg_builtin === null
+        ? resolveHeaderBannerId(themeColors)
+        : normalizeHeaderBannerId(row.header_bg_builtin),
+    headerBgImageUrl: text(row.header_bg_image_url),
   };
 }
 
@@ -127,7 +153,7 @@ export async function loadShopSettings(
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours",
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })
@@ -138,7 +164,23 @@ export async function loadShopSettings(
     return extended.data ? mapRow(extended.data as Row) : null;
   }
 
-  // 尚未執行 migration 時退回舊欄位，其餘使用預設主題，確保前台仍可運作
+  // 尚未執行最新 migration 時，先退回沒有表頭背景欄位的完整設定，
+  // 表頭背景採預設值（開啟＋內建背景），確保前台仍可運作。
+  const previous = await supabase
+    .from("shops")
+    .select(
+      "id, name, name_en, phone, address, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, hero_image_url, line_oa_url, messenger_url, topup_plans, notification_confirm, notification_reminder, notification_aftercare, notification_entitlement_expiry, contact_email, return_visit_days, peak_mode, peak_start_date, peak_end_date, peak_deposit_amount, peak_deposit_due_hours, bank_name, bank_code, bank_account, bank_account_name, peak_deposit_waive_members, peak_allow_stored_value, peak_allow_deposit_hold, peak_allow_course_voucher, waitlist_claim_hours",
+    )
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!previous.error) {
+    return previous.data ? mapRow(previous.data as Row) : null;
+  }
+
+  // 更早期 migration 尚未執行時再退回最小欄位，其餘使用預設主題
   const legacy = await supabase
     .from("shops")
     .select(

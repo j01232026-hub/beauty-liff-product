@@ -25,6 +25,7 @@ export type WallShop = {
   hours: string;
   address: string;
   phone: string;
+  headerBgImageUrl: string;
 };
 
 export type WallPortfolio = {
@@ -129,6 +130,12 @@ export default function HomeWall({
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<string | null>(null);
   const [headerHidden, setHeaderHidden] = useState(false);
+  const [failedHeaderBgUrl, setFailedHeaderBgUrl] = useState<string | null>(
+    null,
+  );
+  const showHeaderBg =
+    Boolean(shop.headerBgImageUrl) &&
+    failedHeaderBgUrl !== shop.headerBgImageUrl;
 
   // 智慧收放：往下滑超過門檻收起表頭與分類膠囊，往上滑超過門檻立刻彈回；頂部永遠顯示
   useEffect(() => {
@@ -276,7 +283,25 @@ export default function HomeWall({
           headerHidden ? styles.topBarHidden : ""
         }`}
       >
-        <header className={styles.header}>
+        <header
+          className={`${styles.header} ${
+            showHeaderBg ? styles.headerWithBg : ""
+          }`}
+        >
+          {showHeaderBg && (
+            <div className={styles.headerBgLayer} aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={shop.headerBgImageUrl}
+                alt=""
+                decoding="async"
+                fetchPriority="high"
+                className={styles.headerBgImage}
+                onError={() => setFailedHeaderBgUrl(shop.headerBgImageUrl)}
+              />
+              <span className={styles.headerBgOverlay} />
+            </div>
+          )}
           <div className={styles.headerInner}>
             <div className={styles.brand}>
               {shop.logoUrl ? (

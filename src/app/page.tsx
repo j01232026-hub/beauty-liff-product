@@ -5,7 +5,9 @@ import {
   getCategoryPath,
   getPublicCatalogCached,
 } from "@/lib/customer-catalog";
+import { resolveHeaderBackground } from "@/lib/header-background";
 import { formatServicePrice } from "@/lib/price-format";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import HomeWall, {
   type WallCategory,
   type WallPortfolio,
@@ -21,6 +23,7 @@ export default async function Home() {
   await connection();
 
   const result = await getPublicCatalogCached();
+  const shopSettings = await getCurrentShopSettings();
 
   if (!result.ok) {
     return (
@@ -89,6 +92,20 @@ export default async function Home() {
     : (legacyParts[0] ?? shop.name);
   const brandEn = shop.name_en || legacyParts.slice(1).join(" ");
 
+  const headerBackground = shopSettings
+    ? resolveHeaderBackground({
+        enabled: shopSettings.headerBgEnabled,
+        source: shopSettings.headerBgSource,
+        imageUrl: shopSettings.headerBgImageUrl,
+        colors: {
+          primary: shopSettings.themeColor,
+          secondary: shopSettings.accentColor,
+          background: shopSettings.backgroundColor,
+          categoryColors: shopSettings.categoryColors,
+        },
+      })
+    : null;
+
   const wallShop: WallShop = {
     name: brandName,
     nameEn: brandEn,
@@ -96,14 +113,25 @@ export default async function Home() {
     hours: formatBusinessHours(shop.open_time, shop.close_time),
     address: shop.address ?? "",
     phone: shop.phone ?? "",
+    headerBgImageUrl: headerBackground?.imageUrl ?? "",
   };
 
   return (
-    <HomeWall
-      categories={wallCategories}
-      services={wallServices}
-      portfolio={wallPortfolio}
-      shop={wallShop}
-    />
+    <>
+      {headerBackground && (
+        <link
+          rel="preload"
+          as="image"
+          href={headerBackground.imageUrl}
+          fetchPriority="high"
+        />
+      )}
+      <HomeWall
+        categories={wallCategories}
+        services={wallServices}
+        portfolio={wallPortfolio}
+        shop={wallShop}
+      />
+    </>
   );
 }

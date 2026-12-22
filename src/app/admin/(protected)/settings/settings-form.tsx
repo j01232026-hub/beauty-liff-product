@@ -1,6 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import {
+  resolveHeaderBanner,
+  type HeaderBackgroundSource,
+} from "@/lib/header-background";
 import type { ShopSettings } from "@/lib/shop-settings";
 import {
   DEFAULT_THEME,
@@ -8,6 +12,7 @@ import {
   type ThemeColors,
 } from "@/lib/theme";
 import { updateShopSettingsAction } from "./actions";
+import HeaderBackgroundField from "../header-background-field";
 import styles from "./settings.module.css";
 
 const WEEKDAYS = [
@@ -82,6 +87,15 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
   const [peakAllowCourseVoucher, setPeakAllowCourseVoucher] = useState(
     initial.peakAllowCourseVoucher,
   );
+  const [headerBgEnabled, setHeaderBgEnabled] = useState(
+    initial.headerBgEnabled,
+  );
+  const [headerBgSource, setHeaderBgSource] = useState<HeaderBackgroundSource>(
+    initial.headerBgSource,
+  );
+  const [headerBgImageUrl, setHeaderBgImageUrl] = useState(
+    initial.headerBgImageUrl,
+  );
 
   const updateTopupPlan = (
     index: number,
@@ -102,6 +116,7 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
     background,
     categoryColors,
   };
+  const activeHeaderBanner = resolveHeaderBanner(currentColors);
 
   const applyPreset = (presetColors: ThemeColors) => {
     setPrimary(presetColors.primary);
@@ -133,6 +148,7 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
       <input type="hidden" name="theme_color" value={primary} />
       <input type="hidden" name="accent_color" value={secondary} />
       <input type="hidden" name="background_color" value={background} />
+      <input type="hidden" name="header_bg_enabled" value="false" />
       <input
         type="hidden"
         name="category_colors"
@@ -789,6 +805,163 @@ export default function SettingsForm({ initial }: { initial: ShopSettings }) {
             </div>
           </div>
         </div>
+      </section>
+
+      <section className={styles.card}>
+        <h2 className={styles.sectionTitle}>表頭背景</h2>
+        <p className={styles.sectionHint}>
+          顯示在客人首頁 Logo 與店名那一條；分類膠囊區與瀑布流維持原本奶茶底不變。
+        </p>
+
+        <div className={styles.notificationList}>
+          <label className={styles.notificationRow}>
+            <span className={styles.notificationText}>
+              <span className={styles.notificationTitle}>顯示表頭背景</span>
+              <span className={styles.notificationHint}>
+                關閉後表頭回到純主題色底
+              </span>
+            </span>
+            <span className={styles.switch}>
+              <input
+                type="checkbox"
+                name="header_bg_enabled"
+                value="on"
+                checked={headerBgEnabled}
+                onChange={(event) => setHeaderBgEnabled(event.target.checked)}
+                aria-label="顯示表頭背景"
+              />
+              <span className={styles.switchTrack} />
+            </span>
+          </label>
+        </div>
+
+        <div className={styles.field}>
+          <span>背景來源（三選一）</span>
+          <div
+            className={`${styles.headerSourceGrid} ${
+              !headerBgEnabled ? styles.headerSourceGridDisabled : ""
+            }`}
+          >
+            {(
+              [
+                {
+                  value: "builtin",
+                  title: "內建背景",
+                  hint: "依主題配色自動對應",
+                },
+                {
+                  value: "custom",
+                  title: "自己上傳",
+                  hint: "4:1 橫圖，可裁切預覽",
+                },
+                {
+                  value: "off",
+                  title: "關閉",
+                  hint: "使用純主題色底",
+                },
+              ] as {
+                value: HeaderBackgroundSource;
+                title: string;
+                hint: string;
+              }[]
+            ).map((option) => {
+              const active = headerBgSource === option.value;
+              return (
+                <label
+                  key={option.value}
+                  className={
+                    active ? styles.headerSourceActive : styles.headerSource
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="header_bg_source"
+                    value={option.value}
+                    checked={active}
+                    onChange={() => setHeaderBgSource(option.value)}
+                    disabled={!headerBgEnabled}
+                    className={styles.headerSourceRadio}
+                  />
+                  <span className={styles.headerSourceTitle}>
+                    {option.title}
+                  </span>
+                  <span className={styles.headerSourceHint}>
+                    {option.hint}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {!headerBgEnabled && (
+          <p className={styles.sectionHint}>
+            表頭背景已關閉，首頁表頭使用純主題色底（開啟後可選擇來源）。
+          </p>
+        )}
+
+        {headerBgEnabled && headerBgSource === "builtin" && (
+          <div className={styles.headerPreviewBlock}>
+            <p className={styles.headerPreviewNote}>
+              目前主題配色「{activeHeaderBanner.presetLabel}」自動對應內建背景：
+              {activeHeaderBanner.label}（只儲存編號，不儲存圖片）
+            </p>
+            <div className={styles.headerPreview}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeHeaderBanner.src}
+                alt=""
+                className={styles.headerPreviewImage}
+              />
+              <span
+                className={styles.headerPreviewOverlay}
+                style={{ background: `${background}80` }}
+                aria-hidden="true"
+              />
+              <span className={styles.headerPreviewContent}>
+                <span
+                  className={styles.headerPreviewLogo}
+                  style={{ background: primary }}
+                  aria-hidden="true"
+                >
+                  {(name || "店").trim().slice(0, 1)}
+                </span>
+                <span className={styles.headerPreviewNames}>
+                  <span
+                    className={`${styles.headerPreviewName} ${styles.serif}`}
+                    style={{ color: primary }}
+                  >
+                    {name || "店名"}
+                  </span>
+                  {nameEn && (
+                    <span
+                      className={styles.headerPreviewEn}
+                      style={{ color: primary }}
+                    >
+                      {nameEn}
+                    </span>
+                  )}
+                </span>
+              </span>
+            </div>
+            <p className={styles.sectionHint}>
+              背景圖上會自動加上約 50% 主題底色遮罩與輕微模糊，確保店名與頭像清楚可讀；切換主題配色時內建背景會自動跟著更換。
+            </p>
+          </div>
+        )}
+
+        {headerBgEnabled && headerBgSource === "custom" && (
+          <HeaderBackgroundField
+            value={headerBgImageUrl}
+            onChange={setHeaderBgImageUrl}
+          />
+        )}
+
+        {headerBgEnabled && headerBgSource === "off" && (
+          <p className={styles.sectionHint}>
+            已選擇關閉背景，首頁表頭使用純主題色底。
+          </p>
+        )}
       </section>
 
       <section className={styles.card}>

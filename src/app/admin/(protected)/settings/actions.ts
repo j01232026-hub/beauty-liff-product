@@ -3,6 +3,13 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import {
+  deleteHeaderBackgroundByUrl,
+  isHeaderBackgroundPublicUrl,
+  parseHeaderBackgroundSource,
+  resolveHeaderBannerId,
+  type HeaderBackgroundSource,
+} from "@/lib/header-background";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   DEFAULT_THEME,
@@ -13,6 +20,8 @@ import {
 import type { SettingsFormState } from "./form-state";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MIGRATION_HINT =
+  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql 與 supabase/migrations/20261222_0020_header_background.sql。";
 
 function text(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -22,6 +31,17 @@ function text(formData: FormData, key: string): string {
 function allowToggle(formData: FormData, key: string): boolean {
   const values = formData.getAll(key).map((value) => String(value));
   if (values.length === 0) return true;
+  return values.includes("on");
+}
+
+// 舊版表單若完全沒送出新開關，沿用資料庫原值
+function optionalToggle(
+  formData: FormData,
+  key: string,
+  fallback: boolean,
+): boolean {
+  const values = formData.getAll(key).map((value) => String(value));
+  if (values.length === 0) return fallback;
   return values.includes("on");
 }
 
@@ -48,15 +68,37 @@ export async function updateShopSettingsAction(
 
   const { data: shop, error: shopError } = await supabase
     .from("shops")
-    .select("id")
+    .select(
+      "id, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
+    )
     .eq("is_active", true)
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
 
-  if (shopError || !shop) {
+  if (shopError) {
+    const message = shopError.message ?? "";
+    const missingColumn =
+      shopError.code === "42703" ||
+      shopError.code === "PGRST204" ||
+      /column .* does not exist|could not find the .* column/i.test(message);
+    return {
+      error: missingColumn
+        ? MIGRATION_HINT
+        : "找不到目前店家資料，請確認資料庫已有店家。",
+    };
+  }
+  if (!shop) {
     return { error: "找不到目前店家資料，請確認資料庫已有店家。" };
   }
+
+  const existingShop = shop as {
+    id: string;
+    header_bg_enabled: boolean | null;
+    header_bg_source: string | null;
+    header_bg_builtin: string | null;
+    header_bg_image_url: string | null;
+  };
 
   const name = text(formData, "name");
   if (!name) return { error: "請輸入店名。" };
@@ -205,6 +247,54 @@ export async function updateShopSettingsAction(
   const lineOaUrl = text(formData, "line_oa_url");
   const messengerUrl = text(formData, "messenger_url");
 
+  const normalizedPrimary = normalizeHex(rawPrimary, DEFAULT_THEME.primary);
+  const normalizedSecondary = normalizeHex(
+    rawSecondary,
+    DEFAULT_THEME.secondary,
+  );
+  const normalizedBackground = normalizeHex(
+    rawBackground,
+    DEFAULT_THEME.background,
+  );
+
+  const headerBgEnabled = optionalToggle(
+    formData,
+    "header_bg_enabled",
+    existingShop.header_bg_enabled !== false,
+  );
+  let headerBgSource: HeaderBackgroundSource =
+    parseHeaderBackgroundSource(existingShop.header_bg_source) ?? "builtin";
+  if (formData.has("header_bg_source")) {
+    const parsedSource = parseHeaderBackgroundSource(
+      formData.get("header_bg_source"),
+    );
+    if (!parsedSource) {
+      return { error: "表頭背景來源不正確，請重新選擇。" };
+    }
+    headerBgSource = parsedSource;
+  }
+  let headerBgImageUrl = (existingShop.header_bg_image_url ?? "").trim();
+  if (formData.has("header_bg_image_url")) {
+    const rawHeaderImage = text(formData, "header_bg_image_url");
+    if (rawHeaderImage && !isHeaderBackgroundPublicUrl(rawHeaderImage)) {
+      return { error: "表頭背景圖片網址不正確，請重新上傳。" };
+    }
+    headerBgImageUrl = rawHeaderImage;
+  }
+  // 明確切換成內建背景或關閉時，不保留舊的自訂圖片（內建只存編號）
+  if (formData.has("header_bg_source") && headerBgSource !== "custom") {
+    headerBgImageUrl = "";
+  }
+  if (headerBgEnabled && headerBgSource === "custom" && !headerBgImageUrl) {
+    return { error: "請先上傳表頭背景圖片，或改選其他背景來源。" };
+  }
+  const headerBgBuiltin = resolveHeaderBannerId({
+    primary: normalizedPrimary,
+    secondary: normalizedSecondary,
+    background: normalizedBackground,
+    categoryColors,
+  });
+
   const urlError =
     validateUrl(logoUrl, "Logo 網址") ||
     validateUrl(heroImageUrl, "首頁主視覺網址") ||
@@ -222,12 +312,9 @@ export async function updateShopSettingsAction(
       open_time: openTime ? `${openTime}:00` : null,
       close_time: closeTime ? `${closeTime}:00` : null,
       closed_weekdays: closedWeekdays,
-      theme_color: normalizeHex(rawPrimary, DEFAULT_THEME.primary),
-      accent_color: normalizeHex(rawSecondary, DEFAULT_THEME.secondary),
-      background_color: normalizeHex(
-        rawBackground,
-        DEFAULT_THEME.background,
-      ),
+      theme_color: normalizedPrimary,
+      accent_color: normalizedSecondary,
+      background_color: normalizedBackground,
       category_colors: categoryColors,
       topup_plans: topupPlans,
       notification_confirm: formData.get("notification_confirm") === "on",
@@ -261,6 +348,10 @@ export async function updateShopSettingsAction(
         "peak_allow_course_voucher",
       ),
       waitlist_claim_hours: waitlistClaimHours,
+      header_bg_enabled: headerBgEnabled,
+      header_bg_source: headerBgSource,
+      header_bg_builtin: headerBgBuiltin,
+      header_bg_image_url: headerBgImageUrl || null,
       logo_url: logoUrl || null,
       hero_image_url: heroImageUrl || null,
       line_oa_url: lineOaUrl || null,
@@ -276,12 +367,16 @@ export async function updateShopSettingsAction(
       updateError.code === "PGRST204" ||
       /column .* does not exist|could not find the .* column/i.test(message);
     if (missingColumn) {
-      return {
-        error:
-          "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql 與 supabase/migrations/20261221_0019_peak_payment_rules.sql。",
-      };
+      return { error: MIGRATION_HINT };
     }
     return { error: "儲存店家設定失敗，請稍後再試。" };
+  }
+
+  const previousHeaderImage = (existingShop.header_bg_image_url ?? "").trim();
+  if (previousHeaderImage && previousHeaderImage !== headerBgImageUrl) {
+    await deleteHeaderBackgroundByUrl(supabase, previousHeaderImage).catch(
+      () => {},
+    );
   }
 
   updateTag("shop-settings");

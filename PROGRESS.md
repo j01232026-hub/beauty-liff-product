@@ -161,6 +161,26 @@
 - 價格與時長維持 13px、單行不換行截斷；全站 58 項實測最長雙價文字「NT$ 1,200（女）／1,600（男）· 60 分鐘」寬 236px，小於可用寬 244px。
 - 驗證：半永久紋繡展開 12 列皆顯示諮詢＋預約雙按鈕；以真實後台登入關閉單一開關後前台只剩對應一顆、兩個都關後無按鈕且可進詳情、詳情頁三種狀態皆正確；舊表單移除開關參數並多帶未知參數仍成功儲存且維持原值；實際點擊預約進 `/book/...`、諮詢顯示提示並留在原頁、點列進 `/services/item/...`；已與附圖並排截圖自檢，`npm run lint`、`npm run build` 通過。
 
+### M17 客人首頁表頭背景
+- **表頭背景顯示**
+  - 首頁表頭（Logo＋店名那一條）可顯示背景圖，高度維持原本 64.8px（含手機 safe-area 約 88px）不變高；分類膠囊區與瀑布流維持原本主題底色與行為不變。
+  - 背景圖層只在表頭區內：`object-fit: cover`、輕微模糊 2px、上面覆蓋 50% 主題背景色半透明罩，並加深英文副標與調整頭像／Logo 邊緣，四種背景上店名、英文名、頭像皆清楚可讀。
+  - 圖片以 `<link rel="preload" as="image" fetchPriority="high">` 預載，表頭圖層 absolute 定位不佔版面；載入失敗自動退回純主題色底，不影響智慧表頭（下滑收起、上滑出現）與捲動。
+- **店家設定「表頭背景」**
+  - 新增「顯示表頭背景」開關（預設開）與三種來源三選一：內建背景、自己上傳、關閉；關閉時表頭回到純主題色底。
+  - 內建背景使用 `public/banners/banner-milk-tea.jpg`（奶茶可可）、`banner-sage.jpg`（鼠尾草綠）、`banner-rose.jpg`（乾燥玫瑰）、`banner-mist.jpg`（霧藍灰），依目前主題配色以共用 `resolveHeaderBanner()` 自動對應；後台切換主題配色時預覽即時跟著換，儲存時資料庫只存 `header_bg_builtin` 編號，不儲存圖片路徑。
+  - 自己上傳提供點選上傳、即時預覽、更換與移除；上傳區旁標示規格「建議 1500×375（4:1 橫圖）、至少 1200×300、檔案 2MB 以內；非 4:1 照片會先開啟裁切框」。
+  - 非 4:1 照片跳出 4:1 裁切彈窗，可按住拖曳選取位置後上傳；前端 canvas 裁切重繪、輸出寬度最多 1500px 的 JPEG（固定 4:1、壓到 2MB 內、重新編碼去除 EXIF／GPS）。伺服器端再次驗證檔案大小、魔術位元組格式（JPEG／PNG／WebP）、實際尺寸與 4:1 比例，再上傳公開讀取 bucket `shop-assets`。
+  - 儲存設定時更換／移除自訂背景或切回內建／關閉會 best-effort 刪除舊 Storage 檔案；明確切換為內建或關閉時不保留舊的自訂圖片（內建只存編號）。
+- **資料庫與相容**
+  - 新增 migration `supabase/migrations/20261222_0020_header_background.sql`（可重複執行）：`shops.header_bg_enabled / header_bg_source / header_bg_builtin / header_bg_image_url` 與 `shop-assets` Storage bucket。
+  - 舊版表單未帶表頭背景欄位時沿用資料庫原值、未知參數忽略；尚未執行 migration 時設定讀取退回沒有表頭背景欄位的完整設定（預設開啟＋內建背景），前台仍可正常顯示，不會報錯。
+- **驗證**
+  - 四種主題配色各切換一次，首頁內建背景分別正確對應 `banner-milk-tea.jpg`／`banner-sage.jpg`／`banner-rose.jpg`／`banner-mist.jpg`，overlay 為該主題背景色 50%、膠囊底色維持主題背景；四種背景與純色底並排截圖自檢，店名皆清楚可讀且表頭高度一致。
+  - 後台實際上傳 1800×1200（含 EXIF）非 4:1 測試照片：跳出裁切框、拖曳後位置正確變化、送出後上傳為 1500×375 JPEG（40KB、無 EXIF／GPS），即時預覽顯示正常；關閉開關後來源選項停用且回到純色設定；選「關閉」來源回到純主題色底提示。
+  - 自訂背景與關閉背景的首頁表頭各自截圖確認顯示正常；實測捲動往下表頭收起（translateY -125.8px）、往上出現回到 0；預載 link 與內建背景輸出存在。
+  - 測試上傳檔案與測試 bucket 已清除，測試用暫存路由已移除；本機環境尚未套用 migration（REST 無 DDL 權限），自訂背景／開關的正式持久化需先執行上述 migration。`npx tsc --noEmit`、`npm run lint`、`npm run build` 通過。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -168,6 +188,7 @@
 - `supabase/migrations/20261221_0017_service_images.sql`：服務分類／服務項目 `image_url` 欄位與 `service-images` Storage bucket（可重複執行）。
 - `supabase/migrations/20261221_0018_portfolio_multi_images.sql`：作品牆 `images`／`cover_index` 欄位與舊資料回填（可重複執行）。
 - `supabase/migrations/20261221_0019_peak_payment_rules.sql`：店家旺季三個付款開關、`appointments.deposit_waived_at/by`、`checkouts.peak_override*` 稽核欄位與 `deposit_waived` 通知類型（可重複執行）。
+- `supabase/migrations/20261222_0020_header_background.sql`：店家表頭背景欄位（`header_bg_enabled / source / builtin / image_url`）與 `shop-assets` Storage bucket（可重複執行）。
 
 ## 目前狀態
-- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕完成；通過 `npm run lint`、`npm run build`。
+- 候補固定時段與認領錯誤修正、預約送出效能修正、服務分類與服務項目主圖、作品牆多圖、首頁表頭頭像、預約時段連段反黑、旺季訂金逐筆免收與旺季付款規則開關、信件連結統一與 localhost 防護、服務價目頁一頁展開、分類箭頭與項目預約按鈕、預約與諮詢獨立開關雙按鈕、客人首頁表頭背景完成；通過 `npx tsc --noEmit`、`npm run lint`、`npm run build`。**最新需要執行的 migration：`supabase/migrations/20261222_0020_header_background.sql`。**

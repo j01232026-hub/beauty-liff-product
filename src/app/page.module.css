@@ -31,7 +31,38 @@
   background: var(--bg);
 }
 
+.headerWithBg {
+  position: relative;
+  overflow: hidden;
+}
+
+.headerBgLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.headerBgImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: blur(2px);
+  transform: scale(1.04);
+}
+
+/* 主題背景色 50% 半透明罩，確保 Logo、店名、英文名與頭像可讀 */
+.headerBgOverlay {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 50%, transparent);
+}
+
 .headerInner {
+  position: relative;
+  z-index: 1;
   max-width: 680px;
   margin: 0 auto;
   padding: 10px 16px;
@@ -102,6 +133,23 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 有背景圖時加深英文副標與主色字，四種背景上仍清楚可讀 */
+.headerWithBg .brandName {
+  color: var(--ink);
+}
+
+.headerWithBg .brandEn {
+  color: color-mix(in srgb, var(--ink) 72%, var(--brand-soft));
+}
+
+.headerWithBg .logoImage {
+  border-color: color-mix(in srgb, #ffffff 55%, var(--line));
+}
+
+.headerWithBg .customerAvatar {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg) 70%, transparent);
 }
 
 .avatarLink {
