@@ -13,6 +13,7 @@ type NavIconName =
   | "waitlist"
   | "notifications"
   | "checkout"
+  | "revenue"
   | "portfolio"
   | "products"
   | "services"
@@ -64,8 +65,9 @@ const LINKS: NavLink[] = [
     href: "/admin/reports/daily",
     label: "結帳對帳",
     icon: "checkout",
-    match: ["/admin/reports", "/admin/checkout"],
+    match: ["/admin/reports/daily", "/admin/checkout"],
   },
+  { href: "/admin/reports/revenue", label: "營收報表", icon: "revenue" },
   { href: "/admin/portfolio", label: "作品牆", icon: "portfolio" },
   { href: "/admin/products", label: "商品管理", icon: "products" },
   { href: "/admin/services", label: "服務管理", icon: "services" },
@@ -82,6 +84,7 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/deposits", title: "訂金核對" },
   { prefix: "/admin/waitlist", title: "候補" },
   { prefix: "/admin/notifications", title: "待發送通知" },
+  { prefix: "/admin/reports/revenue", title: "營收報表" },
   { prefix: "/admin/reports", title: "結帳對帳" },
   { prefix: "/admin/checkout", title: "結帳對帳" },
   { prefix: "/admin/portfolio", title: "作品牆" },
@@ -183,6 +186,15 @@ function NavIcon({ name }: { name: NavIconName }) {
           <rect x="3.5" y="6" width="17" height="12.5" rx="2.5" />
           <path d="M3.5 10h17" />
           <circle cx="16.5" cy="14.2" r="1" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "revenue":
+      return (
+        <svg {...shared}>
+          <path d="M4 20h16" />
+          <path d="M7 20v-6" />
+          <path d="M12 20V5" />
+          <path d="M17 20V10" />
         </svg>
       );
     case "portfolio":
