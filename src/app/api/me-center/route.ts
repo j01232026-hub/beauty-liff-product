@@ -139,6 +139,7 @@ export async function GET() {
         phone: customer.phone,
         email: customer.email,
         lineBound: Boolean(customer.lineUserId),
+        notifyPrefs: customer.notifyPrefs,
       },
       counts: {
         bookings: bookings.length,

@@ -157,6 +157,8 @@ function mapCustomer(row: CustomerRow): CurrentCustomer {
       typeof row.line_display_name === "string" ? row.line_display_name : null,
     linePictureUrl:
       typeof row.line_picture_url === "string" ? row.line_picture_url : null,
+    // LINE 登入流程只處理身分綁定；通知偏好由 /api/me/profile 與 me-center 另外讀寫
+    notifyPrefs: { booking: true, visit: true, promo: true },
   };
 }
 

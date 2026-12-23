@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "./supabase-admin";
+import { normalizeNotifyPrefs, type NotifyPrefs } from "./notify-prefs";
 
 export const CUSTOMER_SESSION_COOKIE = "nuna_customer_session";
 // 30 天
@@ -34,6 +35,7 @@ export type CurrentCustomer = {
   lineUserId: string | null;
   lineDisplayName: string | null;
   linePictureUrl: string | null;
+  notifyPrefs: NotifyPrefs;
 };
 
 export function getCustomerSessionSecret(): string | null {
@@ -166,7 +168,7 @@ export const getCurrentCustomer = cache(async (): Promise<CurrentCustomer | null
   const extended = await supabase
     .from("customers")
     .select(
-      "id, shop_id, name, phone, email, line_user_id, line_display_name, line_picture_url",
+      "id, shop_id, name, phone, email, line_user_id, line_display_name, line_picture_url, notify_prefs",
     )
     .eq("id", payload.cid)
     .eq("shop_id", payload.sid)
@@ -197,5 +199,6 @@ export const getCurrentCustomer = cache(async (): Promise<CurrentCustomer | null
       typeof row.line_display_name === "string" ? row.line_display_name : null,
     linePictureUrl:
       typeof row.line_picture_url === "string" ? row.line_picture_url : null,
+    notifyPrefs: normalizeNotifyPrefs(row.notify_prefs),
   };
 });

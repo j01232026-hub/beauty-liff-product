@@ -1,66 +1,53 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import BusyButton from "@/components/busy-button";
 import { LineLogoutButton } from "@/components/line-auth-provider";
+import {
+  normalizeNotifyPrefs,
+  type NotifyPrefKey,
+  type NotifyPrefs,
+} from "@/lib/notify-prefs";
 import styles from "./me.module.css";
 
-type NotificationPrefs = {
-  booking: boolean;
-  visit: boolean;
-  promo: boolean;
-};
-
-const DEFAULT_PREFS: NotificationPrefs = {
-  booking: true,
-  visit: true,
-  promo: true,
-};
-const PREFS_STORAGE_KEY = "nuna_me_notify_prefs_v1";
-
 const PREF_ROWS: {
-  key: keyof NotificationPrefs;
+  key: NotifyPrefKey;
   label: string;
   desc: string;
 }[] = [
   { key: "booking", label: "預約提醒", desc: "預約成立、改期與取消通知" },
   { key: "visit", label: "到店前提醒", desc: "預約前一天與當天提醒" },
-  { key: "promo", label: "售後與優惠通知", desc: "售後權益到期與活動資訊" },
+  { key: "promo", label: "售後與優惠通知", desc: "售後照護、權益到期與回診提醒" },
 ];
+
+type ProfilePatch = {
+  phone?: string;
+  email?: string | null;
+  notifyPrefs?: NotifyPrefs;
+};
 
 export default function MeSettings({
   phone,
   email,
+  notifyPrefs,
   onSaved,
 }: {
   phone: string | null;
   email: string | null;
-  onSaved: (patch: { phone: string; email: string | null }) => void;
+  notifyPrefs: NotifyPrefs;
+  onSaved: (patch: ProfilePatch) => void;
 }) {
   const [phoneInput, setPhoneInput] = useState(phone ?? "");
   const [emailInput, setEmailInput] = useState(email ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw) as Partial<NotificationPrefs>;
-        setPrefs({
-          booking: parsed.booking !== false,
-          visit: parsed.visit !== false,
-          promo: parsed.promo !== false,
-        });
-      } catch {
-        // 忽略無法讀取的裝置設定
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const [prefs, setPrefs] = useState<NotifyPrefs>(() =>
+    normalizeNotifyPrefs(notifyPrefs),
+  );
+  const [prefsSaving, setPrefsSaving] = useState(false);
+  const [prefsError, setPrefsError] = useState<string | null>(null);
+  const [prefsNotice, setPrefsNotice] = useState<string | null>(null);
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
@@ -77,8 +64,9 @@ export default function MeSettings({
       const data = (await response.json().catch(() => null)) as
         | {
             ok: true;
-            phone: string;
+            phone: string | null;
             email: string | null;
+            notifyPrefs?: NotifyPrefs;
           }
         | { ok: false; error?: string }
         | null;
@@ -86,9 +74,15 @@ export default function MeSettings({
         setError(data && "error" in data && data.error ? data.error : "儲存失敗，請稍後再試。");
         return;
       }
-      setPhoneInput(data.phone);
+      setPhoneInput(data.phone ?? "");
       setEmailInput(data.email ?? "");
-      onSaved({ phone: data.phone, email: data.email });
+      onSaved({
+        phone: data.phone ?? "",
+        email: data.email,
+        ...(data.notifyPrefs
+          ? { notifyPrefs: normalizeNotifyPrefs(data.notifyPrefs) }
+          : {}),
+      });
       setNotice("會員資料已儲存。");
     } catch {
       setError("儲存失敗，請檢查網路後再試。");
@@ -97,16 +91,43 @@ export default function MeSettings({
     }
   };
 
-  const togglePref = (key: keyof NotificationPrefs) => {
-    setPrefs((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // 忽略無法寫入的裝置設定
+  const togglePref = async (key: NotifyPrefKey) => {
+    if (prefsSaving) return;
+    const previous = prefs;
+    const next: NotifyPrefs = { ...prefs, [key]: !prefs[key] };
+    setPrefs(next);
+    setPrefsSaving(true);
+    setPrefsError(null);
+    setPrefsNotice(null);
+    try {
+      const response = await fetch("/api/me/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifyPrefs: next }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok: true; notifyPrefs: NotifyPrefs }
+        | { ok: false; error?: string }
+        | null;
+      if (!response.ok || !data || !data.ok) {
+        setPrefs(previous);
+        setPrefsError(
+          data && "error" in data && data.error
+            ? data.error
+            : "通知偏好儲存失敗，請稍後再試。",
+        );
+        return;
       }
-      return next;
-    });
+      const saved = normalizeNotifyPrefs(data.notifyPrefs);
+      setPrefs(saved);
+      onSaved({ notifyPrefs: saved });
+      setPrefsNotice("通知偏好已儲存。");
+    } catch {
+      setPrefs(previous);
+      setPrefsError("通知偏好儲存失敗，請檢查網路後再試。");
+    } finally {
+      setPrefsSaving(false);
+    }
   };
 
   return (
@@ -169,7 +190,7 @@ export default function MeSettings({
         <div className={styles.settingsHead}>
           <h2 className={styles.sectionTitle}>通知偏好</h2>
           <p className={styles.settingsHint}>
-            通知偏好儲存在此裝置，之後可隨時調整。
+            通知偏好儲存在會員資料，之後可隨時調整；訂金、候補與付款等重要通知仍會照常寄送。
           </p>
         </div>
         <div className={styles.prefList}>
@@ -181,7 +202,8 @@ export default function MeSettings({
               aria-checked={prefs[row.key]}
               aria-label={row.label}
               className={styles.prefRow}
-              onClick={() => togglePref(row.key)}
+              disabled={prefsSaving}
+              onClick={() => void togglePref(row.key)}
             >
               <span className={styles.prefText}>
                 <span className={styles.prefLabel}>{row.label}</span>
@@ -198,6 +220,16 @@ export default function MeSettings({
             </button>
           ))}
         </div>
+        {prefsError && (
+          <p className={styles.inlineError} role="alert">
+            {prefsError}
+          </p>
+        )}
+        {prefsNotice && (
+          <p className={styles.inlineSuccess} role="status">
+            {prefsNotice}
+          </p>
+        )}
       </section>
 
       <section className={styles.settingsCard}>

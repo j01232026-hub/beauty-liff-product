@@ -7,6 +7,7 @@ import { LineLoginButton } from "@/components/line-auth-provider";
 import { toggleFavoriteAction } from "@/app/favorites-actions";
 import type { MyBookingItem } from "@/app/my-bookings/actions";
 import type { WallPortfolio } from "@/lib/home-wall-data";
+import type { NotifyPrefs } from "@/lib/notify-prefs";
 import {
   ENTITLEMENT_KIND_LABELS,
   ENTITLEMENT_STATUS_LABELS,
@@ -71,6 +72,7 @@ type MePayload =
         phone: string | null;
         email: string | null;
         lineBound: boolean;
+        notifyPrefs: NotifyPrefs;
       };
       counts: { bookings: number; favorites: number; benefits: number };
       walletResult: WalletResult | null;
@@ -803,6 +805,7 @@ export default function MeClient() {
               <MeSettings
                 phone={customer.phone}
                 email={customer.email}
+                notifyPrefs={customer.notifyPrefs}
                 onSaved={(patch) => {
                   setPayload((prev) => {
                     if (!prev || !prev.loggedIn) return prev;

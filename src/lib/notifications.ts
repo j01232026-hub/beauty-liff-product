@@ -34,6 +34,7 @@ import {
   ENTITLEMENT_SHORT_LABELS,
   daysBetween,
 } from "./return-list";
+import { normalizeNotifyPrefs, type NotifyPrefKey, type NotifyPrefs } from "./notify-prefs";
 import { loadShopSettings } from "./shop-settings";
 import {
   expireOverdueWaitlistEntries,
@@ -75,6 +76,20 @@ const NON_URGENT_KINDS: NotificationKind[] = [
   "checkout_summary",
   "entitlement_expiry",
 ];
+
+// 只有提醒／通知類別受客人偏好控制；訂金、候補、結帳與錢包異動等重要通知一律寄送
+const NOTIFICATION_PREF_BY_KIND: Partial<
+  Record<NotificationKind, NotifyPrefKey>
+> = {
+  booking_confirmation: "booking",
+  booking_cancelled: "booking",
+  booking_rescheduled: "booking",
+  reminder_day_before: "visit",
+  reminder_2h: "visit",
+  aftercare: "promo",
+  return_reminder: "promo",
+  entitlement_expiry: "promo",
+};
 
 const MAX_SEND_ATTEMPTS = 3;
 
@@ -138,22 +153,42 @@ export function normalizeScheduledAt(
   return NON_URGENT_KINDS.includes(kind) ? nextAllowedSendTime(iso) : iso;
 }
 
-type CustomerContact = { name: string; email: string };
+type CustomerContact = {
+  name: string;
+  email: string;
+  notifyPrefs: NotifyPrefs;
+};
 
 async function loadCustomerContact(
   supabase: SupabaseClient,
   customerId: string,
 ): Promise<CustomerContact | null> {
-  const { data, error } = await supabase
+  const extended = await supabase
     .from("customers")
-    .select("name, email")
+    .select("name, email, notify_prefs")
     .eq("id", customerId)
     .maybeSingle();
-  if (error || !data) return null;
-  const row = data as { name: string | null; email: string | null };
+  let row: Record<string, unknown> | null = null;
+  if (!extended.error) {
+    row = extended.data as Record<string, unknown> | null;
+  } else {
+    // migration 尚未套用時退回舊欄位，偏好以預設開啟處理
+    const fallback = await supabase
+      .from("customers")
+      .select("name, email")
+      .eq("id", customerId)
+      .maybeSingle();
+    if (fallback.error || !fallback.data) return null;
+    row = fallback.data as Record<string, unknown>;
+  }
+  if (!row) return null;
   const email = String(row.email ?? "").trim();
   if (!email) return null;
-  return { name: String(row.name ?? "").trim() || "您好", email };
+  return {
+    name: String(row.name ?? "").trim() || "您好",
+    email,
+    notifyPrefs: normalizeNotifyPrefs(row.notify_prefs),
+  };
 }
 
 async function markCancelled(
@@ -411,6 +446,12 @@ async function dispatchNotificationRow(
   if (!customer) {
     await markCancelled(supabase, row.id, "客人沒有填寫 Email");
     return "cancelled";
+  }
+
+  const prefKey = NOTIFICATION_PREF_BY_KIND[kind];
+  if (prefKey && !customer.notifyPrefs[prefKey]) {
+    await markSkipped(supabase, row.id, "客人已關閉對應通知偏好");
+    return "skipped";
   }
 
   const appUrl = resolveAppBaseUrl();
