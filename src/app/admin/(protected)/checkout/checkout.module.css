@@ -77,21 +77,70 @@
   flex-direction: column;
 }
 
-.itemRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.itemBlock {
   padding: 10px 0;
   border-bottom: 1px solid var(--line-soft);
 }
 
-.itemRow:first-child {
+.itemBlock:first-child {
   padding-top: 0;
 }
 
-.itemRow:last-child {
+.itemBlock:last-child {
   padding-bottom: 0;
   border-bottom: none;
+}
+
+.itemRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+}
+
+.itemStaffField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.itemStaffLabel {
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-cocoa-soft);
+}
+
+.staffSelect {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--soft) 24%, var(--surface));
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+.staffSelect:focus {
+  outline: 2px solid color-mix(in srgb, var(--brand-soft) 36%, transparent);
+  outline-offset: 1px;
+  border-color: var(--brand-soft);
+}
+
+.attributionHint {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+  background: color-mix(in srgb, var(--soft) 22%, var(--surface));
+  border-radius: 12px;
 }
 
 .itemNameInput {
@@ -858,7 +907,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
+  padding: 0;
 }
 
 .productItemInfo {

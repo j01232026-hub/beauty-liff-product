@@ -14,6 +14,7 @@ type NavIconName =
   | "notifications"
   | "checkout"
   | "revenue"
+  | "commission"
   | "portfolio"
   | "products"
   | "services"
@@ -68,6 +69,7 @@ const LINKS: NavLink[] = [
     match: ["/admin/reports/daily", "/admin/checkout"],
   },
   { href: "/admin/reports/revenue", label: "營收報表", icon: "revenue" },
+  { href: "/admin/reports/commission", label: "抽成報表", icon: "commission" },
   { href: "/admin/portfolio", label: "作品牆", icon: "portfolio" },
   { href: "/admin/products", label: "商品管理", icon: "products" },
   { href: "/admin/services", label: "服務管理", icon: "services" },
@@ -85,6 +87,8 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/waitlist", title: "候補" },
   { prefix: "/admin/notifications", title: "待發送通知" },
   { prefix: "/admin/reports/revenue", title: "營收報表" },
+  { prefix: "/admin/reports/commission/settings", title: "抽成設定" },
+  { prefix: "/admin/reports/commission", title: "抽成報表" },
   { prefix: "/admin/reports", title: "結帳對帳" },
   { prefix: "/admin/checkout", title: "結帳對帳" },
   { prefix: "/admin/portfolio", title: "作品牆" },
@@ -106,6 +110,12 @@ function getPageTitle(pathname: string): string {
   }
   if (/^\/admin\/customers\/[^/]+$/.test(pathname)) {
     return "客人詳情";
+  }
+  if (
+    /^\/admin\/reports\/commission\/[^/]+$/.test(pathname) &&
+    !pathname.endsWith("/settings")
+  ) {
+    return "結帳單";
   }
   const matched = PAGE_TITLES.find(
     (item) => pathname === item.prefix || pathname.startsWith(`${item.prefix}/`),
@@ -195,6 +205,14 @@ function NavIcon({ name }: { name: NavIconName }) {
           <path d="M7 20v-6" />
           <path d="M12 20V5" />
           <path d="M17 20V10" />
+        </svg>
+      );
+    case "commission":
+      return (
+        <svg {...shared}>
+          <circle cx="8" cy="8" r="2.6" />
+          <circle cx="16" cy="16" r="2.6" />
+          <path d="M18.5 5.5 5.5 18.5" />
         </svg>
       );
     case "portfolio":

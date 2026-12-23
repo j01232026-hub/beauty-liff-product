@@ -29,6 +29,7 @@ export type CheckoutItemInput = {
   quantity: number;
   serviceId?: string | null;
   productId?: string | null;
+  staffId?: string | null;
 };
 
 export type CheckoutPaymentInput = {

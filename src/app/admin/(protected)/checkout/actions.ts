@@ -5,6 +5,15 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { addDays, isoToTaipeiParts, todayInTaipei } from "@/lib/calendar";
+import {
+  COMMISSION_MIGRATION_HINT,
+  allocateCommissionBases,
+  calcCommissionAmount,
+  commissionRateForStaffCategory,
+  inferCommissionCategory,
+  pickOwnerStaffId,
+  type CommissionCategoryKey,
+} from "@/lib/commission";
 import { isPeakDate } from "@/lib/deposit";
 import {
   isMissingProductsError,
@@ -72,7 +81,34 @@ type ValidatedItem = {
   amount: number;
   service_id: string | null;
   product_id: string | null;
+  staff_id: string | null;
 };
+
+type StaffRow = {
+  id: string;
+  display_name: string | null;
+  is_active: boolean | null;
+  is_service_provider: boolean | null;
+  permissions: unknown;
+};
+
+type CommissionRateRow = {
+  staff_id: string;
+  category_key: string;
+  rate: number;
+};
+
+function isMissingCommissionSchema(error: {
+  code?: string;
+  message?: string;
+} | null): boolean {
+  if (!error) return false;
+  if (error.code === "42P01" || error.code === "PGRST205") return true;
+  const message = error.message ?? "";
+  return /commission_|checkout_staff_logs|staff_commission_rates|relation .* does not exist|could not find the (table|column)|column .* does not exist/i.test(
+    message,
+  );
+}
 
 type CheckoutProductRow = {
   id: string;
@@ -131,6 +167,10 @@ function validateItems(
       kind === "product" && typeof raw.productId === "string" && raw.productId
         ? raw.productId
         : null;
+    const staffId =
+      typeof raw.staffId === "string" && raw.staffId.trim()
+        ? raw.staffId.trim()
+        : null;
     items.push({
       kind,
       name,
@@ -139,6 +179,7 @@ function validateItems(
       amount,
       service_id: serviceId,
       product_id: productId,
+      staff_id: staffId,
     });
   }
 
@@ -222,6 +263,79 @@ async function resolveServiceIds(
           : null,
     })),
   };
+}
+
+async function resolveItemCategories(
+  supabase: SupabaseClient,
+  shopId: string,
+  items: ValidatedItem[],
+): Promise<
+  { ok: true; keys: CommissionCategoryKey[] } | { ok: false; error: string }
+> {
+  const serviceIds = Array.from(
+    new Set(
+      items
+        .filter((item) => item.kind === "service" && item.service_id)
+        .map((item) => item.service_id as string),
+    ),
+  );
+
+  const [servicesResult, categoriesResult] = await Promise.all([
+    serviceIds.length > 0
+      ? supabase
+          .from("services")
+          .select("id, category_id")
+          .eq("shop_id", shopId)
+          .in("id", serviceIds)
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("service_categories")
+      .select("id, parent_id, name")
+      .eq("shop_id", shopId),
+  ]);
+
+  if (servicesResult.error || categoriesResult.error) {
+    return { ok: false, error: "讀取服務分類失敗，請稍後再試。" };
+  }
+
+  const categoryRows = (categoriesResult.data ?? []) as {
+    id: string;
+    parent_id: string | null;
+    name: string;
+  }[];
+  const categoryById = new Map(categoryRows.map((row) => [row.id, row]));
+  const rootNameFor = (categoryId: string | null): string | null => {
+    if (!categoryId) return null;
+    let current = categoryById.get(categoryId);
+    const visited = new Set<string>();
+    while (current && current.parent_id && !visited.has(current.id)) {
+      visited.add(current.id);
+      const parent = categoryById.get(current.parent_id);
+      if (!parent) break;
+      current = parent;
+    }
+    return current?.name ?? null;
+  };
+
+  const serviceRootNameById = new Map<string, string>();
+  for (const row of (servicesResult.data ?? []) as {
+    id: string;
+    category_id: string | null;
+  }[]) {
+    const rootName = rootNameFor(row.category_id);
+    if (rootName) serviceRootNameById.set(row.id, rootName);
+  }
+
+  const keys = items.map((item) =>
+    inferCommissionCategory({
+      kind: item.kind,
+      name: item.name,
+      serviceRootName: item.service_id
+        ? serviceRootNameById.get(item.service_id) ?? null
+        : null,
+    }),
+  );
+  return { ok: true, keys };
 }
 
 async function resolveProductItems(
@@ -336,10 +450,26 @@ export async function createCheckoutAction(
       : null;
 
   let staffId: string;
+  let appointmentDefaultStaffId: string | null = null;
   let customerId: string | null = null;
   let appointmentServiceId: string | null = null;
   let appointmentStartsAt: string | null = null;
   let depositDeductionCap = 0;
+
+  const staffInputId =
+    typeof input.staffId === "string" ? input.staffId.trim() : "";
+
+  const { data: staffData, error: staffError } = await supabase
+    .from("staff_members")
+    .select("id, display_name, is_active, is_service_provider, permissions")
+    .eq("shop_id", shop.id)
+    .order("created_at", { ascending: true });
+  if (staffError) {
+    return { ok: false, error: "讀取人員資料失敗，請稍後再試。" };
+  }
+  const staffRows = (staffData ?? []) as unknown as StaffRow[];
+  const validStaffIds = new Set(staffRows.map((row) => row.id));
+  const ownerStaffId = pickOwnerStaffId(staffRows);
 
   if (appointmentId) {
     const { data: appointment, error: appointmentError } = await supabase
@@ -401,28 +531,31 @@ export async function createCheckoutAction(
       return { ok: false, error: "這筆已結帳，不可重複結帳。" };
     }
 
-    staffId = appointment.staff_id;
+    const appointmentStaffId = (appointment.staff_id ?? null) as string | null;
+    if (appointmentStaffId && validStaffIds.has(appointmentStaffId)) {
+      appointmentDefaultStaffId = appointmentStaffId;
+    }
+    const fallbackStaffId = appointmentDefaultStaffId ?? ownerStaffId;
+    if (!fallbackStaffId) {
+      return { ok: false, error: "找不到可歸屬的美容師或店主。" };
+    }
+    if (staffInputId && !validStaffIds.has(staffInputId)) {
+      return { ok: false, error: "找不到指定的美容師。" };
+    }
+    staffId = staffInputId || fallbackStaffId;
     customerId = appointment.customer_id ?? null;
     appointmentServiceId = appointment.service_id ?? null;
     appointmentStartsAt =
       (appointment as { starts_at?: string | null }).starts_at ?? null;
   } else {
-    staffId = typeof input.staffId === "string" ? input.staffId.trim() : "";
-    if (!staffId) {
-      return { ok: false, error: "請選擇美容師。" };
+    const fallbackStaffId = ownerStaffId ?? staffRows[0]?.id ?? null;
+    if (!fallbackStaffId) {
+      return { ok: false, error: "尚未建立可歸屬的人員，請先新增店主或美容師。" };
     }
-    const { data: staff, error: staffError } = await supabase
-      .from("staff_members")
-      .select("id")
-      .eq("id", staffId)
-      .eq("shop_id", shop.id)
-      .maybeSingle();
-    if (staffError) {
-      return { ok: false, error: "讀取人員資料失敗，請稍後再試。" };
-    }
-    if (!staff) {
+    if (staffInputId && !validStaffIds.has(staffInputId)) {
       return { ok: false, error: "找不到指定的美容師。" };
     }
+    staffId = staffInputId || fallbackStaffId;
   }
 
   const validatedItems = validateItems(input.items);
@@ -442,6 +575,19 @@ export async function createCheckoutAction(
   if (!resolvedProducts.ok) return resolvedProducts;
   const items = resolvedProducts.items;
   const productRows = resolvedProducts.products;
+
+  const categoriesResult = await resolveItemCategories(
+    supabase,
+    shop.id,
+    items,
+  );
+  if (!categoriesResult.ok) return categoriesResult;
+  const itemCategories = categoriesResult.keys;
+  const itemStaffIds = items.map((item) =>
+    item.staff_id && validStaffIds.has(item.staff_id)
+      ? item.staff_id
+      : staffId,
+  );
 
   const productQuantities = new Map<string, number>();
   for (const item of items) {
@@ -678,6 +824,45 @@ export async function createCheckoutAction(
   const recordDiscount =
     discount + storedUsed + voucherUsed + courseCoverage + depositApplied;
 
+  const { data: rateData, error: rateError } = await supabase
+    .from("staff_commission_rates")
+    .select("staff_id, category_key, rate")
+    .eq("shop_id", shop.id);
+  if (rateError) {
+    return {
+      ok: false,
+      error: isMissingCommissionSchema(rateError)
+        ? COMMISSION_MIGRATION_HINT
+        : "讀取抽成比例失敗，請稍後再試。",
+    };
+  }
+  const rateRows = (rateData ?? []) as unknown as CommissionRateRow[];
+  const commissionBases = allocateCommissionBases({
+    items: items.map((item) => ({ amount: item.amount, kind: item.kind })),
+    subtotal,
+    manualDiscount: discount,
+    courseCoverage,
+  });
+  const commissionSnapshots = items.map((item, index) => {
+    const category = itemCategories[index];
+    const itemStaffId = itemStaffIds[index];
+    const rate = commissionRateForStaffCategory({
+      staffId: itemStaffId,
+      category,
+      rates: rateRows,
+      defaultRate: shop.commissionDefaultRate,
+    });
+    const base = Math.max(0, commissionBases[index] ?? 0);
+    return {
+      staff_id: itemStaffId,
+      commission_category: category,
+      commission_base: base,
+      commission_rate: rate,
+      commission_amount: calcCommissionAmount(base, rate),
+      commission_excluded: false,
+    };
+  });
+
   const validatedPayments = validatePayments(input.payments, total);
   if (!validatedPayments.ok) return validatedPayments;
   const payments = validatedPayments.payments;
@@ -782,6 +967,10 @@ export async function createCheckoutAction(
       .from("product_stock_logs")
       .delete()
       .eq("checkout_id", checkoutId);
+    await supabase
+      .from("checkout_staff_logs")
+      .delete()
+      .eq("checkout_id", checkoutId);
     await supabase.from("checkouts").delete().eq("id", checkoutId);
   };
 
@@ -791,7 +980,7 @@ export async function createCheckoutAction(
   }>[] = [];
   insertTasks.push(
     supabase.from("checkout_items").insert(
-      items.map((item) => ({
+      items.map((item, index) => ({
         checkout_id: checkoutId,
         shop_id: shop.id,
         kind: item.kind,
@@ -801,7 +990,41 @@ export async function createCheckoutAction(
         amount: item.amount,
         service_id: item.service_id,
         ...(hasProductItems ? { product_id: item.product_id } : {}),
+        ...commissionSnapshots[index],
       })),
+    ),
+  );
+  insertTasks.push(
+    supabase.from("checkout_staff_logs").insert(
+      items.map((item, index) => {
+        const toStaffId = itemStaffIds[index];
+        const fromStaffId = appointmentId
+          ? appointmentDefaultStaffId ?? ownerStaffId ?? toStaffId
+          : staffInputId || ownerStaffId || toStaffId;
+        let source: "appointment_default" | "checkout_change" | "walkin" | "owner_fallback";
+        if (appointmentId) {
+          if (appointmentDefaultStaffId) {
+            source =
+              toStaffId === appointmentDefaultStaffId
+                ? "appointment_default"
+                : "checkout_change";
+          } else {
+            source =
+              toStaffId === ownerStaffId ? "owner_fallback" : "checkout_change";
+          }
+        } else {
+          source = staffInputId ? "walkin" : "owner_fallback";
+        }
+        return {
+          shop_id: shop.id,
+          checkout_id: checkoutId,
+          item_name: item.name,
+          from_staff_id: fromStaffId,
+          to_staff_id: toStaffId,
+          source,
+          changed_by: "admin",
+        };
+      }),
     ),
   );
   if (payments.length > 0) {
@@ -885,6 +1108,9 @@ export async function createCheckoutAction(
   const childError = insertResults.find((result) => result.error)?.error ?? null;
   if (childError) {
     await rollback();
+    if (isMissingCommissionSchema(childError)) {
+      return { ok: false, error: COMMISSION_MIGRATION_HINT };
+    }
     if (isMissingProductsError(childError)) {
       return { ok: false, error: PRODUCT_MIGRATION_HINT };
     }

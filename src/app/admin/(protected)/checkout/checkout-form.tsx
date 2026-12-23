@@ -27,9 +27,10 @@ export type CheckoutInitialItem = {
   quantity: number;
   serviceId: string | null;
   productId?: string | null;
+  staffId?: string | null;
 };
 
-type EditableItem = CheckoutInitialItem & { key: string };
+type EditableItem = CheckoutInitialItem & { key: string; staffId: string };
 
 type EditablePayment = {
   key: string;
@@ -94,7 +95,11 @@ export default function CheckoutForm({
 }: CheckoutFormProps) {
   const [staffId, setStaffId] = useState(initialStaffId);
   const [items, setItems] = useState<EditableItem[]>(() =>
-    initialItems.map((item, index) => ({ ...item, key: `item-${index}` })),
+    initialItems.map((item, index) => ({
+      ...item,
+      key: `item-${index}`,
+      staffId: item.staffId || initialStaffId,
+    })),
   );
   const [discount, setDiscount] = useState("");
   const [payments, setPayments] = useState<EditablePayment[]>([
@@ -248,7 +253,15 @@ export default function CheckoutForm({
     itemKeyRef.current += 1;
     setItems((current) => [
       ...current,
-      { key, kind: "manual", name: "", unitPrice: "", quantity: 1, serviceId: null },
+      {
+        key,
+        kind: "manual",
+        name: "",
+        unitPrice: "",
+        quantity: 1,
+        serviceId: null,
+        staffId,
+      },
     ]);
   };
 
@@ -277,6 +290,7 @@ export default function CheckoutForm({
           quantity: 1,
           serviceId: null,
           productId: product.id,
+          staffId,
         },
       ];
     });
@@ -297,7 +311,7 @@ export default function CheckoutForm({
 
   const updateItem = (
     key: string,
-    patch: Partial<Pick<EditableItem, "name" | "unitPrice">>,
+    patch: Partial<Pick<EditableItem, "name" | "unitPrice" | "staffId">>,
   ) => {
     setItems((current) =>
       current.map((item) => (item.key === key ? { ...item, ...patch } : item)),
@@ -354,6 +368,14 @@ export default function CheckoutForm({
 
     if (mode === "walkin" && !staffId) {
       setError("請選擇美容師。");
+      return;
+    }
+    if (staffOptions.length === 0) {
+      setError("目前沒有可選的美容師。");
+      return;
+    }
+    if (items.some((item) => !item.staffId)) {
+      setError("請為每個項目選擇施作美容師。");
       return;
     }
     if (items.length === 0) {
@@ -427,6 +449,7 @@ export default function CheckoutForm({
       quantity: item.quantity,
       serviceId: item.serviceId,
       productId: item.kind === "product" ? item.productId ?? null : null,
+      staffId: item.staffId || staffId,
     }));
 
     const paymentPayload: CheckoutPaymentInput[] = payments
@@ -451,7 +474,11 @@ export default function CheckoutForm({
     try {
       result = await createCheckoutAction({
         appointmentId: mode === "appointment" ? appointment?.id ?? null : null,
-        staffId: mode === "walkin" ? staffId : null,
+        staffId:
+          mode === "walkin"
+            ? staffId
+            : items.find((item) => item.kind === "service")?.staffId ||
+              staffId,
         items: itemPayload,
         discount: discountValue,
         payments: paymentPayload,
@@ -514,11 +541,17 @@ export default function CheckoutForm({
 
       {mode === "walkin" && (
         <label className={styles.field}>
-          <span className={styles.fieldLabel}>美容師</span>
+          <span className={styles.fieldLabel}>施作美容師</span>
           <select
             className={styles.select}
             value={staffId}
-            onChange={(event) => setStaffId(event.target.value)}
+            onChange={(event) => {
+              const nextStaffId = event.target.value;
+              setStaffId(nextStaffId);
+              setItems((current) =>
+                current.map((item) => ({ ...item, staffId: nextStaffId })),
+              );
+            }}
           >
             {staffOptions.length === 0 && (
               <option value="">目前沒有可選的美容師</option>
@@ -530,6 +563,11 @@ export default function CheckoutForm({
             ))}
           </select>
         </label>
+      )}
+      {mode === "appointment" && (
+        <p className={styles.attributionHint}>
+          施作美容師已依預約指定帶入，可於下方各項目調整；更改歸屬會留下紀錄。
+        </p>
       )}
 
       {wallet && (
@@ -626,84 +664,109 @@ export default function CheckoutForm({
         <div className={styles.detailCard}>
           <div className={styles.itemList}>
             {items.map((item) => {
+              const staffSelect = (
+                <label className={styles.itemStaffField}>
+                  <span className={styles.itemStaffLabel}>施作美容師</span>
+                  <select
+                    className={styles.staffSelect}
+                    value={item.staffId || staffId}
+                    onChange={(event) =>
+                      updateItem(item.key, { staffId: event.target.value })
+                    }
+                    aria-label={`${item.name || "項目"} 施作美容師`}
+                  >
+                    {staffOptions.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
               if (item.kind === "product") {
                 return (
-                  <div key={item.key} className={styles.productItemRow}>
-                    <div className={styles.productItemInfo}>
-                      <span className={styles.productItemBadge}>商品</span>
-                      <p className={styles.productItemName}>{item.name}</p>
-                      <p className={styles.productItemPrice}>
-                        {formatMoney(parseAmount(item.unitPrice))}
-                        {item.quantity > 1 ? ` × ${item.quantity}` : ""}
-                      </p>
-                    </div>
-                    <div className={styles.qtyControl}>
+                  <div key={item.key} className={styles.itemBlock}>
+                    <div className={styles.productItemRow}>
+                      <div className={styles.productItemInfo}>
+                        <span className={styles.productItemBadge}>商品</span>
+                        <p className={styles.productItemName}>{item.name}</p>
+                        <p className={styles.productItemPrice}>
+                          {formatMoney(parseAmount(item.unitPrice))}
+                          {item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                        </p>
+                      </div>
+                      <div className={styles.qtyControl}>
+                        <button
+                          type="button"
+                          className={styles.qtyButton}
+                          onClick={() => updateProductQuantity(item.key, -1)}
+                          disabled={item.quantity <= 1}
+                          aria-label={`減少 ${item.name} 數量`}
+                        >
+                          −
+                        </button>
+                        <span className={styles.qtyValue}>{item.quantity}</span>
+                        <button
+                          type="button"
+                          className={styles.qtyButton}
+                          onClick={() => updateProductQuantity(item.key, 1)}
+                          disabled={item.quantity >= 999}
+                          aria-label={`增加 ${item.name} 數量`}
+                        >
+                          ＋
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        className={styles.qtyButton}
-                        onClick={() => updateProductQuantity(item.key, -1)}
-                        disabled={item.quantity <= 1}
-                        aria-label={`減少 ${item.name} 數量`}
+                        className={styles.removeButton}
+                        onClick={() => removeItem(item.key)}
+                        disabled={items.length <= 1}
+                        aria-label="移除商品"
                       >
-                        −
-                      </button>
-                      <span className={styles.qtyValue}>{item.quantity}</span>
-                      <button
-                        type="button"
-                        className={styles.qtyButton}
-                        onClick={() => updateProductQuantity(item.key, 1)}
-                        disabled={item.quantity >= 999}
-                        aria-label={`增加 ${item.name} 數量`}
-                      >
-                        ＋
+                        ×
                       </button>
                     </div>
+                    {staffSelect}
+                  </div>
+                );
+              }
+              return (
+                <div key={item.key} className={styles.itemBlock}>
+                  <div className={styles.itemRow}>
+                    <input
+                      className={styles.itemNameInput}
+                      value={item.name}
+                      onChange={(event) =>
+                        updateItem(item.key, { name: event.target.value })
+                      }
+                      placeholder="項目名稱"
+                      aria-label="項目名稱"
+                      maxLength={120}
+                    />
+                    <input
+                      className={styles.amountInput}
+                      value={item.unitPrice}
+                      onChange={(event) =>
+                        updateItem(item.key, {
+                          unitPrice: digitsOnly(event.target.value),
+                        })
+                      }
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      placeholder="0"
+                      aria-label="單價"
+                    />
                     <button
                       type="button"
                       className={styles.removeButton}
                       onClick={() => removeItem(item.key)}
                       disabled={items.length <= 1}
-                      aria-label="移除商品"
+                      aria-label="移除項目"
                     >
                       ×
                     </button>
                   </div>
-                );
-              }
-              return (
-                <div key={item.key} className={styles.itemRow}>
-                  <input
-                    className={styles.itemNameInput}
-                    value={item.name}
-                    onChange={(event) =>
-                      updateItem(item.key, { name: event.target.value })
-                    }
-                    placeholder="項目名稱"
-                    aria-label="項目名稱"
-                    maxLength={120}
-                  />
-                  <input
-                    className={styles.amountInput}
-                    value={item.unitPrice}
-                    onChange={(event) =>
-                      updateItem(item.key, {
-                        unitPrice: digitsOnly(event.target.value),
-                      })
-                    }
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    placeholder="0"
-                    aria-label="單價"
-                  />
-                  <button
-                    type="button"
-                    className={styles.removeButton}
-                    onClick={() => removeItem(item.key)}
-                    disabled={items.length <= 1}
-                    aria-label="移除項目"
-                  >
-                    ×
-                  </button>
+                  {staffSelect}
                 </div>
               );
             })}

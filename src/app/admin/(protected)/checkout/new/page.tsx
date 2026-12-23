@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { loadCheckoutProducts } from "@/lib/products";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { pickOwnerStaffId } from "@/lib/commission";
 import CheckoutForm, { type CheckoutInitialItem } from "../checkout-form";
 import styles from "../checkout.module.css";
 
@@ -32,10 +33,9 @@ export default async function QuickCheckoutPage() {
 
   const { data, error } = await supabase
     .from("staff_members")
-    .select("id, display_name")
+    .select("id, display_name, permissions, is_active")
     .eq("shop_id", shop.id)
     .eq("is_active", true)
-    .eq("is_service_provider", true)
     .order("created_at", { ascending: true });
 
   if (error) {
@@ -52,8 +52,22 @@ export default async function QuickCheckoutPage() {
     );
   }
 
-  const staffOptions = ((data ?? []) as { id: string; display_name: string }[]).map(
-    (row) => ({ id: row.id, name: row.display_name }),
+  const staffRows = (data ?? []) as {
+    id: string;
+    display_name: string | null;
+    permissions: unknown;
+    is_active: boolean | null;
+  }[];
+  const staffOptions = staffRows.map((row) => ({
+    id: row.id,
+    name: row.display_name || "未命名人員",
+  }));
+  const ownerStaffId = pickOwnerStaffId(
+    staffRows.map((row) => ({
+      id: row.id,
+      is_active: row.is_active,
+      permissions: row.permissions,
+    })),
   );
 
   const initialItems: CheckoutInitialItem[] = [
@@ -77,7 +91,7 @@ export default async function QuickCheckoutPage() {
     <CheckoutForm
       mode="walkin"
       staffOptions={staffOptions}
-      initialStaffId={staffOptions[0]?.id ?? ""}
+      initialStaffId={ownerStaffId ?? staffOptions[0]?.id ?? ""}
       initialItems={initialItems}
       products={products}
       productMode={shop.productMode}

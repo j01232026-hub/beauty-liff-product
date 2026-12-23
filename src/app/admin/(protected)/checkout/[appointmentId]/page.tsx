@@ -5,6 +5,7 @@ import { isPeakDate } from "@/lib/deposit";
 import { loadCheckoutProducts } from "@/lib/products";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { pickOwnerStaffId } from "@/lib/commission";
 import {
   emptyWalletBalances,
   getWalletBalances,
@@ -85,8 +86,9 @@ export default async function AppointmentCheckoutPage({
       .maybeSingle(),
     supabase
       .from("staff_members")
-      .select("id, display_name")
+      .select("id, display_name, permissions, is_active")
       .eq("shop_id", shop.id)
+      .eq("is_active", true)
       .order("created_at", { ascending: true }),
   ]);
 
@@ -147,13 +149,33 @@ export default async function AppointmentCheckoutPage({
     );
   }
 
-  const staffOptions = ((staffResult.data ?? []) as {
+  const staffRows = (staffResult.data ?? []) as {
     id: string;
-    display_name: string;
-  }[]).map((row) => ({ id: row.id, name: row.display_name }));
-
+    display_name: string | null;
+    permissions: unknown;
+    is_active: boolean | null;
+  }[];
+  const staffOptions = staffRows.map((row) => ({
+    id: row.id,
+    name: row.display_name || "未命名人員",
+  }));
+  const ownerStaffId = pickOwnerStaffId(
+    staffRows.map((row) => ({
+      id: row.id,
+      is_active: row.is_active,
+      permissions: row.permissions,
+    })),
+  );
+  const initialStaffId =
+    (appointment.staff_id &&
+    staffOptions.some((member) => member.id === appointment.staff_id)
+      ? appointment.staff_id
+      : null) ??
+    ownerStaffId ??
+    staffOptions[0]?.id ??
+    "";
   const staffName =
-    staffOptions.find((member) => member.id === appointment.staff_id)?.name ??
+    staffOptions.find((member) => member.id === initialStaffId)?.name ??
     "未知人員";
 
   const start = isoToTaipeiParts(appointment.starts_at);
@@ -228,7 +250,7 @@ export default async function AppointmentCheckoutPage({
         timeLabel: `${start.date} ${start.time}–${end.time}`,
       }}
       staffOptions={staffOptions}
-      initialStaffId={appointment.staff_id}
+      initialStaffId={initialStaffId}
       initialItems={initialItems}
       products={products}
       productMode={shop.productMode}
