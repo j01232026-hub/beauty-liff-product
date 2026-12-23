@@ -6,7 +6,6 @@ import {
   LINE_CONSULT_MISSING_MESSAGE,
   openLineConsult,
 } from "@/lib/line-consult";
-import customerStyles from "./customer.module.css";
 import styles from "./page.module.css";
 
 export type CatalogPanelService = {
@@ -71,7 +70,7 @@ function PanelServiceList({
                 aria-label={`查看 ${service.name} 詳情`}
               />
               <span
-                className={customerStyles.serviceThumb}
+                className={styles.panelServiceThumb}
                 style={
                   service.imageUrl
                     ? undefined
@@ -84,16 +83,14 @@ function PanelServiceList({
                     src={service.imageUrl}
                     alt=""
                     loading="lazy"
-                    className={customerStyles.serviceThumbImage}
+                    className={styles.panelServiceThumbImage}
                   />
                 ) : (
                   <span
-                    className={customerStyles.artworkPlaceholder}
+                    className={styles.panelServiceThumbPlaceholder}
                     aria-hidden="true"
                   >
-                    <span
-                      className={`${customerStyles.artworkInitial} ${customerStyles.thumbInitial}`}
-                    >
+                    <span className={styles.panelServiceThumbInitial}>
                       {service.name.trim().slice(0, 1) || "服"}
                     </span>
                   </span>
@@ -101,12 +98,8 @@ function PanelServiceList({
               </span>
               <div className={styles.panelServiceMain}>
                 <div className={styles.panelServiceTop}>
-                  <span
-                    className={`${customerStyles.serviceNameLine} ${styles.panelServiceNameLine}`}
-                  >
-                    <span className={customerStyles.serviceName}>
-                      {service.name}
-                    </span>
+                  <span className={styles.panelServiceName}>
+                    {service.name}
                   </span>
                   {(showConsult || showBooking) && (
                     <div className={styles.panelActions}>
@@ -130,10 +123,34 @@ function PanelServiceList({
                     </div>
                   )}
                 </div>
-                <span
-                  className={`${customerStyles.serviceMeta} ${styles.panelServiceMeta}`}
-                >
-                  {service.priceText}· {service.durationMinutes} 分鐘
+                <span className={styles.panelServiceMeta}>
+                  <span className={styles.panelServicePrice}>
+                    {service.priceText}
+                  </span>
+                  <span
+                    className={styles.panelServiceSeparator}
+                    aria-hidden="true"
+                  >
+                    ·
+                  </span>
+                  <span className={styles.panelServiceDuration}>
+                    <svg
+                      className={styles.panelServiceClock}
+                      viewBox="0 0 24 24"
+                      width="13"
+                      height="13"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    {service.durationMinutes} 分鐘
+                  </span>
                 </span>
               </div>
             </div>
@@ -155,6 +172,29 @@ function ExpansionPanel({
   panelId?: string;
   onConsult: (serviceName: string) => void;
 }) {
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const showPills = category.groups.length > 0;
+  const tabs: CatalogPanelGroup[] = showPills
+    ? [
+        ...(category.directServices.length > 0
+          ? [
+              {
+                id: "__direct__",
+                name: "精選服務",
+                services: category.directServices,
+              },
+            ]
+          : []),
+        ...category.groups,
+      ]
+    : [];
+  const activeTab = showPills
+    ? (tabs.find((tab) => tab.id === activeTabId) ?? tabs[0])
+    : null;
+  const activeServices = showPills
+    ? (activeTab?.services ?? [])
+    : category.directServices;
+
   return (
     <div
       className={`${styles.expansionRow} ${
@@ -167,42 +207,47 @@ function ExpansionPanel({
           className={styles.panelCard}
           aria-label={`${category.name} 服務列表`}
         >
-          <div className={styles.panelHeader}>
-            <h2 className={`${styles.panelTitle} ${styles.serif}`}>
-              {category.name}
-            </h2>
-            <span className={styles.panelTotal}>
-              共 {category.serviceCount} 項
-            </span>
-          </div>
-
           {category.serviceCount === 0 ? (
             <p className={styles.panelEmpty}>此分類目前沒有可顯示的服務。</p>
           ) : (
-            <div key={category.id} className={styles.panelBody}>
-              {category.directServices.length > 0 && (
-                <PanelServiceList
-                  services={category.directServices}
-                  onConsult={onConsult}
-                />
+            <>
+              {showPills && tabs.length > 0 && (
+                <div
+                  className={styles.panelPills}
+                  role="group"
+                  aria-label={`${category.name} 次分類`}
+                >
+                  {tabs.map((tab) => {
+                    const selected = tab.id === activeTab?.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={`${styles.panelPill} ${
+                          selected ? styles.panelPillSelected : ""
+                        }`}
+                        aria-pressed={selected}
+                        onClick={() => setActiveTabId(tab.id)}
+                      >
+                        {tab.name}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
-              {category.groups.map((group) => (
-                <section key={group.id} className={styles.panelGroup}>
-                  <div className={styles.panelGroupHeader}>
-                    <h3 className={`${styles.panelGroupTitle} ${styles.serif}`}>
-                      {group.name}
-                    </h3>
-                    <span className={styles.panelGroupCount}>
-                      {group.services.length} 項
-                    </span>
-                  </div>
+              <div className={styles.panelBody}>
+                {activeServices.length > 0 ? (
                   <PanelServiceList
-                    services={group.services}
+                    services={activeServices}
                     onConsult={onConsult}
                   />
-                </section>
-              ))}
-            </div>
+                ) : (
+                  <p className={styles.panelEmpty}>
+                    此分類目前沒有可顯示的服務。
+                  </p>
+                )}
+              </div>
+            </>
           )}
         </section>
       </div>

@@ -737,6 +737,15 @@
 - 清理 `src/app/my-bookings/my-bookings.module.css` 不再使用的會員卡片相關樣式（`.accountBar`、`.accountIdentity`、`.accountText`、`.accountName`、`.accountMeta`、`.accountActions`、`.walletLink`、`.logoutButton`）。
 - 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome 截圖自檢（`.screenshots/m55/`，未加入 git）：登入後標題下直接「我的候補」，DOM 無會員卡片／會員中心／登出按鈕；未登入保留手機查詢，實際輸入手機查詢成功顯示候補與預約結果；截圖 `01-logged-in-top.png`、`02-logged-out-form.png`、`03-logged-out-result.png`。
 
+### M56 服務頁展開區改版（次分類膠囊／壓扁服務列）
+- `src/app/services/services-catalog-client.tsx`：
+  - 展開區改為次分類膠囊切換（`aria-pressed`，選中深色主題膠囊），一次只渲染一組服務；切換為本地 state 即時更新，不重新抓資料、無 loading。若分類同時有直屬服務與次分類，直屬服務以「精選服務」膠囊呈現。
+  - 無次分類的大分類（`groups.length === 0`）直接顯示 `directServices`，不顯示膠囊列。
+  - 服務列壓扁：縮圖 56px、列高 66px；名稱與價格時間分行，價格與時間同一行（中間以 `·` 與時鐘圖示串接）；預約／諮詢雙開時兩顆小膠囊並排；移除原分類／次分類重複標題，頁面更短。
+- `src/app/services/page.module.css`：新增 `.panelPills`／`.panelPill`／`.panelPillSelected`、56px 縮圖、膠囊按鈕與雙動作樣式；移除舊的 `.panelHeader`、`.panelGroup*` 等未使用樣式；保留全站圓角、主題色、44px 點擊區（按鈕 `::after` 擴大觸控範圍）。
+- 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome 實測（390×844 DPR2）：熱蠟美肌「上半身」僅顯示 6 項、選中膠囊深色／其他淺色、縮圖 56px、列高 66px、價格與時間同一行；切換「下半身」下一幀即更新（約 9ms、無 `aria-busy`／載入文字）；半永久紋繡「眉毛」諮詢＋預約兩顆膠囊並排同高；無次分類 fixture 無膠囊列直接顯示 2 項服務。
+- 截圖自檢（`.screenshots/m56/`，未加入 git）：`00-services-overview.png`、`01-wax-upper.png`、`02-wax-lower.png`、`03-brow-dual-actions.png`、`04-no-subcategory.png`。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -757,6 +766,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M56 服務頁展開區改版：次分類改深色選中膠囊切換、一次只顯示一組服務且即時無 loading；服務列壓扁（縮圖 56px、列高 66px、價格與時間同行、預約／諮詢雙開兩膠囊並排）；無次分類大分類直接顯示服務不顯示膠囊列；移除重複分類標題縮短頁面；tsc／lint／build 與截圖自檢通過。
 - M55 我的預約頁精簡：移除登入後頂部會員卡片區（頭像、姓名、LINE 已登入、會員中心、登出按鈕），頁面標題下直接接「我的候補」；未登入手機查詢功能保留並驗證可查詢候補／預約；清理未使用會員卡片樣式；tsc／lint／build 與截圖自檢通過。
 - M54.1 圖文選單連結修復：前端新增 `liff.state` 解析與 LIFF 初始化還原原始路徑（SDK 二次轉導＋fallback `window.location.replace`），修正圖文選單七格除先諮詢外都回首頁問題；登入回呼不再誤清 `liff.state`；已重新上傳 mock 驗證七格 URI 與 `/services`、`/products`、`/my-bookings`、`/me` 導頁；tsc／lint／build 通過。
 - M54 後台圖文選單上傳：`/admin/settings` LINE 連線區塊新增「上傳圖文選單」，前端與伺服器雙重驗證 JPG/PNG、2500×1686、≤1MB，選圖即時預覽；以已儲存加密 Token 呼叫 LINE Messaging API，先取消預設並刪除舊選單再建立新 rich menu、上傳圖片、設為預設，七個固定點擊區（作品牆／線上預約 `/services`／好物推薦 `/products`／我的預約 `/my-bookings`／會員中心 `/me`／優惠活動首頁／先諮詢 oaMessage 預填「你好，我想諮詢」）以 `NEXT_PUBLIC_LIFF_ID` 組 LIFF 連結；未填 Token 或 OA ID 擋下提示、成功顯示 richMenuId 與時間、失敗顯示 LINE 錯誤；無新增 migration（沿用已套用 0030）；tsc／lint／build、mock API 與截圖自檢通過。
