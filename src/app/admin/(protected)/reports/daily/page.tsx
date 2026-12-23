@@ -8,6 +8,14 @@ import {
   taipeiDayRange,
   todayInTaipei,
 } from "@/lib/calendar";
+import {
+  DEPOSIT_OVERPAYMENT_LABELS,
+  DEPOSIT_REFUND_METHOD_LABELS,
+  isDepositOverpaymentDisposition,
+  isDepositRefundMethod,
+  type DepositOverpaymentDisposition,
+  type DepositRefundMethod,
+} from "@/lib/deposit-overpayment";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -62,6 +70,15 @@ type AppointmentRow = {
 type CustomerRow = {
   id: string;
   name: string;
+};
+
+type OverpaymentActionRow = {
+  checkout_id: string;
+  disposition: DepositOverpaymentDisposition;
+  refund_method: DepositRefundMethod | null;
+  amount: number;
+  operator_name: string;
+  status: string;
 };
 
 function formatMoney(value: number): string {
@@ -155,6 +172,7 @@ export default async function DailyReportPage({
   let payments: PaymentRow[] = [];
   let appointments: AppointmentRow[] = [];
   let customers: CustomerRow[] = [];
+  let overpaymentActions: OverpaymentActionRow[] = [];
 
   if (!loadError && checkoutIds.length > 0) {
     const [
@@ -162,6 +180,7 @@ export default async function DailyReportPage({
       paymentsResult,
       appointmentsResult,
       customersResult,
+      overpaymentActionsResult,
     ] = await Promise.all([
       supabase
         .from("checkout_items")
@@ -187,6 +206,11 @@ export default async function DailyReportPage({
             .eq("shop_id", shop.id)
             .in("id", customerIds)
         : Promise.resolve({ data: [], error: null }),
+      supabase
+        .from("deposit_overpayment_actions")
+        .select("checkout_id, disposition, refund_method, amount, operator_name, status")
+        .eq("shop_id", shop.id)
+        .in("checkout_id", checkoutIds),
     ]);
 
     if (
@@ -201,6 +225,10 @@ export default async function DailyReportPage({
       payments = (paymentsResult.data ?? []) as PaymentRow[];
       appointments = (appointmentsResult.data ?? []) as AppointmentRow[];
       customers = (customersResult.data ?? []) as CustomerRow[];
+      if (!overpaymentActionsResult.error) {
+        overpaymentActions = (overpaymentActionsResult.data ??
+          []) as OverpaymentActionRow[];
+      }
     }
   }
 
@@ -213,6 +241,9 @@ export default async function DailyReportPage({
     appointments.map((row) => [row.id, row]),
   );
   const customerById = new Map(customers.map((row) => [row.id, row]));
+  const overpaymentByCheckout = new Map(
+    overpaymentActions.map((row) => [row.checkout_id, row]),
+  );
   const itemsByCheckout = new Map<string, ItemRow[]>();
   for (const item of items) {
     const list = itemsByCheckout.get(item.checkout_id) ?? [];
@@ -361,6 +392,7 @@ export default async function DailyReportPage({
                   const checkoutPayments =
                     paymentsByCheckout.get(checkout.id) ?? [];
                   const created = isoToTaipeiParts(checkout.created_at);
+                  const overpaymentAction = overpaymentByCheckout.get(checkout.id);
                   const customerName =
                     appointment?.customer_name ??
                     (checkout.customer_id
@@ -424,6 +456,25 @@ export default async function DailyReportPage({
                           {formatMoney(checkout.discount)}
                         </p>
                       )}
+
+                      {overpaymentAction &&
+                        isDepositOverpaymentDisposition(
+                          overpaymentAction.disposition,
+                        ) && (
+                          <p className={styles.meta}>
+                            訂金多付：
+                            {DEPOSIT_OVERPAYMENT_LABELS[overpaymentAction.disposition]}{" "}
+                            {formatMoney(Number(overpaymentAction.amount) || 0)}
+                            {overpaymentAction.disposition === "refund" &&
+                            isDepositRefundMethod(overpaymentAction.refund_method)
+                              ? `（${DEPOSIT_REFUND_METHOD_LABELS[overpaymentAction.refund_method]}）`
+                              : ""}
+                            ・操作者 {overpaymentAction.operator_name}
+                            {overpaymentAction.status === "reversed"
+                              ? "・已隨作廢還原"
+                              : ""}
+                          </p>
+                        )}
 
                       <p className={styles.payLine}>
                         {checkoutPayments.length > 0

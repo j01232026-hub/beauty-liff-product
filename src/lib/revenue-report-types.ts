@@ -104,6 +104,7 @@ export type RevenueReport = {
   unspentBalance: {
     storedValue: number;
     productVoucher: number;
+    depositCredit: number;
     total: number;
     course: {
       totalSessions: number;

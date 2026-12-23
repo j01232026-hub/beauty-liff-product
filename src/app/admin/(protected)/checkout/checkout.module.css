@@ -677,6 +677,196 @@
   text-align: center;
 }
 
+/* 訂金多付處理 */
+.overpayCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--brand-soft) 30%, var(--line-soft));
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
+  box-sizing: border-box;
+}
+
+.overpayHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.overpayTitle {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--brand);
+}
+
+.overpayText {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+}
+
+.overpayOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.overpayOption,
+.overpayOptionActive,
+.overpayOptionDisabled {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 56px;
+  padding: 12px;
+  border-radius: 14px;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.overpayOption {
+  background: color-mix(in srgb, var(--soft) 30%, var(--surface));
+  border: 1px solid var(--line-soft);
+}
+
+.overpayOption:hover {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--line-soft));
+}
+
+.overpayOptionActive {
+  background: color-mix(in srgb, var(--brand-soft) 18%, var(--surface));
+  border: 1.5px solid var(--brand);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+
+.overpayOptionDisabled {
+  opacity: 0.5;
+  background: color-mix(in srgb, var(--soft) 40%, var(--surface));
+  border: 1px solid var(--line-soft);
+  cursor: not-allowed;
+}
+
+.overpayRadio {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.overpayRadio:disabled {
+  cursor: not-allowed;
+}
+
+.overpayOptionBody {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overpayOptionTitle {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--brand);
+}
+
+.overpayOptionDesc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+  overflow-wrap: anywhere;
+}
+
+.overpayDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--soft) 28%, var(--surface));
+  border-radius: 14px;
+}
+
+.overpayField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.overpayFieldLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-cocoa-soft);
+}
+
+.overpayMethodPills {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.overpayAmountField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.overpayAmountWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+.overpayCurrency {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-cocoa-soft);
+}
+
+.overpayAmountInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+.overpayHint {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+  overflow-wrap: anywhere;
+}
+
+.overpayOperator {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-cocoa-soft);
+  text-align: right;
+}
+
 /* 含免費補開關列 */
 .aftercareCard {
   display: flex;

@@ -54,6 +54,8 @@ export type CreateCheckoutInput = {
   peakOverrideCourseVoucher?: boolean;
   stockOverride?: boolean;
   stockOverrideNote?: string;
+  depositOverpayAction?: string | null;
+  depositRefundMethod?: string | null;
 };
 
 export type CheckoutActionResult =

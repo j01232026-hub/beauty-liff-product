@@ -7,6 +7,13 @@ import {
   taipeiDayRange,
 } from "./calendar";
 import {
+  DEPOSIT_OVERPAYMENT_MIGRATION_HINT,
+  DEPOSIT_REFUND_METHOD_LABELS,
+  isMissingDepositOverpaymentError,
+  type DepositOverpaymentDisposition,
+  type DepositRefundMethod,
+} from "./deposit-overpayment";
+import {
   REVENUE_PAYMENT_METHODS,
   REVENUE_PAYMENT_METHOD_LABELS,
   type CashDetailRow,
@@ -77,6 +84,29 @@ type LedgerRow = {
   note: string | null;
   checkout_id: string | null;
   appointment_id: string | null;
+  created_at: string;
+};
+
+type OverpaymentActionRow = {
+  id: string;
+  checkout_id: string;
+  appointment_id: string | null;
+  customer_id: string | null;
+  disposition: DepositOverpaymentDisposition;
+  refund_method: DepositRefundMethod | null;
+  amount: number;
+  status: string;
+  operator_name: string;
+  created_at: string;
+  reversed_at: string | null;
+};
+
+type DepositCreditLedgerRow = {
+  id: string;
+  customer_id: string;
+  checkout_id: string | null;
+  change_amount: number;
+  kind: string;
   created_at: string;
 };
 
@@ -178,6 +208,8 @@ export async function loadRevenueReport(input: {
     ledgerAllResult,
     staffResult,
     notificationsResult,
+    overpaymentActionsResult,
+    depositCreditLedgerResult,
   ] = await Promise.all([
     supabase
       .from("checkouts")
@@ -221,7 +253,30 @@ export async function loadRevenueReport(input: {
       .eq("kind", "deposit_confirmed")
       .not("appointment_id", "is", null)
       .order("created_at", { ascending: true }),
+    supabase
+      .from("deposit_overpayment_actions")
+      .select(
+        "id,checkout_id,appointment_id,customer_id,disposition,refund_method,amount,status,operator_name,created_at,reversed_at",
+      )
+      .eq("shop_id", shopId),
+    supabase
+      .from("deposit_credit_ledger")
+      .select("id,customer_id,checkout_id,change_amount,kind,created_at")
+      .eq("shop_id", shopId),
   ]);
+
+  if (overpaymentActionsResult.error || depositCreditLedgerResult.error) {
+    if (
+      isMissingDepositOverpaymentError(overpaymentActionsResult.error) ||
+      isMissingDepositOverpaymentError(depositCreditLedgerResult.error)
+    ) {
+      return { ok: false, error: DEPOSIT_OVERPAYMENT_MIGRATION_HINT };
+    }
+    return {
+      ok: false,
+      error: "讀取訂金多付資料時發生錯誤，請稍後再試。",
+    };
+  }
 
   if (
     createdCheckoutsResult.error ||
@@ -250,6 +305,10 @@ export async function loadRevenueReport(input: {
   const notifications = (notificationsResult.data ?? []) as unknown as
     | NotificationRow[]
     | null;
+  const overpaymentActions = (overpaymentActionsResult.data ??
+    []) as unknown as OverpaymentActionRow[];
+  const depositCreditLedgerAll = (depositCreditLedgerResult.data ??
+    []) as unknown as DepositCreditLedgerRow[];
 
   const checkoutsById = new Map<string, CheckoutRow>();
   for (const row of createdCheckouts) checkoutsById.set(row.id, row);
@@ -321,6 +380,12 @@ export async function loadRevenueReport(input: {
     if (row.customer_id) customerIds.add(row.customer_id);
   }
   for (const row of appointmentById.values()) {
+    if (row.customer_id) customerIds.add(row.customer_id);
+  }
+  for (const row of overpaymentActions) {
+    if (row.customer_id) customerIds.add(row.customer_id);
+  }
+  for (const row of depositCreditLedgerAll) {
     if (row.customer_id) customerIds.add(row.customer_id);
   }
   const customerResult =
@@ -583,6 +648,49 @@ export async function loadRevenueReport(input: {
     }
   }
 
+  // 訂金多付退款：現金流入以負數沖回；作廢結帳時以正數沖回原退款
+  for (const action of overpaymentActions) {
+    if (action.disposition !== "refund") continue;
+    const method = action.refund_method as RevenuePaymentMethod | null;
+    if (!method || !REVENUE_PAYMENT_METHODS.includes(method)) continue;
+    const amount = Math.max(0, roundMoney(Number(action.amount) || 0));
+    if (amount === 0) continue;
+    const appointment = action.appointment_id
+      ? appointmentById.get(action.appointment_id)
+      : null;
+    const customerName =
+      appointment?.customer_name?.trim() ||
+      (action.customer_id ? customerById.get(action.customer_id) : null) ||
+      "客人";
+    if (inRange(action.created_at, startIso, endIso)) {
+      pushCashEvent({
+        id: `overpay-refund-${action.id}`,
+        occurredAt: action.created_at,
+        customerName,
+        source: "deposit",
+        method,
+        amount: -amount,
+        voided: false,
+        note: `訂金多付退款（${DEPOSIT_REFUND_METHOD_LABELS[method as DepositRefundMethod] ?? method}）`,
+      });
+    }
+    if (
+      action.reversed_at &&
+      inRange(action.reversed_at, startIso, endIso)
+    ) {
+      pushCashEvent({
+        id: `overpay-refund-reverse-${action.id}`,
+        occurredAt: action.reversed_at,
+        customerName,
+        source: "deposit",
+        method,
+        amount,
+        voided: false,
+        note: "作廢結帳沖回訂金多付退款",
+      });
+    }
+  }
+
   cashEvents.sort((a, b) => {
     const diff = Date.parse(b.occurredAt) - Date.parse(a.occurredAt);
     return diff !== 0 ? diff : a.id.localeCompare(b.id);
@@ -601,6 +709,17 @@ export async function loadRevenueReport(input: {
   );
 
   // ---------- 實際營收：完成結帳的服務＋商品（折扣後，含各種抵扣） ----------
+  const creditUseByCheckout = new Map<string, number>();
+  for (const row of depositCreditLedgerAll) {
+    if (row.kind !== "use" || !row.checkout_id) continue;
+    const change = Number(row.change_amount) || 0;
+    if (change < 0) {
+      creditUseByCheckout.set(
+        row.checkout_id,
+        (creditUseByCheckout.get(row.checkout_id) ?? 0) + -change,
+      );
+    }
+  }
   const revenueDetail: RevenueDetailRow[] = [];
   let revenueTotal = 0;
   let serviceTotal = 0;
@@ -677,11 +796,16 @@ export async function loadRevenueReport(input: {
       }
     }
 
+    const depositCreditUsed = creditUseByCheckout.get(checkout.id) ?? 0;
     const manualDiscount = Math.min(
       subtotal,
       Math.max(
         0,
-        recordedDiscount - walletUsed - courseCoverage - depositApplied,
+        recordedDiscount -
+          walletUsed -
+          courseCoverage -
+          depositApplied -
+          depositCreditUsed,
       ),
     );
     const revenue = Math.max(0, roundMoney(subtotal - manualDiscount));
@@ -715,6 +839,11 @@ export async function loadRevenueReport(input: {
     if (depositApplied > 0) {
       paymentLabels.push(
         `定金 ${roundMoney(depositApplied).toLocaleString("zh-TW")}`,
+      );
+    }
+    if (depositCreditUsed > 0) {
+      paymentLabels.push(
+        `未消費訂金 ${roundMoney(depositCreditUsed).toLocaleString("zh-TW")}`,
       );
     }
 
@@ -894,6 +1023,19 @@ export async function loadRevenueReport(input: {
   }
   storedValue = Math.max(0, roundMoney(storedValue));
   productVoucher = Math.max(0, roundMoney(productVoucher));
+  const depositCreditByCustomer = new Map<string, number>();
+  for (const row of depositCreditLedgerAll) {
+    depositCreditByCustomer.set(
+      row.customer_id,
+      (depositCreditByCustomer.get(row.customer_id) ?? 0) +
+        (Number(row.change_amount) || 0),
+    );
+  }
+  let depositCredit = 0;
+  for (const balance of depositCreditByCustomer.values()) {
+    depositCredit += Math.max(0, roundMoney(balance));
+  }
+  depositCredit = Math.max(0, roundMoney(depositCredit));
 
   const report: RevenueReport = {
     period,
@@ -927,7 +1069,8 @@ export async function loadRevenueReport(input: {
     unspentBalance: {
       storedValue,
       productVoucher,
-      total: storedValue + productVoucher,
+      depositCredit,
+      total: storedValue + productVoucher + depositCredit,
       course: {
         totalSessions: purchasedSessions + giftedSessions,
         purchased: purchasedSessions,

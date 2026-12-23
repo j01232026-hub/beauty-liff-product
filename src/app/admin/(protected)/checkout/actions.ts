@@ -17,6 +17,15 @@ import {
 } from "@/lib/commission";
 import { isPeakDate } from "@/lib/deposit";
 import {
+  DEPOSIT_OVERPAYMENT_MIGRATION_HINT,
+  getDepositCreditBalance,
+  isDepositOverpaymentDisposition,
+  isDepositRefundMethod,
+  isMissingDepositOverpaymentError,
+  type DepositOverpaymentDisposition,
+  type DepositRefundMethod,
+} from "@/lib/deposit-overpayment";
+import {
   isMissingProductsError,
   PRODUCT_MIGRATION_HINT,
 } from "@/lib/products";
@@ -834,14 +843,86 @@ export async function createCheckoutAction(
 
   const remainingBeforeDeposit =
     afterDiscount - storedUsed - voucherUsed - courseCoverage;
-  const depositApplied = Math.min(
-    depositDeductionCap,
-    Math.max(0, remainingBeforeDeposit),
+  const remainingAfterWallet = Math.max(0, remainingBeforeDeposit);
+  const depositApplied = Math.min(depositDeductionCap, remainingAfterWallet);
+  const overpaidDeposit = Math.max(
+    0,
+    depositDeductionCap - remainingAfterWallet,
   );
-  const total = remainingBeforeDeposit - depositApplied;
-  // checkouts 限制 total = subtotal - discount，錢包與訂金扣抵合併計入 discount 以維持對帳一致
+
+  // 未消費訂金餘額：下次結帳自動帶入抵用（訂金扣抵後仍有應付才使用）
+  let depositCreditBalance = 0;
+  if (customerId) {
+    const creditResult = await getDepositCreditBalance(
+      supabase,
+      shop.id,
+      customerId,
+    );
+    if (!creditResult.ok) {
+      return { ok: false, error: creditResult.error };
+    }
+    depositCreditBalance = creditResult.balance;
+  }
+  const depositCreditApplied = Math.min(
+    depositCreditBalance,
+    Math.max(0, remainingBeforeDeposit - depositApplied),
+  );
+  const total = Math.max(
+    0,
+    remainingBeforeDeposit - depositApplied - depositCreditApplied,
+  );
+
+  let overpayDisposition: DepositOverpaymentDisposition | null = null;
+  let overpayRefundMethod: DepositRefundMethod | null = null;
+  if (overpaidDeposit > 0) {
+    if (!isDepositOverpaymentDisposition(input.depositOverpayAction)) {
+      return {
+        ok: false,
+        error: `訂金多付 ${formatTwd(overpaidDeposit)}，請先選擇處理方式（退現金／轉入儲值金／保留下次抵用）才能完成結帳。`,
+      };
+    }
+    overpayDisposition = input.depositOverpayAction;
+    if (overpayDisposition === "refund") {
+      if (!isDepositRefundMethod(input.depositRefundMethod)) {
+        return {
+          ok: false,
+          error: "請選擇訂金多付的退款方式（現金／轉帳／LINE Pay）。",
+        };
+      }
+      overpayRefundMethod = input.depositRefundMethod;
+    } else if (!customerId) {
+      return {
+        ok: false,
+        error:
+          "此結帳沒有客人資料，無法轉入儲值金或保留下次抵用，請選擇退現金。",
+      };
+    }
+  }
+
+  let overpayStoredBefore: number | null = null;
+  if (overpayDisposition === "stored_value" && customerId) {
+    if (!balances) {
+      const balancesResult = await getWalletBalances(
+        supabase,
+        shop.id,
+        customerId,
+      );
+      if (!balancesResult.ok) {
+        return { ok: false, error: balancesResult.error };
+      }
+      balances = balancesResult.balances;
+    }
+    overpayStoredBefore = balances.stored_value - storedUsed;
+  }
+
+  // checkouts 限制 total = subtotal - discount，錢包、未消費訂金與訂金扣抵合併計入 discount 以維持對帳一致
   const recordDiscount =
-    discount + storedUsed + voucherUsed + courseCoverage + depositApplied;
+    discount +
+    storedUsed +
+    voucherUsed +
+    courseCoverage +
+    depositApplied +
+    depositCreditApplied;
 
   const { data: rateData, error: rateError } = await supabase
     .from("staff_commission_rates")
@@ -977,6 +1058,14 @@ export async function createCheckoutAction(
   const checkoutId = String(checkoutRow.id);
 
   const rollback = async () => {
+    await supabase
+      .from("deposit_credit_ledger")
+      .delete()
+      .eq("checkout_id", checkoutId);
+    await supabase
+      .from("deposit_overpayment_actions")
+      .delete()
+      .eq("checkout_id", checkoutId);
     await supabase
       .from("wallet_ledger")
       .delete()
@@ -1123,6 +1212,79 @@ export async function createCheckoutAction(
     );
   }
 
+  if (overpaidDeposit > 0 && overpayDisposition) {
+    const overpayNote =
+      overpayDisposition === "refund"
+        ? `訂金多付退現金（${overpayRefundMethod === "cash" ? "現金" : overpayRefundMethod === "transfer" ? "轉帳" : "LINE Pay"}）`
+        : overpayDisposition === "stored_value"
+          ? "訂金多付轉入儲值金"
+          : "訂金多付保留下次抵用";
+    insertTasks.push(
+      supabase.from("deposit_overpayment_actions").insert({
+        shop_id: shop.id,
+        checkout_id: checkoutId,
+        appointment_id: appointmentId,
+        customer_id: customerId,
+        disposition: overpayDisposition,
+        refund_method: overpayRefundMethod,
+        amount: overpaidDeposit,
+        operator_name: "管理員",
+        operator_staff_id: staffId,
+        note: overpayNote,
+        status: "active",
+      }),
+    );
+    if (
+      overpayDisposition === "stored_value" &&
+      customerId &&
+      overpayStoredBefore !== null
+    ) {
+      insertTasks.push(
+        supabase.from("wallet_ledger").insert({
+          shop_id: shop.id,
+          customer_id: customerId,
+          account: "stored_value",
+          change_amount: overpaidDeposit,
+          balance_after: overpayStoredBefore + overpaidDeposit,
+          kind: "adjust",
+          note: "訂金轉儲值",
+          checkout_id: checkoutId,
+          operator_staff_id: staffId,
+        }),
+      );
+    }
+    if (overpayDisposition === "keep_credit" && customerId) {
+      insertTasks.push(
+        supabase.from("deposit_credit_ledger").insert({
+          shop_id: shop.id,
+          customer_id: customerId,
+          checkout_id: checkoutId,
+          appointment_id: appointmentId,
+          change_amount: overpaidDeposit,
+          kind: "keep",
+          note: "訂金多付保留下次抵用",
+          operator_name: "管理員",
+          operator_staff_id: staffId,
+        }),
+      );
+    }
+  }
+  if (depositCreditApplied > 0 && customerId) {
+    insertTasks.push(
+      supabase.from("deposit_credit_ledger").insert({
+        shop_id: shop.id,
+        customer_id: customerId,
+        checkout_id: checkoutId,
+        appointment_id: appointmentId,
+        change_amount: -depositCreditApplied,
+        kind: "use",
+        note: "結帳抵用未消費訂金",
+        operator_name: "管理員",
+        operator_staff_id: staffId,
+      }),
+    );
+  }
+
   const insertResults = await Promise.all(insertTasks);
   const childError = insertResults.find((result) => result.error)?.error ?? null;
   if (childError) {
@@ -1135,6 +1297,9 @@ export async function createCheckoutAction(
     }
     if (isMissingWalletTable(childError)) {
       return { ok: false, error: WALLET_MIGRATION_HINT };
+    }
+    if (isMissingDepositOverpaymentError(childError)) {
+      return { ok: false, error: DEPOSIT_OVERPAYMENT_MIGRATION_HINT };
     }
     return { ok: false, error: "儲存結帳項目、付款或錢包扣抵失敗，請稍後再試。" };
   }
@@ -1271,6 +1436,17 @@ export async function createCheckoutAction(
       account: "course_sessions",
       changeAmount: -1,
       balanceAfter: balances.course_sessions - 1,
+    });
+  }
+  if (
+    overpayDisposition === "stored_value" &&
+    overpaidDeposit > 0 &&
+    overpayStoredBefore !== null
+  ) {
+    walletChanges.push({
+      account: "stored_value",
+      changeAmount: overpaidDeposit,
+      balanceAfter: overpayStoredBefore + overpaidDeposit,
     });
   }
 
@@ -1442,6 +1618,111 @@ export async function voidCheckoutAction(input: {
           kind: "refund",
           note: `作廢結帳沖回${WALLET_ACCOUNT_LABELS[account] ?? ""}`,
           checkout_id: checkoutId,
+          operator_staff_id: row.operator_staff_id ?? null,
+        });
+      }
+    }
+  }
+
+  // M49 訂金多付處理與未消費訂金流水，作廢時一併還原
+  type OverpayActionRow = {
+    id: string;
+    disposition: DepositOverpaymentDisposition;
+    refund_method: DepositRefundMethod | null;
+    amount: number;
+    status: "active" | "reversed";
+  };
+  let overpayAction: OverpayActionRow | null = null;
+  const { data: overpayData, error: overpayError } = await supabase
+    .from("deposit_overpayment_actions")
+    .select("id, disposition, refund_method, amount, status")
+    .eq("shop_id", shop.id)
+    .eq("checkout_id", checkoutId)
+    .maybeSingle();
+  if (overpayError) {
+    if (!isMissingDepositOverpaymentError(overpayError)) {
+      return { ok: false, error: "讀取訂金多付紀錄失敗，請稍後再試。" };
+    }
+  } else if (overpayData) {
+    overpayAction = overpayData as OverpayActionRow;
+  }
+
+  type DepositCreditRow = {
+    id: string;
+    customer_id: string;
+    change_amount: number;
+    kind: string;
+    operator_staff_id: string | null;
+  };
+  const { data: creditData, error: creditError } = await supabase
+    .from("deposit_credit_ledger")
+    .select("id, customer_id, change_amount, kind, operator_staff_id")
+    .eq("shop_id", shop.id)
+    .eq("checkout_id", checkoutId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  let creditRows: DepositCreditRow[] = [];
+  if (creditError) {
+    if (!isMissingDepositOverpaymentError(creditError)) {
+      return { ok: false, error: "讀取未消費訂金流水失敗，請稍後再試。" };
+    }
+  } else {
+    creditRows = (creditData ?? []) as DepositCreditRow[];
+  }
+  const alreadyCreditReversed = creditRows.some(
+    (row) => row.kind === "void_reverse",
+  );
+  const creditOriginalRows = creditRows.filter(
+    (row) => row.kind !== "void_reverse" && Number(row.change_amount) !== 0,
+  );
+  const creditReverseRows: {
+    shop_id: string;
+    customer_id: string;
+    checkout_id: string;
+    appointment_id: string | null;
+    change_amount: number;
+    kind: "void_reverse";
+    note: string;
+    operator_name: string;
+    operator_staff_id: string | null;
+  }[] = [];
+  if (creditOriginalRows.length > 0 && !alreadyCreditReversed) {
+    const creditCustomerIds = Array.from(
+      new Set(creditOriginalRows.map((row) => row.customer_id)),
+    );
+    for (const custId of creditCustomerIds) {
+      const creditBalanceResult = await getDepositCreditBalance(
+        supabase,
+        shop.id,
+        custId,
+      );
+      if (!creditBalanceResult.ok) {
+        return { ok: false, error: creditBalanceResult.error };
+      }
+      let runningCredit = creditBalanceResult.balance;
+      for (const row of creditOriginalRows.filter(
+        (item) => item.customer_id === custId,
+      )) {
+        const reverseAmount = -Number(row.change_amount);
+        if (runningCredit + reverseAmount < 0) {
+          return {
+            ok: false,
+            error: `無法作廢：未消費訂金餘額不足沖回（需沖回 ${formatTwd(-reverseAmount)}，目前餘額 ${formatTwd(runningCredit)}），請先處理餘額後再作廢。`,
+          };
+        }
+        runningCredit += reverseAmount;
+        creditReverseRows.push({
+          shop_id: shop.id,
+          customer_id: custId,
+          checkout_id: checkoutId,
+          appointment_id: checkout.appointment_id ?? null,
+          change_amount: reverseAmount,
+          kind: "void_reverse",
+          note:
+            row.kind === "use"
+              ? "作廢結帳返還未消費訂金"
+              : "作廢結帳沖回保留訂金",
+          operator_name: "管理員",
           operator_staff_id: row.operator_staff_id ?? null,
         });
       }
@@ -1620,6 +1901,81 @@ export async function voidCheckoutAction(input: {
     }
   }
 
+  let overpayActionReversed = false;
+  const rollbackVoidEffects = async () => {
+    if (creditReverseRows.length > 0) {
+      await supabase
+        .from("deposit_credit_ledger")
+        .delete()
+        .eq("checkout_id", checkoutId)
+        .eq("kind", "void_reverse");
+    }
+    if (overpayActionReversed && overpayAction) {
+      await supabase
+        .from("deposit_overpayment_actions")
+        .update({ status: "active", reversed_at: null, reversed_by: null })
+        .eq("id", overpayAction.id)
+        .eq("shop_id", shop.id);
+    }
+    if (reverseRows.length > 0) {
+      await supabase
+        .from("wallet_ledger")
+        .delete()
+        .eq("checkout_id", checkoutId)
+        .eq("kind", "refund");
+    }
+    await supabase
+      .from("checkouts")
+      .update({ status: "completed", updated_at: nowIso })
+      .eq("id", checkout.id)
+      .eq("shop_id", shop.id);
+    await revertProductRestores();
+  };
+
+  if (creditReverseRows.length > 0) {
+    const { error: creditReverseError } = await supabase
+      .from("deposit_credit_ledger")
+      .insert(creditReverseRows);
+    if (creditReverseError) {
+      await rollbackVoidEffects();
+      return {
+        ok: false,
+        error: isMissingDepositOverpaymentError(creditReverseError)
+          ? DEPOSIT_OVERPAYMENT_MIGRATION_HINT
+          : "沖回未消費訂金失敗，請稍後再試。",
+      };
+    }
+  }
+
+  if (overpayAction && overpayAction.status === "active") {
+    const { data: reversedActions, error: reverseOverpayError } =
+      await supabase
+        .from("deposit_overpayment_actions")
+        .update({
+          status: "reversed",
+          reversed_at: nowIso,
+          reversed_by: "管理員",
+        })
+        .eq("id", overpayAction.id)
+        .eq("shop_id", shop.id)
+        .eq("status", "active")
+        .select("id");
+    if (
+      reverseOverpayError ||
+      !reversedActions ||
+      reversedActions.length === 0
+    ) {
+      await rollbackVoidEffects();
+      return {
+        ok: false,
+        error: isMissingDepositOverpaymentError(reverseOverpayError)
+          ? DEPOSIT_OVERPAYMENT_MIGRATION_HINT
+          : "還原訂金多付處理失敗，請稍後再試。",
+      };
+    }
+    overpayActionReversed = true;
+  }
+
   if (checkout.appointment_id) {
     const { error: appointmentError } = await supabase
       .from("appointments")
@@ -1629,19 +1985,7 @@ export async function voidCheckoutAction(input: {
       .eq("status", "completed");
 
     if (appointmentError) {
-      if (reverseRows.length > 0) {
-        await supabase
-          .from("wallet_ledger")
-          .delete()
-          .eq("checkout_id", checkoutId)
-          .eq("kind", "refund");
-      }
-      await supabase
-        .from("checkouts")
-        .update({ status: "completed", updated_at: nowIso })
-        .eq("id", checkout.id)
-        .eq("shop_id", shop.id);
-      await revertProductRestores();
+      await rollbackVoidEffects();
       return { ok: false, error: "更新預約狀態失敗，請稍後再試。" };
     }
   }

@@ -195,6 +195,12 @@ function BalanceCard({ report }: { report: RevenueReport }) {
               </dd>
             </div>
             <div className={`${styles.dataRow} ${styles.dataRowDivider}`}>
+              <dt className={styles.rowLabel}>未消費訂金</dt>
+              <dd className={styles.rowValue}>
+                {formatMoney(unspentBalance.depositCredit)}
+              </dd>
+            </div>
+            <div className={`${styles.dataRow} ${styles.dataRowDivider}`}>
               <dt className={styles.rowLabel}>課程剩餘</dt>
               <dd className={styles.rowValue}>
                 {unspentBalance.course.totalSessions} 堂
@@ -209,7 +215,7 @@ function BalanceCard({ report }: { report: RevenueReport }) {
         </>
       ) : (
         <p className={styles.emptyText}>
-          目前全店尚無儲值金、商品券或課程堂數餘額。
+          目前全店尚無儲值金、商品券、未消費訂金或課程堂數餘額。
         </p>
       )}
     </section>

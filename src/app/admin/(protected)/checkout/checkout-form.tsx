@@ -11,6 +11,14 @@ import {
 } from "@/lib/commission";
 import type { CheckoutProductOption, ProductMode } from "@/lib/products";
 import {
+  DEPOSIT_OVERPAYMENT_LABELS,
+  DEPOSIT_REFUND_METHODS,
+  DEPOSIT_REFUND_METHOD_LABELS,
+  isDepositOverpaymentDisposition,
+  type DepositOverpaymentDisposition,
+  type DepositRefundMethod,
+} from "@/lib/deposit-overpayment";
+import {
   WALLET_ACCOUNTS,
   WALLET_ACCOUNT_LABELS,
   emptyWalletBalances,
@@ -71,6 +79,8 @@ type CheckoutFormProps = {
   wallet?: { balances: WalletBalances; error: string | null } | null;
   aftercareDays?: number | null;
   depositDeduction?: number;
+  creditBalance?: number;
+  hasCustomer?: boolean;
   peakRules?: {
     isPeak: boolean;
     allowStoredValue: boolean;
@@ -104,6 +114,8 @@ export default function CheckoutForm({
   wallet = null,
   aftercareDays = null,
   depositDeduction = 0,
+  creditBalance = 0,
+  hasCustomer = false,
   peakRules = null,
 }: CheckoutFormProps) {
   const [staffId, setStaffId] = useState(initialStaffId);
@@ -138,6 +150,11 @@ export default function CheckoutForm({
     useState(false);
   const [stockOverride, setStockOverride] = useState(false);
   const [stockOverrideNote, setStockOverrideNote] = useState("");
+  const [overpayAction, setOverpayAction] = useState<
+    DepositOverpaymentDisposition | ""
+  >("");
+  const [refundMethod, setRefundMethod] =
+    useState<DepositRefundMethod>("cash");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -247,11 +264,18 @@ export default function CheckoutForm({
       ? Math.min(serviceItemAmount, Math.max(0, remainingAfterVoucher))
       : 0;
   const remainingBeforeDeposit = remainingAfterVoucher - courseCoverage;
-  const depositApplied = Math.min(
-    Math.max(0, depositDeduction),
-    Math.max(0, remainingBeforeDeposit),
+  const remainingAfterWallet = Math.max(0, remainingBeforeDeposit);
+  const depositCap = Math.max(0, depositDeduction);
+  const depositApplied = Math.min(depositCap, remainingAfterWallet);
+  const overpaidDeposit = Math.max(0, depositCap - remainingAfterWallet);
+  const depositCreditApplied = Math.min(
+    Math.max(0, creditBalance),
+    Math.max(0, remainingBeforeDeposit - depositApplied),
   );
-  const total = Math.max(0, remainingBeforeDeposit - depositApplied);
+  const total = Math.max(
+    0,
+    remainingBeforeDeposit - depositApplied - depositCreditApplied,
+  );
 
   // 未手動改過金額的付款列自動跟隨：第一筆帶入應付總額，新增付款列帶入尚差金額
   const manualPaid = payments.reduce(
@@ -439,6 +463,24 @@ export default function CheckoutForm({
       setError("折扣金額不可超過小計。");
       return;
     }
+    if (overpaidDeposit > 0) {
+      if (!isDepositOverpaymentDisposition(overpayAction)) {
+        setError(
+          `訂金多付 ${formatMoney(overpaidDeposit)}，請先選擇處理方式（退現金／轉入儲值金／保留下次抵用）才能完成結帳。`,
+        );
+        return;
+      }
+      if (overpayAction === "refund" && !DEPOSIT_REFUND_METHODS.includes(refundMethod)) {
+        setError("請選擇訂金多付的退款方式（現金／轉帳／LINE Pay）。");
+        return;
+      }
+      if (overpayAction !== "refund" && !hasCustomer) {
+        setError(
+          "此結帳沒有客人資料，無法轉入儲值金或保留下次抵用，請選擇退現金。",
+        );
+        return;
+      }
+    }
 
     if (walletReady) {
       if (storedInputValue > balances.stored_value) {
@@ -544,6 +586,16 @@ export default function CheckoutForm({
           peakCourseVoucherBlocked && peakOverrideCourseVoucher,
         stockOverride: insufficientProducts.length > 0 ? stockOverride : false,
         stockOverrideNote: insufficientProducts.length > 0 ? stockOverrideNote : "",
+        depositOverpayAction:
+          overpaidDeposit > 0 && isDepositOverpaymentDisposition(overpayAction)
+            ? overpayAction
+            : null,
+        depositRefundMethod:
+          overpaidDeposit > 0 &&
+          overpayAction === "refund" &&
+          DEPOSIT_REFUND_METHODS.includes(refundMethod)
+            ? refundMethod
+            : null,
       });
     } catch {
       submittingRef.current = false;
@@ -1081,11 +1133,184 @@ export default function CheckoutForm({
             </span>
           </div>
         )}
+        {creditBalance > 0 && (
+          <div className={styles.summaryRow}>
+            <span>
+              未消費訂金餘額
+              <span className={styles.walletHint}>
+                餘額 {formatTwd(creditBalance)}
+                {depositCreditApplied === 0 ? "・本次未抵用" : "・自動帶入抵用"}
+              </span>
+            </span>
+            <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
+              -{formatMoney(depositCreditApplied)}
+            </span>
+          </div>
+        )}
         <div className={styles.totalRow}>
           <span>應付合計</span>
           <span className={styles.totalAmount}>{formatMoney(total)}</span>
         </div>
       </section>
+
+      {overpaidDeposit > 0 && (
+        <section className={styles.overpayCard} aria-label="訂金多付處理">
+          <div className={styles.overpayHead}>
+            <h2 className={styles.overpayTitle}>
+              訂金多付 {formatMoney(overpaidDeposit)}
+            </h2>
+            <p className={styles.overpayText}>
+              已付訂金大於應付合計（折扣與扣抵後），請必選一項處理方式才能完成結帳。
+            </p>
+          </div>
+          <div
+            className={styles.overpayOptions}
+            role="radiogroup"
+            aria-label="訂金多付處理方式"
+          >
+            <label
+              className={
+                overpayAction === "refund"
+                  ? `${styles.overpayOption} ${styles.overpayOptionActive}`
+                  : styles.overpayOption
+              }
+            >
+              <input
+                type="radio"
+                name="depositOverpayAction"
+                value="refund"
+                className={styles.overpayRadio}
+                checked={overpayAction === "refund"}
+                onChange={() => setOverpayAction("refund")}
+              />
+              <span className={styles.overpayOptionBody}>
+                <span className={styles.overpayOptionTitle}>
+                  {DEPOSIT_OVERPAYMENT_LABELS.refund}
+                </span>
+                <span className={styles.overpayOptionDesc}>
+                  記錄退款方式（現金／轉帳／LINE Pay），金額預填多付額
+                </span>
+              </span>
+            </label>
+            <label
+              className={
+                !hasCustomer
+                  ? styles.overpayOptionDisabled
+                  : overpayAction === "stored_value"
+                    ? `${styles.overpayOption} ${styles.overpayOptionActive}`
+                    : styles.overpayOption
+              }
+            >
+              <input
+                type="radio"
+                name="depositOverpayAction"
+                value="stored_value"
+                className={styles.overpayRadio}
+                checked={overpayAction === "stored_value"}
+                disabled={!hasCustomer}
+                onChange={() => setOverpayAction("stored_value")}
+              />
+              <span className={styles.overpayOptionBody}>
+                <span className={styles.overpayOptionTitle}>
+                  {DEPOSIT_OVERPAYMENT_LABELS.stored_value}
+                </span>
+                <span className={styles.overpayOptionDesc}>
+                  {hasCustomer
+                    ? "寫入客人錢包儲值金，流水備註「訂金轉儲值」"
+                    : "此結帳沒有客人資料，無法轉入儲值金"}
+                </span>
+              </span>
+            </label>
+            <label
+              className={
+                !hasCustomer
+                  ? styles.overpayOptionDisabled
+                  : overpayAction === "keep_credit"
+                    ? `${styles.overpayOption} ${styles.overpayOptionActive}`
+                    : styles.overpayOption
+              }
+            >
+              <input
+                type="radio"
+                name="depositOverpayAction"
+                value="keep_credit"
+                className={styles.overpayRadio}
+                checked={overpayAction === "keep_credit"}
+                disabled={!hasCustomer}
+                onChange={() => setOverpayAction("keep_credit")}
+              />
+              <span className={styles.overpayOptionBody}>
+                <span className={styles.overpayOptionTitle}>
+                  {DEPOSIT_OVERPAYMENT_LABELS.keep_credit}
+                </span>
+                <span className={styles.overpayOptionDesc}>
+                  {hasCustomer
+                    ? "建立未消費訂金餘額，下次客人結帳自動帶入抵用"
+                    : "此結帳沒有客人資料，無法保留抵用"}
+                </span>
+              </span>
+            </label>
+          </div>
+
+          {overpayAction === "refund" && (
+            <div className={styles.overpayDetail}>
+              <div className={styles.overpayField}>
+                <span className={styles.overpayFieldLabel}>退款方式</span>
+                <div
+                  className={`${styles.methodPills} ${styles.overpayMethodPills}`}
+                  role="group"
+                  aria-label="退款方式"
+                >
+                  {DEPOSIT_REFUND_METHODS.map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      aria-pressed={refundMethod === method}
+                      className={
+                        refundMethod === method
+                          ? styles.methodPillActive
+                          : styles.methodPill
+                      }
+                      onClick={() => setRefundMethod(method)}
+                    >
+                      {DEPOSIT_REFUND_METHOD_LABELS[method]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className={styles.overpayAmountField}>
+                <span className={styles.overpayFieldLabel}>退款金額</span>
+                <div className={styles.overpayAmountWrap}>
+                  <span className={styles.overpayCurrency}>NT$</span>
+                  <input
+                    className={styles.overpayAmountInput}
+                    value={String(overpaidDeposit)}
+                    readOnly
+                    inputMode="numeric"
+                    aria-label="退款金額"
+                  />
+                </div>
+              </label>
+              <p className={styles.overpayHint}>
+                金額已預填多付額；退款將於現金流入報表以負數沖回。
+              </p>
+            </div>
+          )}
+          {overpayAction === "stored_value" && (
+            <p className={styles.overpayHint}>
+              完成結帳後將寫入客人儲值金 {formatMoney(overpaidDeposit)}
+              ，流水備註「訂金轉儲值」，並計入未消費餘額。
+            </p>
+          )}
+          {overpayAction === "keep_credit" && (
+            <p className={styles.overpayHint}>
+              完成結帳後將建立未消費訂金 {formatMoney(overpaidDeposit)}
+              ，下次結帳自動帶入抵用。
+            </p>
+          )}
+          <p className={styles.overpayOperator}>操作者：管理員</p>
+        </section>
+      )}
 
       <section
         className={`${styles.section} ${styles.paymentSection}`}

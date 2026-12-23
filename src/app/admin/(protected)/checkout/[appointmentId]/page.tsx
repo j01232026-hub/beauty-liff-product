@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { isoToTaipeiParts } from "@/lib/calendar";
 import { isPeakDate } from "@/lib/deposit";
+import { getDepositCreditBalance } from "@/lib/deposit-overpayment";
 import { loadCheckoutProducts } from "@/lib/products";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -233,6 +234,16 @@ export default async function AppointmentCheckoutPage({
     aftercareDays = serviceRow?.aftercare_days ?? null;
   }
 
+  let creditBalance = 0;
+  if (customerId) {
+    const creditResult = await getDepositCreditBalance(
+      supabase,
+      shop.id,
+      customerId,
+    );
+    if (creditResult.ok) creditBalance = creditResult.balance;
+  }
+
   const products = await loadCheckoutProducts(
     supabase,
     shop.id,
@@ -266,6 +277,8 @@ export default async function AppointmentCheckoutPage({
           ? Math.max(0, Number(appointment.deposit_amount ?? 0))
           : 0
       }
+      creditBalance={creditBalance}
+      hasCustomer={Boolean(customerId)}
     />
   );
 }
