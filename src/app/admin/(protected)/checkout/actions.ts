@@ -747,110 +747,10 @@ export async function createCheckoutAction(
         .join("、")
     : null;
 
-  const walletRequested =
-    storedInput > 0 || voucherInput > 0 || courseRequested;
-  if ((walletRequested || includeAftercare) && !customerId) {
-    return {
-      ok: false,
-      error: "此結帳沒有客人資料，無法使用錢包扣抵或售後權益。",
-    };
-  }
+  // 先套用已付訂金，再套用未消費訂金抵用；儲值金／商品券只能扣抵扣除訂金後的剩餘
+  const depositApplied = Math.min(depositDeductionCap, afterDiscount);
+  const overpaidDeposit = Math.max(0, depositDeductionCap - afterDiscount);
 
-  let balances: WalletBalances | null = null;
-  if (walletRequested && customerId) {
-    const balancesResult = await getWalletBalances(
-      supabase,
-      shop.id,
-      customerId,
-    );
-    if (!balancesResult.ok) {
-      return { ok: false, error: balancesResult.error };
-    }
-    balances = balancesResult.balances;
-  }
-
-  let storedUsed = 0;
-  let voucherUsed = 0;
-  let courseCoverage = 0;
-  let courseDeducted = false;
-  if (walletRequested && balances) {
-    if (storedInput > 0) {
-      if (storedInput > balances.stored_value) {
-        return {
-          ok: false,
-          error: `儲值金餘額不足（可用 ${formatTwd(balances.stored_value)}）。`,
-        };
-      }
-      if (storedInput > afterDiscount) {
-        return { ok: false, error: "儲值金扣抵不可超過應付金額。" };
-      }
-      storedUsed = storedInput;
-    }
-
-    const serviceAmount = items
-      .filter((item) => item.kind === "service")
-      .reduce((sum, item) => sum + item.amount, 0);
-    const nonServiceAmount = subtotal - serviceAmount;
-    const voucherEligible = voucherAllowService ? subtotal : nonServiceAmount;
-
-    if (voucherInput > 0) {
-      if (voucherInput > balances.product_voucher) {
-        return {
-          ok: false,
-          error: `商品券餘額不足（可用 ${formatTwd(balances.product_voucher)}）。`,
-        };
-      }
-      if (voucherInput > voucherEligible) {
-        return {
-          ok: false,
-          error: voucherAllowService
-            ? `商品券扣抵不可超過項目合計（可扣 ${formatTwd(voucherEligible)}）。`
-            : `商品券預設僅能扣抵產品項目（可扣 ${formatTwd(voucherEligible)}）；如需扣服務請勾選例外。`,
-        };
-      }
-      if (voucherInput > afterDiscount - storedUsed) {
-        return { ok: false, error: "商品券扣抵不可超過剩餘應付金額。" };
-      }
-      voucherUsed = voucherInput;
-    }
-
-    if (courseRequested) {
-      const firstServiceItem = items.find((item) => item.kind === "service");
-      if (!firstServiceItem) {
-        return { ok: false, error: "沒有可扣堂的服務項目。" };
-      }
-      if (balances.course_sessions < 1) {
-        return {
-          ok: false,
-          error: `課程堂數不足（目前 ${balances.course_sessions} 堂）。`,
-        };
-      }
-      const remainingAfterVoucher =
-        afterDiscount - storedUsed - voucherUsed;
-      if (remainingAfterVoucher <= 0) {
-        return { ok: false, error: "應付金額已為 0，不需扣課程堂數。" };
-      }
-      if (firstServiceItem.amount <= 0) {
-        return { ok: false, error: "此服務金額為 0，不需扣課程堂數。" };
-      }
-      courseCoverage = Math.min(
-        firstServiceItem.amount,
-        remainingAfterVoucher,
-      );
-      courseDeducted = true;
-    }
-  }
-
-  const remainingBeforeDeposit =
-    afterDiscount - storedUsed - voucherUsed - courseCoverage;
-  const remainingAfterWallet = Math.max(0, remainingBeforeDeposit);
-  const depositApplied = Math.min(depositDeductionCap, remainingAfterWallet);
-  const overpaidDeposit = Math.max(
-    0,
-    depositDeductionCap - remainingAfterWallet,
-  );
-
-  // 未消費訂金餘額：下次結帳自動帶入抵用（訂金扣抵後仍有應付才使用）
   let depositCreditBalance = 0;
   if (customerId) {
     const creditResult = await getDepositCreditBalance(
@@ -865,11 +765,11 @@ export async function createCheckoutAction(
   }
   const depositCreditApplied = Math.min(
     depositCreditBalance,
-    Math.max(0, remainingBeforeDeposit - depositApplied),
+    Math.max(0, afterDiscount - depositApplied),
   );
-  const total = Math.max(
+  const remainingAfterDeposit = Math.max(
     0,
-    remainingBeforeDeposit - depositApplied - depositCreditApplied,
+    afterDiscount - depositApplied - depositCreditApplied,
   );
 
   let overpayDisposition: DepositOverpaymentDisposition | null = null;
@@ -898,6 +798,112 @@ export async function createCheckoutAction(
       };
     }
   }
+
+  const walletRequested =
+    storedInput > 0 || voucherInput > 0 || courseRequested;
+  if ((walletRequested || includeAftercare) && !customerId) {
+    return {
+      ok: false,
+      error: "此結帳沒有客人資料，無法使用錢包扣抵或售後權益。",
+    };
+  }
+
+  let balances: WalletBalances | null = null;
+  if (walletRequested && customerId) {
+    const balancesResult = await getWalletBalances(
+      supabase,
+      shop.id,
+      customerId,
+    );
+    if (!balancesResult.ok) {
+      return { ok: false, error: balancesResult.error };
+    }
+    balances = balancesResult.balances;
+  }
+
+  let storedUsed = 0;
+  let voucherUsed = 0;
+  let courseCoverage = 0;
+  let courseDeducted = false;
+  if (walletRequested && balances) {
+    if (storedInput > 0) {
+      if (storedInput > remainingAfterDeposit) {
+        return {
+          ok: false,
+          error: `儲值金扣抵不可超過扣除訂金後的剩餘應付金額（最多 ${formatTwd(remainingAfterDeposit)}）。`,
+        };
+      }
+      if (storedInput > balances.stored_value) {
+        return {
+          ok: false,
+          error: `儲值金餘額不足（可用 ${formatTwd(balances.stored_value)}）。`,
+        };
+      }
+      storedUsed = storedInput;
+    }
+
+    const serviceAmount = items
+      .filter((item) => item.kind === "service")
+      .reduce((sum, item) => sum + item.amount, 0);
+    const nonServiceAmount = subtotal - serviceAmount;
+    const voucherEligible = voucherAllowService ? subtotal : nonServiceAmount;
+
+    if (voucherInput > 0) {
+      const voucherRemaining = Math.max(0, remainingAfterDeposit - storedUsed);
+      if (voucherInput > voucherRemaining) {
+        return {
+          ok: false,
+          error: `商品券扣抵不可超過扣除訂金後的剩餘應付金額（最多 ${formatTwd(voucherRemaining)}）。`,
+        };
+      }
+      if (voucherInput > balances.product_voucher) {
+        return {
+          ok: false,
+          error: `商品券餘額不足（可用 ${formatTwd(balances.product_voucher)}）。`,
+        };
+      }
+      if (voucherInput > voucherEligible) {
+        return {
+          ok: false,
+          error: voucherAllowService
+            ? `商品券扣抵不可超過項目合計（可扣 ${formatTwd(voucherEligible)}）。`
+            : `商品券預設僅能扣抵產品項目（可扣 ${formatTwd(voucherEligible)}）；如需扣服務請勾選例外。`,
+        };
+      }
+      voucherUsed = voucherInput;
+    }
+
+    if (courseRequested) {
+      const firstServiceItem = items.find((item) => item.kind === "service");
+      if (!firstServiceItem) {
+        return { ok: false, error: "沒有可扣堂的服務項目。" };
+      }
+      if (balances.course_sessions < 1) {
+        return {
+          ok: false,
+          error: `課程堂數不足（目前 ${balances.course_sessions} 堂）。`,
+        };
+      }
+      const remainingAfterVoucher =
+        remainingAfterDeposit - storedUsed - voucherUsed;
+      if (remainingAfterVoucher <= 0) {
+        return { ok: false, error: "應付金額已為 0，不需扣課程堂數。" };
+      }
+      if (firstServiceItem.amount <= 0) {
+        return { ok: false, error: "此服務金額為 0，不需扣課程堂數。" };
+      }
+      courseCoverage = Math.min(
+        firstServiceItem.amount,
+        remainingAfterVoucher,
+      );
+      courseDeducted = true;
+    }
+  }
+
+  const total = Math.max(
+    0,
+    remainingAfterDeposit - storedUsed - voucherUsed - courseCoverage,
+  );
 
   let overpayStoredBefore: number | null = null;
   if (overpayDisposition === "stored_value" && customerId) {

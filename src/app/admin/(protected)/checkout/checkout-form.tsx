@@ -193,25 +193,44 @@ export default function CheckoutForm({
   const productSubtotal = subtotal - serviceSubtotal;
   const voucherEligible = voucherAllowService ? subtotal : productSubtotal;
 
-  const storedInputValue = storedAllowed ? parseAmount(storedDeduction) : 0;
+  // 先套用已付訂金與未消費訂金抵用，儲值金／商品券只能扣抵扣除訂金後的剩餘
+  const depositCap = Math.max(0, depositDeduction);
+  const depositApplied = Math.min(depositCap, afterDiscount);
+  const overpaidDeposit = Math.max(0, depositCap - afterDiscount);
+  const depositCreditApplied = Math.min(
+    Math.max(0, creditBalance),
+    Math.max(0, afterDiscount - depositApplied),
+  );
+  const remainingAfterDeposit = Math.max(
+    0,
+    afterDiscount - depositApplied - depositCreditApplied,
+  );
+  const walletDeductionDisabled = remainingAfterDeposit <= 0;
+
+  const storedInputValue =
+    storedAllowed && !walletDeductionDisabled
+      ? parseAmount(storedDeduction)
+      : 0;
   const storedUsed = walletReady
     ? Math.min(
         storedInputValue,
         Math.max(0, balances.stored_value),
-        afterDiscount,
+        remainingAfterDeposit,
       )
     : 0;
-  const remainingAfterStored = afterDiscount - storedUsed;
+  const remainingAfterStored = remainingAfterDeposit - storedUsed;
 
-  const voucherInputValue = courseVoucherAllowed
-    ? parseAmount(voucherDeduction)
-    : 0;
+  const voucherDeductionDisabled =
+    !courseVoucherAllowed || walletDeductionDisabled || remainingAfterStored <= 0;
+  const voucherInputValue = voucherDeductionDisabled
+    ? 0
+    : parseAmount(voucherDeduction);
   const voucherUsed = walletReady
     ? Math.min(
         voucherInputValue,
         Math.max(0, balances.product_voucher),
         Math.max(0, voucherEligible),
-        remainingAfterStored,
+        Math.max(0, remainingAfterStored),
       )
     : 0;
   const remainingAfterVoucher = remainingAfterStored - voucherUsed;
@@ -255,27 +274,17 @@ export default function CheckoutForm({
   const serviceItemAmount = firstServiceItem
     ? parseAmount(firstServiceItem.unitPrice) * firstServiceItem.quantity
     : 0;
+  const courseDeductionDisabled = walletDeductionDisabled || remainingAfterVoucher <= 0;
   const courseCoverage =
     walletReady &&
     courseVoucherAllowed &&
     courseDeduction &&
+    !courseDeductionDisabled &&
     firstServiceItem &&
     balances.course_sessions >= 1
       ? Math.min(serviceItemAmount, Math.max(0, remainingAfterVoucher))
       : 0;
-  const remainingBeforeDeposit = remainingAfterVoucher - courseCoverage;
-  const remainingAfterWallet = Math.max(0, remainingBeforeDeposit);
-  const depositCap = Math.max(0, depositDeduction);
-  const depositApplied = Math.min(depositCap, remainingAfterWallet);
-  const overpaidDeposit = Math.max(0, depositCap - remainingAfterWallet);
-  const depositCreditApplied = Math.min(
-    Math.max(0, creditBalance),
-    Math.max(0, remainingBeforeDeposit - depositApplied),
-  );
-  const total = Math.max(
-    0,
-    remainingBeforeDeposit - depositApplied - depositCreditApplied,
-  );
+  const total = Math.max(0, remainingAfterVoucher - courseCoverage);
 
   // 未手動改過金額的付款列自動跟隨：第一筆帶入應付總額，新增付款列帶入尚差金額
   const manualPaid = payments.reduce(
@@ -483,12 +492,21 @@ export default function CheckoutForm({
     }
 
     if (walletReady) {
+      if (storedInputValue > remainingAfterDeposit) {
+        setError(
+          `儲值金扣抵不可超過扣除訂金後的剩餘應付金額（最多 ${formatTwd(remainingAfterDeposit)}）。`,
+        );
+        return;
+      }
       if (storedInputValue > balances.stored_value) {
         setError(`儲值金餘額不足（可用 ${formatTwd(balances.stored_value)}）。`);
         return;
       }
-      if (storedInputValue > afterDiscount) {
-        setError("儲值金扣抵不可超過應付金額。");
+      const voucherRemaining = Math.max(0, remainingAfterDeposit - storedUsed);
+      if (voucherInputValue > voucherRemaining) {
+        setError(
+          `商品券扣抵不可超過扣除訂金後的剩餘應付金額（最多 ${formatTwd(voucherRemaining)}）。`,
+        );
         return;
       }
       if (voucherInputValue > balances.product_voucher) {
@@ -505,11 +523,7 @@ export default function CheckoutForm({
         );
         return;
       }
-      if (voucherInputValue > remainingAfterStored) {
-        setError("商品券扣抵不可超過剩餘應付金額。");
-        return;
-      }
-      if (courseVoucherAllowed && courseDeduction) {
+      if (courseVoucherAllowed && courseDeduction && !courseDeductionDisabled) {
         if (!firstServiceItem) {
           setError("沒有可扣堂的服務項目。");
           return;
@@ -579,7 +593,9 @@ export default function CheckoutForm({
         voucherAllowService:
           walletReady && courseVoucherAllowed ? voucherAllowService : false,
         courseSessionDeduction:
-          walletReady && courseVoucherAllowed ? courseDeduction : false,
+          walletReady && courseVoucherAllowed && !courseDeductionDisabled
+            ? courseDeduction
+            : false,
         includeAftercare: showAftercare && aftercareChoice === "include",
         peakOverrideStoredValue: peakStoredBlocked && peakOverrideStored,
         peakOverrideCourseVoucher:
@@ -959,11 +975,33 @@ export default function CheckoutForm({
             />
           </div>
         </div>
+        {depositDeduction > 0 && (
+          <div className={styles.summaryRow}>
+            <span>已付訂金</span>
+            <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
+              -{formatMoney(depositApplied)}
+            </span>
+          </div>
+        )}
+        {creditBalance > 0 && (
+          <div className={styles.summaryRow}>
+            <span>
+              未消費訂金餘額
+              <span className={styles.walletHint}>
+                餘額 {formatTwd(creditBalance)}
+                {depositCreditApplied === 0 ? "・本次未抵用" : "・自動帶入抵用"}
+              </span>
+            </span>
+            <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
+              -{formatMoney(depositCreditApplied)}
+            </span>
+          </div>
+        )}
         {walletReady && (
           <>
             <div
               className={
-                storedAllowed
+                storedAllowed && !walletDeductionDisabled
                   ? styles.summaryRow
                   : `${styles.summaryRow} ${styles.summaryRowBlocked}`
               }
@@ -972,6 +1010,9 @@ export default function CheckoutForm({
                 儲值金扣抵
                 <span className={styles.walletHint}>
                   餘額 {formatTwd(balances.stored_value)}
+                  {walletDeductionDisabled
+                    ? "・訂金已足額，本次扣抵自動歸 0 並停用"
+                    : ""}
                 </span>
               </span>
               <div className={`${styles.discountWrap} ${styles.deductionWrap}`}>
@@ -982,11 +1023,17 @@ export default function CheckoutForm({
                 <input
                   id="checkout-stored"
                   className={styles.discountInput}
-                  value={storedAllowed ? storedDeduction : ""}
+                  value={
+                    !storedAllowed
+                      ? ""
+                      : walletDeductionDisabled
+                        ? "0"
+                        : storedDeduction
+                  }
                   onChange={(event) =>
                     setStoredDeduction(digitsOnly(event.target.value))
                   }
-                  disabled={!storedAllowed}
+                  disabled={!storedAllowed || walletDeductionDisabled}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   placeholder="0"
@@ -1016,7 +1063,7 @@ export default function CheckoutForm({
             )}
             <div
               className={
-                courseVoucherAllowed
+                !voucherDeductionDisabled
                   ? styles.summaryRow
                   : `${styles.summaryRow} ${styles.summaryRowBlocked}`
               }
@@ -1025,6 +1072,13 @@ export default function CheckoutForm({
                 商品券扣抵
                 <span className={styles.walletHint}>
                   餘額 {formatTwd(balances.product_voucher)}
+                  {!courseVoucherAllowed
+                    ? ""
+                    : walletDeductionDisabled
+                      ? "・訂金已足額，本次扣抵自動歸 0 並停用"
+                      : remainingAfterStored <= 0
+                        ? "・本次無可扣抵剩餘，自動歸 0 並停用"
+                        : ""}
                 </span>
               </span>
               <div className={`${styles.discountWrap} ${styles.deductionWrap}`}>
@@ -1035,11 +1089,17 @@ export default function CheckoutForm({
                 <input
                   id="checkout-voucher"
                   className={styles.discountInput}
-                  value={courseVoucherAllowed ? voucherDeduction : ""}
+                  value={
+                    !courseVoucherAllowed
+                      ? ""
+                      : voucherDeductionDisabled
+                        ? "0"
+                        : voucherDeduction
+                  }
                   onChange={(event) =>
                     setVoucherDeduction(digitsOnly(event.target.value))
                   }
-                  disabled={!courseVoucherAllowed}
+                  disabled={voucherDeductionDisabled}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   placeholder="0"
@@ -1094,7 +1154,7 @@ export default function CheckoutForm({
             {firstServiceItem && (
               <label
                 className={
-                  courseVoucherAllowed
+                  courseVoucherAllowed && !courseDeductionDisabled
                     ? styles.checkboxRow
                     : `${styles.checkboxRow} ${styles.checkboxRowDisabled}`
                 }
@@ -1102,9 +1162,9 @@ export default function CheckoutForm({
                 <input
                   type="checkbox"
                   className={styles.checkbox}
-                  checked={courseDeduction}
+                  checked={courseDeduction && !courseDeductionDisabled}
                   onChange={(event) => setCourseDeduction(event.target.checked)}
-                  disabled={!courseVoucherAllowed}
+                  disabled={!courseVoucherAllowed || courseDeductionDisabled}
                 />
                 <span>
                   扣課程 1 堂（餘額 {balances.course_sessions} 堂
@@ -1122,28 +1182,6 @@ export default function CheckoutForm({
             <span>課程扣抵</span>
             <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
               -{formatMoney(courseCoverage)}
-            </span>
-          </div>
-        )}
-        {depositDeduction > 0 && (
-          <div className={styles.summaryRow}>
-            <span>已付訂金</span>
-            <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
-              -{formatMoney(depositApplied)}
-            </span>
-          </div>
-        )}
-        {creditBalance > 0 && (
-          <div className={styles.summaryRow}>
-            <span>
-              未消費訂金餘額
-              <span className={styles.walletHint}>
-                餘額 {formatTwd(creditBalance)}
-                {depositCreditApplied === 0 ? "・本次未抵用" : "・自動帶入抵用"}
-              </span>
-            </span>
-            <span className={`${styles.summaryValue} ${styles.deductionValue}`}>
-              -{formatMoney(depositCreditApplied)}
             </span>
           </div>
         )}
