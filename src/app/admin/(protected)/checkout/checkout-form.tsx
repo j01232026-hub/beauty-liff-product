@@ -79,6 +79,7 @@ type CheckoutFormProps = {
   wallet?: { balances: WalletBalances; error: string | null } | null;
   aftercareDays?: number | null;
   depositDeduction?: number;
+  testOnlyDeposit?: boolean;
   creditBalance?: number;
   hasCustomer?: boolean;
   peakRules?: {
@@ -114,6 +115,7 @@ export default function CheckoutForm({
   wallet = null,
   aftercareDays = null,
   depositDeduction = 0,
+  testOnlyDeposit = false,
   creditBalance = 0,
   hasCustomer = false,
   peakRules = null,
@@ -982,6 +984,11 @@ export default function CheckoutForm({
               -{formatMoney(depositApplied)}
             </span>
           </div>
+        )}
+        {testOnlyDeposit && (
+          <p className={styles.depositTestNote}>
+            此預約的訂金為綠界測試交易，不計入結帳抵扣。
+          </p>
         )}
         {creditBalance > 0 && (
           <div className={styles.summaryRow}>

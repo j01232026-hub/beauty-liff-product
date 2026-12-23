@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { isoToTaipeiParts } from "@/lib/calendar";
 import { isPeakDate } from "@/lib/deposit";
 import { getDepositCreditBalance } from "@/lib/deposit-overpayment";
+import { isTestOnlyEcpayDeposit } from "@/lib/ecpay-server";
 import { loadCheckoutProducts } from "@/lib/products";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -250,6 +251,10 @@ export default async function AppointmentCheckoutPage({
     shop.productMode,
   );
 
+  const testOnlyDeposit =
+    appointment.deposit_status === "confirmed" &&
+    (await isTestOnlyEcpayDeposit(supabase, shop.id, appointment.id));
+
   return (
     <CheckoutForm
       mode="appointment"
@@ -273,10 +278,11 @@ export default async function AppointmentCheckoutPage({
         allowCourseVoucher: shop.peakAllowCourseVoucher,
       }}
       depositDeduction={
-        appointment.deposit_status === "confirmed"
+        appointment.deposit_status === "confirmed" && !testOnlyDeposit
           ? Math.max(0, Number(appointment.deposit_amount ?? 0))
           : 0
       }
+      testOnlyDeposit={testOnlyDeposit}
       creditBalance={creditBalance}
       hasCustomer={Boolean(customerId)}
     />

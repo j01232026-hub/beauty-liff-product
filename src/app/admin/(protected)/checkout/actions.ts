@@ -16,6 +16,7 @@ import {
   type CommissionCategoryKey,
 } from "@/lib/commission";
 import { isPeakDate } from "@/lib/deposit";
+import { isTestOnlyEcpayDeposit } from "@/lib/ecpay-server";
 import {
   DEPOSIT_OVERPAYMENT_MIGRATION_HINT,
   getDepositCreditBalance,
@@ -523,7 +524,8 @@ export async function createCheckoutAction(
     }
     if (
       (appointment as { deposit_status?: string | null }).deposit_status ===
-      "confirmed"
+        "confirmed" &&
+      !(await isTestOnlyEcpayDeposit(supabase, shop.id, appointment.id))
     ) {
       depositDeductionCap = Math.max(
         0,

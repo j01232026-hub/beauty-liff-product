@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveEcpayBaseUrl } from "@/lib/ecpay-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 // OrderResultURL／ClientBackURL 只負責把客人帶回結果頁，絕不在這裡修改付款狀態。
@@ -6,12 +7,13 @@ async function redirectToResult(
   request: Request,
   merchantTradeNo: string | null,
 ): Promise<Response> {
+  const baseUrl = resolveEcpayBaseUrl(request);
   if (!merchantTradeNo) {
-    return NextResponse.redirect(new URL("/my-bookings", request.url), 303);
+    return NextResponse.redirect(`${baseUrl}/my-bookings`, 303);
   }
   const supabase = getSupabaseAdmin();
   if (!supabase) {
-    return NextResponse.redirect(new URL("/my-bookings", request.url), 303);
+    return NextResponse.redirect(`${baseUrl}/my-bookings`, 303);
   }
   const { data: tx } = await supabase
     .from("ecpay_transactions")
@@ -20,13 +22,10 @@ async function redirectToResult(
     .maybeSingle();
   const appointmentId = tx?.appointment_id;
   if (!appointmentId) {
-    return NextResponse.redirect(new URL("/my-bookings", request.url), 303);
+    return NextResponse.redirect(`${baseUrl}/my-bookings`, 303);
   }
   return NextResponse.redirect(
-    new URL(
-      `/pay/${appointmentId}/result?tx=${encodeURIComponent(merchantTradeNo)}`,
-      request.url,
-    ),
+    `${baseUrl}/pay/${appointmentId}/result?tx=${encodeURIComponent(merchantTradeNo)}`,
     303,
   );
 }

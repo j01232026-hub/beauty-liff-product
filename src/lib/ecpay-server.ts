@@ -78,6 +78,28 @@ export function isMissingEcpayError(error: {
 export const ECPAY_SHOP_COLUMNS =
   "id, ecpay_credit_enabled, ecpay_mode, ecpay_merchant_id, ecpay_hash_key_enc, ecpay_hash_iv_enc, ecpay_test_merchant_id, ecpay_test_hash_key_enc, ecpay_test_hash_iv_enc";
 
+/**
+ * 判斷預約的已付訂金是否只來自測試交易（is_test=true 且無正式交易）。
+ * 測試交易不得在結帳時當成真錢抵用、退款或轉入儲值金。
+ */
+export async function isTestOnlyEcpayDeposit(
+  supabase: SupabaseClient,
+  shopId: string,
+  appointmentId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("ecpay_transactions")
+    .select("is_test")
+    .eq("shop_id", shopId)
+    .eq("appointment_id", appointmentId)
+    .eq("order_type", "deposit")
+    .eq("status", "paid");
+  if (error || !data || data.length === 0) return false;
+  return data.every(
+    (row) => (row as { is_test?: boolean | null }).is_test === true,
+  );
+}
+
 function modeFromRow(row: EcpayShopRow): EcpayMode {
   return isEcpayMode(row.ecpay_mode) ? row.ecpay_mode : "test";
 }
@@ -324,6 +346,29 @@ function escapeHtmlAttr(value: string): string {
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+/** 取得對外可回呼的站台網址（優先環境變數，其次反向代理標頭，最後 request origin） */
+export function resolveEcpayBaseUrl(request: Request): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const host = forwardedHost || request.headers.get("host")?.trim();
+  if (host) {
+    const forwardedProto = request.headers
+      .get("x-forwarded-proto")
+      ?.split(",")[0]
+      ?.trim();
+    const requestUrl = new URL(request.url);
+    const proto =
+      forwardedProto ||
+      (requestUrl.protocol === "https:" ? "https" : "http");
+    return `${proto}://${host}`;
+  }
+  return new URL(request.url).origin;
 }
 
 /** 整頁自動送出 form POST 到綠界（不用 iframe） */

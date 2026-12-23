@@ -665,6 +665,13 @@
   opacity: 0.5;
 }
 
+.depositTestNote {
+  margin: -4px 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
 .peakPausedNote {
   margin: 10px 0 2px;
   padding: 8px 12px;

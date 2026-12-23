@@ -4,6 +4,7 @@ import {
   buildEcpayPaymentParams,
   generateMerchantTradeNo,
   isMissingEcpayError,
+  resolveEcpayBaseUrl,
   loadEcpayCheckoutAvailability,
   loadEcpayConfig,
 } from "@/lib/ecpay-server";
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
 
   if (paymentMethod !== "credit") {
     return NextResponse.redirect(
-      new URL(`/book/success/${appointment.id}`, request.url),
+      `${resolveEcpayBaseUrl(request)}/book/success/${appointment.id}`,
       303,
     );
   }
@@ -117,15 +118,12 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (paidTx?.merchant_trade_no) {
       return NextResponse.redirect(
-        new URL(
-          `/pay/${appointment.id}/result?tx=${encodeURIComponent(paidTx.merchant_trade_no)}`,
-          request.url,
-        ),
+        `${resolveEcpayBaseUrl(request)}/pay/${appointment.id}/result?tx=${encodeURIComponent(paidTx.merchant_trade_no)}`,
         303,
       );
     }
     return NextResponse.redirect(
-      new URL(`/book/success/${appointment.id}`, request.url),
+      `${resolveEcpayBaseUrl(request)}/book/success/${appointment.id}`,
       303,
     );
   }
@@ -167,10 +165,7 @@ export async function POST(request: Request) {
     return errorPage("建立付款交易失敗，請稍後再試。", payHref);
   }
 
-  const configuredBase = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  const baseUrl = configuredBase
-    ? configuredBase.replace(/\/+$/, "")
-    : new URL(request.url).origin;
+  const baseUrl = resolveEcpayBaseUrl(request);
   const returnUrl = `${baseUrl}/api/payments/ecpay/return`;
   const resultRedirectUrl = `${baseUrl}/api/payments/ecpay/result-redirect`;
   const params = buildEcpayPaymentParams({
