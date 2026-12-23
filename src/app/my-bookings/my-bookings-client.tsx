@@ -28,12 +28,18 @@ import {
   normalizeDepositStatus,
 } from "@/lib/deposit";
 import {
+  CLIENT_CACHE_KEYS,
+  fetchJsonWithCache,
+  isCachedDataFresh,
+  peekCachedData,
+} from "@/lib/client-data-cache";
+import {
   cancelMyBookingAction,
   cancelMyWaitlistEntryAction,
   getRescheduleOptionsAction,
   lookupMyBookingsAction,
-  lookupMyBookingsForSessionAction,
   rescheduleMyBookingAction,
+  type LookupBookingsResult,
   type MyBookingItem,
   type MyWaitlistItem,
   type RescheduleOptions,
@@ -105,14 +111,25 @@ export default function MyBookingsClient({
 }: {
   customer?: MyBookingsCustomer | null;
 }) {
-  const [phone, setPhone] = useState("");
-  const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
-  const [bookings, setBookings] = useState<MyBookingItem[] | null>(null);
-  const [waitlist, setWaitlist] = useState<MyWaitlistItem[]>([]);
+  const cachedSession = customer
+    ? peekCachedData<LookupBookingsResult>(CLIENT_CACHE_KEYS.myBookings)
+    : null;
+  const cachedResult = cachedSession?.ok ? cachedSession : null;
+  const [phone, setPhone] = useState(cachedResult?.phone ?? "");
+  const [searchedPhone, setSearchedPhone] = useState<string | null>(
+    cachedResult?.phone ?? null,
+  );
+  const [bookings, setBookings] = useState<MyBookingItem[] | null>(
+    cachedResult?.bookings ?? null,
+  );
+  const [waitlist, setWaitlist] = useState<MyWaitlistItem[]>(
+    cachedResult?.waitlist ?? [],
+  );
   const [lookupPending, setLookupPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(0);
+  const [nowMs, setNowMs] = useState(() => (cachedResult ? Date.now() : 0));
+  const hasResultRef = useRef(Boolean(cachedResult));
 
   const [confirmCancel, setConfirmCancel] = useState<MyBookingItem | null>(
     null,
@@ -135,24 +152,33 @@ export default function MyBookingsClient({
   const [selectedTime, setSelectedTime] = useState<number | null>(null);
 
   const lookup = useCallback(
-    async (queryPhone: string): Promise<boolean> => {
+    async (
+      queryPhone: string,
+      options?: { force?: boolean; silent?: boolean },
+    ): Promise<boolean> => {
       setError(null);
-      setLookupPending(true);
+      const silent = Boolean(options?.silent && hasResultRef.current);
+      if (!silent) setLookupPending(true);
       let result;
       try {
         result = customer
-          ? await lookupMyBookingsForSessionAction()
+          ? await fetchJsonWithCache<LookupBookingsResult>(
+              CLIENT_CACHE_KEYS.myBookings,
+              "/api/my-bookings",
+              { maxAgeMs: 15_000, force: options?.force },
+            )
           : await lookupMyBookingsAction(queryPhone);
       } catch {
-        setError("查詢失敗，請檢查網路後再試。");
+        if (!silent) setError("查詢失敗，請檢查網路後再試。");
         return false;
       } finally {
-        setLookupPending(false);
+        if (!silent) setLookupPending(false);
       }
       if (!result.ok) {
-        setError(result.error);
+        if (!silent) setError(result.error);
         return false;
       }
+      hasResultRef.current = true;
       setSearchedPhone(result.phone);
       setPhone(result.phone);
       setBookings(result.bookings);
@@ -167,7 +193,13 @@ export default function MyBookingsClient({
   useEffect(() => {
     if (!customer || autoLoadedRef.current) return;
     autoLoadedRef.current = true;
-    void lookup("");
+    if (
+      hasResultRef.current &&
+      isCachedDataFresh(CLIENT_CACHE_KEYS.myBookings, 15_000)
+    ) {
+      return;
+    }
+    void lookup("", { silent: hasResultRef.current });
   }, [customer, lookup]);
 
   const handleSearch = async (event: FormEvent) => {
@@ -199,7 +231,7 @@ export default function MyBookingsClient({
     }
     setConfirmCancel(null);
     setNotice("已取消預約。");
-    await lookup(activePhone);
+    await lookup(activePhone, { force: true });
   };
 
   const handleCancelWaitlist = async (entryId: string) => {
@@ -224,7 +256,7 @@ export default function MyBookingsClient({
       return;
     }
     setNotice("已取消候補。");
-    await lookup(activePhone);
+    await lookup(activePhone, { force: true });
   };
 
   const findInitialDate = (data: RescheduleOptions): string => {
@@ -316,7 +348,7 @@ export default function MyBookingsClient({
     setRescheduleBooking(null);
     setRescheduleData(null);
     setNotice("已改期，新的預約時間已更新。");
-    await lookup(activePhone);
+    await lookup(activePhone, { force: true });
   };
 
   const sortedBookings = [...(bookings ?? [])].sort(

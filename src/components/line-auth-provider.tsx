@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import { useGlobalLoading } from "@/components/global-loading";
 import { buildLiffStateTargetUrl } from "@/lib/liff-path";
+import { clearClientDataCache } from "@/lib/client-data-cache";
 import styles from "./line-auth.module.css";
 
 type LiffSdk = {
@@ -409,6 +410,7 @@ export default function LineAuthProvider({
     } catch {
       // ignore
     }
+    clearClientDataCache();
     router.push("/");
     router.refresh();
   }, [router]);

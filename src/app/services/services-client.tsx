@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import CustomerFrame, {
   CustomerPageHeader,
 } from "@/components/customer-frame";
+import {
+  CLIENT_CACHE_KEYS,
+  fetchJsonWithCache,
+  peekCachedData,
+} from "@/lib/client-data-cache";
 import ServicesCatalog, {
   type CatalogRootCategory,
 } from "./services-catalog-client";
@@ -33,29 +38,34 @@ function ServicesSkeleton() {
 }
 
 export default function ServicesClient() {
-  const [payload, setPayload] = useState<ServicesPayload | null>(null);
+  const [payload, setPayload] = useState<ServicesPayload | null>(() =>
+    peekCachedData<ServicesPayload>(CLIENT_CACHE_KEYS.servicesCatalog),
+  );
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const response = await fetch("/api/services-catalog", {
-          cache: "no-store",
-        });
-        const data = (await response.json()) as ServicesPayload;
+    const cached = peekCachedData<ServicesPayload>(
+      CLIENT_CACHE_KEYS.servicesCatalog,
+    );
+    void fetchJsonWithCache<ServicesPayload>(
+      CLIENT_CACHE_KEYS.servicesCatalog,
+      "/api/services-catalog",
+      { maxAgeMs: 30_000, force: reloadKey > 0 },
+    )
+      .then((data) => {
         if (cancelled) return;
-        if (!response.ok || !data.ok || !Array.isArray(data.rootCards)) {
-          setFailed(true);
+        if (!data.ok || !Array.isArray(data.rootCards)) {
+          if (!cached) setFailed(true);
           return;
         }
         setFailed(false);
         setPayload(data);
-      } catch {
-        if (!cancelled) setFailed(true);
-      }
-    })();
+      })
+      .catch(() => {
+        if (!cancelled && !cached) setFailed(true);
+      });
     return () => {
       cancelled = true;
     };

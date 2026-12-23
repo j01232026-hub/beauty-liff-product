@@ -746,6 +746,27 @@
 - 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome 實測（390×844 DPR2）：熱蠟美肌「上半身」僅顯示 6 項、選中膠囊深色／其他淺色、縮圖 56px、列高 66px、價格與時間同一行；切換「下半身」下一幀即更新（約 9ms、無 `aria-busy`／載入文字）；半永久紋繡「眉毛」諮詢＋預約兩顆膠囊並排同高；無次分類 fixture 無膠囊列直接顯示 2 項服務。
 - 截圖自檢（`.screenshots/m56/`，未加入 git）：`00-services-overview.png`、`01-wax-upper.png`、`02-wax-lower.png`、`03-brow-dual-actions.png`、`04-no-subcategory.png`。
 
+### M57 五大頁切換效能優化（client 路由／資料快取／預載／API 平行化）
+- **量測基線（production／390×844 DPR2／已登入客人）**
+  - API 耗時（首次冷／第二次暖）：`/api/customer-frame` 911／158ms、`/api/services-catalog` 195／178ms、`/api/products` 167／158ms、`/api/home-data` 551／187ms、`/api/home-me` 317／316ms、`/api/me` 165／147ms、`/api/me-center` 1145／1380ms（最慢）。
+  - 底部導覽點擊至內容出現（整頁重載）：首頁 41ms、服務價目 526ms、好物推薦 537ms、我的預約 1482ms、會員中心 1413ms，平均 **800ms**。
+- **根因**
+  - `CustomerBottomNav` 使用原生 `<a>`，每次切換都整頁重載、重新下載與執行前端、重抓頁首資料；`CustomerFrame` 每次 mount 都打 `/api/customer-frame`。
+  - 五大頁皆無共用 client 資料快取與相鄰頁預載，首次進入一定要等 API 回來才顯示內容。
+  - `/api/me-center` 內含 `lookupMyBookingsForSessionAction`，其查詢順序為 shop → 預約 → 員工 → 候補 → 服務／員工 → 逐筆候補順位，多輪 Supabase roundtrip 串行；我的預約另需先 `/api/me` 再跑 server action。
+- **修法**
+  - 新增 `src/lib/client-data-cache.ts`：module 層資料快取（TTL、in-flight 去重、失敗保留舊資料、`prefetchJson`、登出清除）；新增 `src/lib/client-page-data.ts`：依頁面預載店家設定／分類／服務／商品／我的預約／會員中心，並依導覽順序與商品模式預載相鄰頁。
+  - `src/components/customer-frame.tsx`：底部導覽與表頭會員入口改 Next `<Link>` client 路由（不再整頁重載）；`CustomerFrame` 以快取為初始值並以快取 fetch 更新；底部導覽 mount 後 350ms 預載相鄰頁、滑過連結即預載。
+  - 五大頁整合快取初始值與 `fetchJsonWithCache`：`home-client.tsx`、`services-client.tsx`、`products/page.tsx`、`me-client.tsx`、`bookings-entry.tsx`、`my-bookings-client.tsx`；無快取時仍先顯示既有骨架屏，有快取則直接顯示內容；取消預約／改期等操作強制刷新，取消收藏清除會員中心快取。
+  - 新增 `src/app/api/my-bookings/route.ts`：已登入客人本人預約／候補單一 API；`BookingsEntry` 進頁即同時預載 `/api/me` 與 `/api/my-bookings`（API 平行抓取），`MyBookingsClient` 登入查詢改走此 API 與 client 快取；未登入維持原本手機查詢 server action。
+  - `src/app/my-bookings/actions.ts`：`lookupBookingsInternal` 改用 `getShopSettingsCached()` 省去店家查詢，預約與候補查詢並行，員工／服務／候補順位查詢改為同時並行（各候補順位 count 亦並行）；`/api/me-center` 的預約載入同步受益。
+  - `src/components/line-auth-provider.tsx`：登出時清除 client 資料快取，避免殘留上一會員資料。
+- **修正後量測（同一 production／登入客人）**
+  - API 耗時（首次冷／第二次暖）：`/api/customer-frame` 470／148ms、`/api/services-catalog` 161／156ms、`/api/products` 145／155ms、`/api/home-data` 197／176ms、`/api/home-me` 324／281ms、`/api/me` 143／151ms、`/api/me-center` 679／660ms、新增 `/api/my-bookings` 674／651ms。
+  - 底部導覽點擊至內容出現：首頁 8ms、服務價目 24ms、好物推薦 17ms、我的預約 20ms、會員中心 148ms，平均 **43ms**；服務／商品／我的預約切換期間 0 筆額外 API（由預載快取直接顯示），會員中心僅併入進行中的 `/api/me-center`。全部低於 1 秒驗收標準。
+- **驗證**
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；production headless Chrome 五頁切換量測與內容就緒檢查通過；無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -766,6 +787,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M57 五大頁切換效能優化：底部導覽改 Next `<Link>` client 路由不整頁重載；新增 client 資料快取與相鄰頁預載（店家設定／分類／服務／商品／我的預約／會員中心）；骨架屏先出、有快取直接顯示內容；新增 `/api/my-bookings` 並將 `/api/me` 與本人預約平行抓取；平行化預約／候補查詢（`/api/me-center` 1380ms→660ms）。實測五頁切換至內容出現 8–148ms（平均 43ms，原 800ms），皆在 1 秒內；tsc／lint／build 與 production 量測通過。
 - M56 服務頁展開區改版：次分類改深色選中膠囊切換、一次只顯示一組服務且即時無 loading；服務列壓扁（縮圖 56px、列高 66px、價格與時間同行、預約／諮詢雙開兩膠囊並排）；無次分類大分類直接顯示服務不顯示膠囊列；移除重複分類標題縮短頁面；tsc／lint／build 與截圖自檢通過。
 - M55 我的預約頁精簡：移除登入後頂部會員卡片區（頭像、姓名、LINE 已登入、會員中心、登出按鈕），頁面標題下直接接「我的候補」；未登入手機查詢功能保留並驗證可查詢候補／預約；清理未使用會員卡片樣式；tsc／lint／build 與截圖自檢通過。
 - M54.1 圖文選單連結修復：前端新增 `liff.state` 解析與 LIFF 初始化還原原始路徑（SDK 二次轉導＋fallback `window.location.replace`），修正圖文選單七格除先諮詢外都回首頁問題；登入回呼不再誤清 `liff.state`；已重新上傳 mock 驗證七格 URI 與 `/services`、`/products`、`/my-bookings`、`/me` 導頁；tsc／lint／build 通過。

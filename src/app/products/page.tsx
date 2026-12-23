@@ -5,6 +5,11 @@ import Link from "next/link";
 import CustomerFrame, {
   CustomerPageHeader,
 } from "@/components/customer-frame";
+import {
+  CLIENT_CACHE_KEYS,
+  fetchJsonWithCache,
+  peekCachedData,
+} from "@/lib/client-data-cache";
 import type { ProductMode, PublicProduct } from "@/lib/products";
 import styles from "./products.module.css";
 
@@ -36,27 +41,36 @@ function ProductsSkeleton() {
 }
 
 export default function ProductsPage() {
-  const [payload, setPayload] = useState<ProductsPayload | null>(null);
+  const [payload, setPayload] = useState<ProductsPayload | null>(() =>
+    peekCachedData<ProductsPayload>(CLIENT_CACHE_KEYS.products),
+  );
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const response = await fetch("/api/products", { cache: "no-store" });
-        const data = (await response.json()) as ProductsPayload;
+    const cached = peekCachedData<ProductsPayload>(CLIENT_CACHE_KEYS.products);
+    void fetchJsonWithCache<ProductsPayload>(
+      CLIENT_CACHE_KEYS.products,
+      "/api/products",
+      { maxAgeMs: 30_000, force: reloadKey > 0 },
+    )
+      .then((data) => {
         if (cancelled) return;
-        if (!response.ok || !Array.isArray(data.products)) {
-          setError(data.error || "目前無法載入商品資料，請稍後再試。");
+        if (!Array.isArray(data.products)) {
+          if (!cached) {
+            setError(data.error || "目前無法載入商品資料，請稍後再試。");
+          }
           return;
         }
         setPayload(data);
         setError(null);
-      } catch {
-        if (!cancelled) setError("目前無法載入商品資料，請稍後再試。");
-      }
-    })();
+      })
+      .catch(() => {
+        if (!cancelled && !cached) {
+          setError("目前無法載入商品資料，請稍後再試。");
+        }
+      });
     return () => {
       cancelled = true;
     };

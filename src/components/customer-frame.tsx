@@ -1,9 +1,19 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import CustomerAvatar from "@/app/customer-avatar";
 import pageStyles from "@/app/page.module.css";
 import { LineLoginButton } from "@/components/line-auth-provider";
+import {
+  CLIENT_CACHE_KEYS,
+  fetchJsonWithCache,
+  peekCachedData,
+} from "@/lib/client-data-cache";
+import {
+  prefetchAdjacentPages,
+  prefetchPageData,
+} from "@/lib/client-page-data";
 import type { CustomerHeaderShop } from "@/lib/customer-header";
 import type { ProductMode } from "@/lib/products";
 import styles from "./customer-frame.module.css";
@@ -156,9 +166,10 @@ export function CustomerHeader({
             </div>
 
             {customer ? (
-              // 原生連結：確保每次進入都向伺服器取得最新資料
-              <a
+              <Link
                 href="/me"
+                prefetch
+                onPointerEnter={() => prefetchPageData("/me")}
                 className={pageStyles.accountLink}
                 aria-label={`會員中心，${customer.name || "會員"}`}
               >
@@ -166,7 +177,7 @@ export function CustomerHeader({
                   avatarUrl={customer.avatarUrl}
                   alt={customer.name || "會員頭像"}
                 />
-              </a>
+              </Link>
             ) : (
               <LineLoginButton className={pageStyles.headerLoginButton}>
                 LINE 登入
@@ -232,6 +243,13 @@ export function CustomerBottomNav({
   const bookingsActive = active === "bookings";
   const walletActive = active === "wallet";
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      prefetchAdjacentPages(active, productMode);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [active, productMode]);
+
   return (
     <nav className={pageStyles.bottomNav} aria-label="主要導覽">
       {toast && (
@@ -240,9 +258,10 @@ export function CustomerBottomNav({
         </p>
       )}
       <div className={pageStyles.bottomNavInner}>
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a
+        <Link
           href="/"
+          prefetch
+          onPointerEnter={() => prefetchPageData("/")}
           className={homeActive ? pageStyles.navItemActive : pageStyles.navItem}
           aria-current={homeActive ? "page" : undefined}
         >
@@ -261,12 +280,13 @@ export function CustomerBottomNav({
             <path d="M5 9.5V21h14V9.5" />
           </svg>
           <span>首頁</span>
-        </a>
+        </Link>
 
         {productsOff ? (
-          // eslint-disable-next-line @next/next/no-html-link-for-pages
-          <a
+          <Link
             href="/services"
+            prefetch
+            onPointerEnter={() => prefetchPageData("/services")}
             className={
               secondActive ? pageStyles.navItemActive : pageStyles.navItem
             }
@@ -286,11 +306,12 @@ export function CustomerBottomNav({
               <path d="M4 6h16M4 12h16M4 18h10" />
             </svg>
             <span>服務價目</span>
-          </a>
+          </Link>
         ) : (
-          // eslint-disable-next-line @next/next/no-html-link-for-pages
-          <a
+          <Link
             href="/products"
+            prefetch
+            onPointerEnter={() => prefetchPageData("/products")}
             className={
               secondActive ? pageStyles.navItemActive : pageStyles.navItem
             }
@@ -312,12 +333,13 @@ export function CustomerBottomNav({
               <path d="M9.5 12.5h5" />
             </svg>
             <span>好物推薦</span>
-          </a>
+          </Link>
         )}
 
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a
+        <Link
           href="/services"
+          prefetch
+          onPointerEnter={() => prefetchPageData("/services")}
           className={`${pageStyles.navCenter} ${
             centerActive ? pageStyles.navCenterActive : ""
           }`}
@@ -341,10 +363,12 @@ export function CustomerBottomNav({
             </svg>
           </span>
           <span>預約</span>
-        </a>
+        </Link>
 
-        <a
+        <Link
           href="/my-bookings"
+          prefetch
+          onPointerEnter={() => prefetchPageData("/my-bookings")}
           className={
             bookingsActive ? pageStyles.navItemActive : pageStyles.navItem
           }
@@ -365,10 +389,12 @@ export function CustomerBottomNav({
             <path d="M12 7v5l3 2" />
           </svg>
           <span>我的預約</span>
-        </a>
+        </Link>
 
-        <a
+        <Link
           href="/me"
+          prefetch
+          onPointerEnter={() => prefetchPageData("/me")}
           className={
             walletActive ? pageStyles.navItemActive : pageStyles.navItem
           }
@@ -389,7 +415,7 @@ export function CustomerBottomNav({
             <path d="M5 20a7 7 0 0 1 14 0" />
           </svg>
           <span>我</span>
-        </a>
+        </Link>
       </div>
     </nav>
   );
@@ -402,26 +428,26 @@ export default function CustomerFrame({
   active: CustomerNavKey;
   children: ReactNode;
 }) {
-  const [payload, setPayload] = useState<CustomerFramePayload | null>(null);
+  const [payload, setPayload] = useState<CustomerFramePayload | null>(() =>
+    peekCachedData<CustomerFramePayload>(CLIENT_CACHE_KEYS.customerFrame),
+  );
   const headerHidden = useSmartHeader();
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const response = await fetch("/api/customer-frame", {
-          cache: "no-store",
-        });
-        const data = (await response
-          .json()
-          .catch(() => null)) as CustomerFramePayload | null;
-        if (!cancelled && response.ok && data?.shop) {
+    void fetchJsonWithCache<CustomerFramePayload>(
+      CLIENT_CACHE_KEYS.customerFrame,
+      "/api/customer-frame",
+      { maxAgeMs: 60_000 },
+    )
+      .then((data) => {
+        if (!cancelled && data?.shop) {
           setPayload(data);
         }
-      } catch {
+      })
+      .catch(() => {
         // 表頭資料失敗時仍保留頁面內容與底部導覽
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };

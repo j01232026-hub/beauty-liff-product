@@ -2,6 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { CustomerPageHeader } from "@/components/customer-frame";
+import {
+  CLIENT_CACHE_KEYS,
+  fetchJsonWithCache,
+  peekCachedData,
+  prefetchJson,
+} from "@/lib/client-data-cache";
 import MyBookingsClient from "./my-bookings-client";
 import styles from "./my-bookings.module.css";
 
@@ -19,23 +25,28 @@ type MePayload = {
 };
 
 export default function BookingsEntry() {
-  const [me, setMe] = useState<MePayload | null>(null);
+  const [me, setMe] = useState<MePayload | null>(() =>
+    peekCachedData<MePayload>(CLIENT_CACHE_KEYS.me),
+  );
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const response = await fetch("/api/me", { cache: "no-store" });
-        const data = (await response.json()) as MePayload;
-        if (!cancelled && response.ok) {
-          setMe(data);
-        } else if (!cancelled) {
+    const cached = peekCachedData<MePayload>(CLIENT_CACHE_KEYS.me);
+    // 登入狀態確認與本人預約資料可同時抓取，不必等 /api/me 回來才開始查
+    prefetchJson(CLIENT_CACHE_KEYS.myBookings, "/api/my-bookings");
+    void fetchJsonWithCache<MePayload>(
+      CLIENT_CACHE_KEYS.me,
+      "/api/me",
+      { maxAgeMs: 30_000 },
+    )
+      .then((data) => {
+        if (!cancelled) setMe(data);
+      })
+      .catch(() => {
+        if (!cancelled && !cached) {
           setMe({ customer: null, lineLoginEnabled: false });
         }
-      } catch {
-        if (!cancelled) setMe({ customer: null, lineLoginEnabled: false });
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };

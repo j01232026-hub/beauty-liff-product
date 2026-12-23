@@ -6,6 +6,12 @@ import CustomerFrame from "@/components/customer-frame";
 import { LineLoginButton } from "@/components/line-auth-provider";
 import { toggleFavoriteAction } from "@/app/favorites-actions";
 import type { MyBookingItem } from "@/app/my-bookings/actions";
+import {
+  CLIENT_CACHE_KEYS,
+  fetchJsonWithCache,
+  invalidateCachedData,
+  peekCachedData,
+} from "@/lib/client-data-cache";
 import type { WallPortfolio } from "@/lib/home-wall-data";
 import type { NotifyPrefs } from "@/lib/notify-prefs";
 import {
@@ -336,7 +342,9 @@ function GuestView({
 }
 
 export default function MeClient() {
-  const [payload, setPayload] = useState<MePayload | null>(null);
+  const [payload, setPayload] = useState<MePayload | null>(() =>
+    peekCachedData<MePayload>(CLIENT_CACHE_KEYS.meCenter),
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [activeTab, setActiveTab] = useState<TabKey>("favorites");
@@ -359,23 +367,22 @@ export default function MeClient() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const response = await fetch("/api/me-center", { cache: "no-store" });
-        const data = (await response.json().catch(() => null)) as MePayload | null;
+    const cached = peekCachedData<MePayload>(CLIENT_CACHE_KEYS.meCenter);
+    void fetchJsonWithCache<MePayload>(
+      CLIENT_CACHE_KEYS.meCenter,
+      "/api/me-center",
+      { maxAgeMs: 15_000, force: reloadKey > 0 },
+    )
+      .then((data) => {
         if (cancelled) return;
-        if (!response.ok || !data) {
-          setLoadError("無法載入會員資料，請稍後再試。");
-          return;
-        }
         setLoadError(null);
         setPayload(data);
-      } catch {
-        if (!cancelled) {
+      })
+      .catch(() => {
+        if (!cancelled && !cached) {
           setLoadError("無法載入會員資料，請檢查網路後再試。");
         }
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };
@@ -401,9 +408,12 @@ export default function MeClient() {
 
   const refreshPayload = useCallback(async () => {
     try {
-      const response = await fetch("/api/me-center", { cache: "no-store" });
-      const data = (await response.json().catch(() => null)) as MePayload | null;
-      if (response.ok && data) setPayload(data);
+      const data = await fetchJsonWithCache<MePayload>(
+        CLIENT_CACHE_KEYS.meCenter,
+        "/api/me-center",
+        { maxAgeMs: 15_000, force: true },
+      );
+      if (data) setPayload(data);
     } catch {
       // 保留目前畫面資料
     }
@@ -431,6 +441,7 @@ export default function MeClient() {
           setPayload((prev) => {
             if (!prev || !prev.loggedIn) return prev;
             const nextFavorites = prev.favorites.filter((item) => item.id !== work.id);
+            invalidateCachedData(CLIENT_CACHE_KEYS.meCenter);
             return {
               ...prev,
               favorites: nextFavorites,

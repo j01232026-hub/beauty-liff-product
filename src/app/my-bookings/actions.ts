@@ -22,6 +22,7 @@ import {
 } from "@/lib/customer-session";
 import { computeCancelDepositUpdate } from "@/lib/deposit-server";
 import { normalizeDepositStatus } from "@/lib/deposit";
+import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   handleAppointmentCancelled,
@@ -249,7 +250,8 @@ async function lookupBookingsInternal(
     return { ok: false, error: "請輸入手機號碼，例如 0912345678。" };
   }
 
-  const shop = await getShop(supabase);
+  const cachedShop = await getShopSettingsCached();
+  const shop = cachedShop ? { id: cachedShop.id } : await getShop(supabase);
   if (!shop) return { ok: false, error: "找不到店家資料。" };
   if (sessionCustomer && sessionCustomer.shopId !== shop.id) {
     return { ok: false, error: "登入資料與店家不符，請重新登入。" };
@@ -265,7 +267,18 @@ async function lookupBookingsInternal(
   const phonePattern = phone ? `${phone.split("").join("%")}%` : "";
   const appointmentSelect =
     "id, service_name, staff_id, starts_at, ends_at, price_snapshot, status, customer_id, customer_phone, deposit_amount, deposit_status, deposit_due_at, transfer_last5";
-  const [byCustomerRes, byPhoneRes] = await Promise.all([
+  const waitlistPromise =
+    customerIds.length > 0
+      ? supabase
+          .from("waitlist_entries")
+          .select(WAITLIST_ENTRY_SELECT)
+          .eq("shop_id", shop.id)
+          .in("customer_id", customerIds)
+          .in("status", ["waiting", "offered"])
+          .order("created_at", { ascending: true })
+          .limit(50)
+      : Promise.resolve({ data: [], error: null });
+  const [byCustomerRes, byPhoneRes, waitlistRes] = await Promise.all([
     customerIds.length > 0
       ? supabase
           .from("appointments")
@@ -275,7 +288,7 @@ async function lookupBookingsInternal(
           .order("starts_at", { ascending: true })
           .limit(100)
       : Promise.resolve({ data: [], error: null }),
-    phone && !sessionCustomer
+    phone
       ? supabase
           .from("appointments")
           .select(appointmentSelect)
@@ -283,15 +296,8 @@ async function lookupBookingsInternal(
           .ilike("customer_phone", phonePattern)
           .order("starts_at", { ascending: true })
           .limit(100)
-      : phone && sessionCustomer
-        ? supabase
-            .from("appointments")
-            .select(appointmentSelect)
-            .eq("shop_id", shop.id)
-            .ilike("customer_phone", phonePattern)
-            .order("starts_at", { ascending: true })
-            .limit(100)
-        : Promise.resolve({ data: [], error: null }),
+      : Promise.resolve({ data: [], error: null }),
+    waitlistPromise,
   ]);
 
   if (byCustomerRes.error && byPhoneRes.error) {
@@ -312,26 +318,87 @@ async function lookupBookingsInternal(
     (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime(),
   );
 
-  const staffIds = Array.from(
-    new Set(
-      matched
-        .map((row) => row.staff_id)
-        .filter((id): id is string => Boolean(id)),
-    ),
+  const waitlistRows = waitlistRes.error
+    ? []
+    : ((waitlistRes.data ?? []) as (WaitlistEntryRow & {
+        offered_staff_id: string | null;
+      })[]);
+  const waitlistStaffIds = waitlistRows
+    .map((row) => row.offered_staff_id ?? row.staff_id)
+    .filter((id): id is string => Boolean(id));
+  const appointmentStaffIds = matched
+    .map((row) => row.staff_id)
+    .filter((id): id is string => Boolean(id));
+  const allStaffIds = Array.from(
+    new Set([...appointmentStaffIds, ...waitlistStaffIds]),
   );
-  const staffNameById = new Map<string, string>();
-  if (staffIds.length > 0) {
-    const { data: staffRows } = await supabase
-      .from("staff_members")
-      .select("id, display_name")
-      .in("id", staffIds);
-    for (const row of (staffRows ?? []) as {
-      id: string;
-      display_name: string;
-    }[]) {
-      staffNameById.set(row.id, row.display_name);
+  const serviceIds = Array.from(
+    new Set(waitlistRows.map((row) => row.service_id)),
+  );
+
+  const rankRequests = new Map<
+    string,
+    { date: string; serviceId: string; createdAt: string }
+  >();
+  for (const row of waitlistRows) {
+    if (row.status !== "waiting") continue;
+    const rankKey = `${row.date}:${row.service_id}`;
+    if (!rankRequests.has(rankKey)) {
+      rankRequests.set(rankKey, {
+        date: row.date,
+        serviceId: row.service_id,
+        createdAt: row.created_at,
+      });
     }
   }
+  const rankKeys = Array.from(rankRequests.keys());
+  const rankPromise: Promise<[string, number][]> = Promise.all(
+    rankKeys.map(async (key) => {
+      const request = rankRequests.get(key);
+      if (!request) return [key, 0] as [string, number];
+      const { count } = await supabase
+        .from("waitlist_entries")
+        .select("id", { count: "exact", head: true })
+        .eq("shop_id", shop.id)
+        .eq("date", request.date)
+        .eq("service_id", request.serviceId)
+        .eq("status", "waiting")
+        .lte("created_at", request.createdAt);
+      return [key, count ?? 0] as [string, number];
+    }),
+  );
+
+  const [staffRes, serviceRes, rankEntries] = await Promise.all([
+    allStaffIds.length > 0
+      ? supabase
+          .from("staff_members")
+          .select("id, display_name")
+          .in("id", allStaffIds)
+      : Promise.resolve({ data: [], error: null }),
+    serviceIds.length > 0
+      ? supabase
+          .from("services")
+          .select("id, name, duration_minutes")
+          .in("id", serviceIds)
+      : Promise.resolve({ data: [], error: null }),
+    rankPromise,
+  ]);
+
+  const staffNameById = new Map<string, string>();
+  for (const row of (staffRes.data ?? []) as {
+    id: string;
+    display_name: string;
+  }[]) {
+    staffNameById.set(row.id, row.display_name);
+  }
+  const serviceMap = new Map(
+    ((serviceRes.data ?? []) as {
+      id: string;
+      name: string;
+      duration_minutes: number | null;
+    }[]).map((row) => [row.id, row]),
+  );
+  const rankCache = new Map<string, number>(rankEntries);
 
   const nowMs = Date.now();
   const bookings: MyBookingItem[] = matched.map((row) => ({
@@ -354,113 +421,43 @@ async function lookupBookingsInternal(
 
   // 我的候補：登入以 session 客人 id、未登入以手機對應客人檔案
   const waitlist: MyWaitlistItem[] = [];
-  try {
-    if (customerIds.length > 0) {
-      const { data: entryRows, error: waitlistError } = await supabase
-        .from("waitlist_entries")
-        .select(WAITLIST_ENTRY_SELECT)
-        .eq("shop_id", shop.id)
-        .in("customer_id", customerIds)
-        .in("status", ["waiting", "offered"])
-        .order("created_at", { ascending: true })
-        .limit(50);
-      if (!waitlistError && entryRows) {
-        const rows = entryRows as (WaitlistEntryRow & {
-          offered_staff_id: string | null;
-        })[];
-        const serviceIds = Array.from(new Set(rows.map((row) => row.service_id)));
-        const staffIds = Array.from(
-          new Set(
-            rows
-              .map((row) => row.offered_staff_id ?? row.staff_id)
-              .filter((id): id is string => Boolean(id)),
-          ),
-        );
-        const [serviceRes, staffRes] = await Promise.all([
-          serviceIds.length > 0
-            ? supabase
-                .from("services")
-                .select("id, name, duration_minutes")
-                .in("id", serviceIds)
-            : Promise.resolve({ data: [], error: null }),
-          staffIds.length > 0
-            ? supabase
-                .from("staff_members")
-                .select("id, display_name")
-                .in("id", staffIds)
-            : Promise.resolve({ data: [], error: null }),
-        ]);
-        const serviceMap = new Map(
-          ((serviceRes.data ?? []) as {
-            id: string;
-            name: string;
-            duration_minutes: number | null;
-          }[]).map((row) => [row.id, row]),
-        );
-        const staffMap = new Map(
-          ((staffRes.data ?? []) as {
-            id: string;
-            display_name: string;
-          }[]).map((row) => [row.id, row.display_name]),
-        );
-        const rankCache = new Map<string, number>();
-        for (const row of rows) {
-          const serviceRow = serviceMap.get(row.service_id);
-          const serviceName = serviceRow?.name ?? "服務";
-          const staffId = row.offered_staff_id ?? row.staff_id;
-          let rank: number | null = null;
-          if (row.status === "waiting") {
-            const rankKey = `${row.date}:${row.service_id}`;
-            if (!rankCache.has(rankKey)) {
-              const { count } = await supabase
-                .from("waitlist_entries")
-                .select("id", { count: "exact", head: true })
-                .eq("shop_id", shop.id)
-                .eq("date", row.date)
-                .eq("service_id", row.service_id)
-                .eq("status", "waiting")
-                .lte("created_at", row.created_at);
-              rankCache.set(rankKey, count ?? 0);
-            }
-            rank = rankCache.get(rankKey) ?? 1;
-          }
-          const desiredStartRaw = String(
-            row.desired_start ?? row.earliest_start ?? "",
-          ).slice(0, 5);
-          const fallbackDuration = Number(serviceRow?.duration_minutes ?? 60) || 60;
-          let durationMinutes = row.desired_end
-            ? minutesBetween(
-                desiredStartRaw,
-                String(row.desired_end).slice(0, 5),
-              )
-            : 0;
-          if (durationMinutes <= 0) durationMinutes = fallbackDuration;
-          const startMin = timeToMinutes(desiredStartRaw);
-          const desiredEndRaw =
-            row.desired_end && durationMinutes
-              ? String(row.desired_end).slice(0, 5)
-              : startMin !== null
-                ? formatMinutes(startMin + durationMinutes)
-                : "";
-          waitlist.push({
-            id: row.id,
-            serviceName,
-            staffName: staffId ? staffMap.get(staffId) ?? "未指定" : "未指定",
-            date: row.date,
-            desiredStart: desiredStartRaw,
-            desiredEnd: desiredEndRaw,
-            durationMinutes,
-            status: row.status === "offered" ? "offered" : "waiting",
-            rank,
-            claimDeadline: row.claim_deadline,
-            claimToken: row.claim_token,
-            offeredStart: row.offered_start,
-          });
-        }
-      }
-    }
-  } catch {
-    // 舊資料庫尚無 waitlist_entries 時視為沒有候補
+  for (const row of waitlistRows) {
+    const serviceRow = serviceMap.get(row.service_id);
+    const serviceName = serviceRow?.name ?? "服務";
+    const staffId = row.offered_staff_id ?? row.staff_id;
+    const rank =
+      row.status === "waiting"
+        ? (rankCache.get(`${row.date}:${row.service_id}`) ?? 1)
+        : null;
+    const desiredStartRaw = String(
+      row.desired_start ?? row.earliest_start ?? "",
+    ).slice(0, 5);
+    const fallbackDuration = Number(serviceRow?.duration_minutes ?? 60) || 60;
+    let durationMinutes = row.desired_end
+      ? minutesBetween(desiredStartRaw, String(row.desired_end).slice(0, 5))
+      : 0;
+    if (durationMinutes <= 0) durationMinutes = fallbackDuration;
+    const startMin = timeToMinutes(desiredStartRaw);
+    const desiredEndRaw =
+      row.desired_end && durationMinutes
+        ? String(row.desired_end).slice(0, 5)
+        : startMin !== null
+          ? formatMinutes(startMin + durationMinutes)
+          : "";
+    waitlist.push({
+      id: row.id,
+      serviceName,
+      staffName: staffId ? staffNameById.get(staffId) ?? "未指定" : "未指定",
+      date: row.date,
+      desiredStart: desiredStartRaw,
+      desiredEnd: desiredEndRaw,
+      durationMinutes,
+      status: row.status === "offered" ? "offered" : "waiting",
+      rank,
+      claimDeadline: row.claim_deadline,
+      claimToken: row.claim_token,
+      offeredStart: row.offered_start,
+    });
   }
 
   return { ok: true, phone, bookings, waitlist };
