@@ -18,6 +18,14 @@ type CacheEntry = {
 };
 
 const store = new Map<string, CacheEntry>();
+// 每次寫入／強制刷新都會遞增版本；較舊的 in-flight 回應不可覆蓋較新的樂觀更新。
+const versions = new Map<string, number>();
+
+function bumpVersion(key: string): number {
+  const next = (versions.get(key) ?? 0) + 1;
+  versions.set(key, next);
+  return next;
+}
 
 export function peekCachedData<T>(key: string): T | null {
   const entry = store.get(key);
@@ -30,20 +38,35 @@ export function isCachedDataFresh(key: string, maxAgeMs: number): boolean {
   return Boolean(
     entry &&
       entry.data !== undefined &&
+      entry.at > 0 &&
       Date.now() - entry.at <= Math.max(0, maxAgeMs),
   );
 }
 
 export function setCachedData<T>(key: string, data: T): void {
+  bumpVersion(key);
   store.set(key, { data, at: Date.now() });
 }
 
+// 保留目前畫面可立即使用的資料，但標記為過期，讓下一次背景抓取校正快取。
+export function markCachedDataStale(key: string): void {
+  bumpVersion(key);
+  const entry = store.get(key);
+  if (entry?.data !== undefined) {
+    store.set(key, { data: entry.data, at: 0 });
+  } else {
+    store.delete(key);
+  }
+}
+
 export function invalidateCachedData(key: string): void {
+  bumpVersion(key);
   store.delete(key);
 }
 
 export function clearClientDataCache(): void {
   store.clear();
+  versions.clear();
 }
 
 export async function fetchJsonWithCache<T>(
@@ -62,6 +85,7 @@ export async function fetchJsonWithCache<T>(
     !force &&
     existing &&
     existing.data !== undefined &&
+    existing.at > 0 &&
     Date.now() - existing.at <= maxAgeMs
   ) {
     return existing.data as T;
@@ -70,6 +94,7 @@ export async function fetchJsonWithCache<T>(
     return existing.promise as Promise<T>;
   }
 
+  const version = bumpVersion(key);
   const promise = (async () => {
     const response = await fetch(url, {
       ...(options?.init ?? {}),
@@ -79,23 +104,31 @@ export async function fetchJsonWithCache<T>(
     if (!response.ok || data === null) {
       throw new Error(`REQUEST_FAILED:${response.status}`);
     }
-    store.set(key, { data, at: Date.now() });
-    return data;
+    if (versions.get(key) === version) {
+      store.set(key, { data, at: Date.now() });
+      return data;
+    }
+    // 期間已有較新的樂觀更新，回傳目前快取內容，避免舊回應蓋掉新狀態
+    const current = store.get(key);
+    return current?.data !== undefined ? (current.data as T) : data;
   })();
 
-  if (existing) {
-    store.set(key, { ...existing, promise: promise as Promise<unknown> });
+  const latestExisting = store.get(key);
+  if (latestExisting) {
+    store.set(key, { ...latestExisting, promise: promise as Promise<unknown> });
   } else {
     store.set(key, { at: Date.now(), promise: promise as Promise<unknown> });
   }
   try {
     return await promise;
   } catch (error) {
-    const current = store.get(key);
-    if (existing?.data !== undefined) {
-      store.set(key, { data: existing.data, at: existing.at });
-    } else if (current?.promise === promise) {
-      store.delete(key);
+    if (versions.get(key) === version) {
+      const current = store.get(key);
+      if (existing?.data !== undefined) {
+        store.set(key, { data: existing.data, at: existing.at });
+      } else if (current?.promise === promise) {
+        store.delete(key);
+      }
     }
     throw error;
   }

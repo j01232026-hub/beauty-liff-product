@@ -12,6 +12,15 @@ import type {
   WallService,
   WallShop,
 } from "@/lib/home-wall-data";
+import {
+  runFavoriteSync,
+  subscribeFavoriteCache,
+  syncFavoriteToClientCache,
+} from "@/lib/client-favorites-cache";
+import {
+  CLIENT_CACHE_KEYS,
+  peekCachedData,
+} from "@/lib/client-data-cache";
 import type { ProductMode, PublicProduct } from "@/lib/products";
 import { toggleFavoriteAction, type FavoriteItemType } from "./favorites-actions";
 import styles from "./page.module.css";
@@ -178,9 +187,45 @@ export default function HomeWall({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // 會員中心取消收藏或回首頁重新顯示時，同步目前畫面愛心狀態
+  useEffect(() => {
+    const applyCachedFavorites = () => {
+      const cached = peekCachedData<{ favoriteKeys?: unknown }>(
+        CLIENT_CACHE_KEYS.homeMe,
+      );
+      if (!cached || !Array.isArray(cached.favoriteKeys)) return;
+      const favoriteKeys = new Set(
+        cached.favoriteKeys.filter((key): key is string => typeof key === "string"),
+      );
+      setLiked((prev) => {
+        const next = { ...prev };
+        for (const key of Object.keys(next)) {
+          if (
+            (key.startsWith("portfolio-") || key.startsWith("service-")) &&
+            !favoriteKeys.has(key)
+          ) {
+            next[key] = false;
+          }
+        }
+        for (const key of favoriteKeys) next[key] = true;
+        return next;
+      });
+    };
+    const timer = window.setTimeout(applyCachedFavorites, 0);
+    const unsubscribe = subscribeFavoriteCache(applyCachedFavorites);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, []);
+
   const toggleLike = async (
     key: string,
-    persist?: { type: FavoriteItemType; id: string },
+    persist?: {
+      type: FavoriteItemType;
+      id: string;
+      portfolio?: WallPortfolio | null;
+    },
   ) => {
     const nextLiked = !liked[key];
     if (!customer || !persist) {
@@ -190,17 +235,46 @@ export default function HomeWall({
     }
     if (favoritePending[key]) return;
     setLiked((prev) => ({ ...prev, [key]: nextLiked }));
+    syncFavoriteToClientCache({
+      liked: nextLiked,
+      type: persist.type,
+      id: persist.id,
+      portfolio: persist.portfolio ?? null,
+    });
     setFavoritePending((prev) => ({ ...prev, [key]: true }));
     try {
-      const result = await toggleFavoriteAction(persist);
+      const result = await runFavoriteSync(() =>
+        toggleFavoriteAction({
+          type: persist.type,
+          id: persist.id,
+        }),
+      );
       if (!result.ok) {
         setLiked((prev) => ({ ...prev, [key]: !nextLiked }));
+        syncFavoriteToClientCache({
+          liked: !nextLiked,
+          type: persist.type,
+          id: persist.id,
+          portfolio: persist.portfolio ?? null,
+        });
         showToast(result.error);
         return;
       }
       setLiked((prev) => ({ ...prev, [key]: result.liked }));
+      syncFavoriteToClientCache({
+        liked: result.liked,
+        type: persist.type,
+        id: persist.id,
+        portfolio: persist.portfolio ?? null,
+      });
     } catch {
       setLiked((prev) => ({ ...prev, [key]: !nextLiked }));
+      syncFavoriteToClientCache({
+        liked: !nextLiked,
+        type: persist.type,
+        id: persist.id,
+        portfolio: persist.portfolio ?? null,
+      });
       showToast("收藏操作失敗，請稍後再試。");
     } finally {
       setFavoritePending((prev) => ({ ...prev, [key]: false }));
@@ -568,6 +642,7 @@ export default function HomeWall({
                             void toggleLike(item.key, {
                               type: "portfolio",
                               id: work.id,
+                              portfolio: work,
                             })
                           }
                           label={work.title || "作品"}

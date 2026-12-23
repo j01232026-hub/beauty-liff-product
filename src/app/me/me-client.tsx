@@ -9,9 +9,14 @@ import type { MyBookingItem } from "@/app/my-bookings/actions";
 import {
   CLIENT_CACHE_KEYS,
   fetchJsonWithCache,
-  invalidateCachedData,
   peekCachedData,
 } from "@/lib/client-data-cache";
+import {
+  runFavoriteSync,
+  subscribeFavoriteCache,
+  syncFavoriteToClientCache,
+  waitForClientFavoriteSync,
+} from "@/lib/client-favorites-cache";
 import type { WallPortfolio } from "@/lib/home-wall-data";
 import type { NotifyPrefs } from "@/lib/notify-prefs";
 import {
@@ -368,11 +373,14 @@ export default function MeClient() {
   useEffect(() => {
     let cancelled = false;
     const cached = peekCachedData<MePayload>(CLIENT_CACHE_KEYS.meCenter);
-    void fetchJsonWithCache<MePayload>(
-      CLIENT_CACHE_KEYS.meCenter,
-      "/api/me-center",
-      { maxAgeMs: 15_000, force: reloadKey > 0 },
-    )
+    void waitForClientFavoriteSync()
+      .then(() =>
+        fetchJsonWithCache<MePayload>(
+          CLIENT_CACHE_KEYS.meCenter,
+          "/api/me-center",
+          { maxAgeMs: 15_000, force: reloadKey > 0 },
+        ),
+      )
       .then((data) => {
         if (cancelled) return;
         setLoadError(null);
@@ -394,6 +402,23 @@ export default function MeClient() {
       if (isTabKey(tab)) setActiveTab(tab);
     }, 0);
     return () => window.clearTimeout(timer);
+  }, []);
+
+  // 其他頁面點愛心或頁面重新顯示時，立即把快取中的收藏清單／數量套用到會員中心。
+  useEffect(() => {
+    const applyCachedPayload = () => {
+      const cached = peekCachedData<MePayload>(CLIENT_CACHE_KEYS.meCenter);
+      if (cached) {
+        setLoadError(null);
+        setPayload(cached);
+      }
+    };
+    const timer = window.setTimeout(applyCachedPayload, 0);
+    const unsubscribe = subscribeFavoriteCache(applyCachedPayload);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
   }, []);
 
   const switchTab = useCallback((tab: TabKey) => {
@@ -429,10 +454,12 @@ export default function MeClient() {
       if (favoritePending[work.id]) return;
       setFavoritePending((prev) => ({ ...prev, [work.id]: true }));
       try {
-        const result = await toggleFavoriteAction({
-          type: "portfolio",
-          id: work.id,
-        });
+        const result = await runFavoriteSync(() =>
+          toggleFavoriteAction({
+            type: "portfolio",
+            id: work.id,
+          }),
+        );
         if (!result.ok) {
           showToast("取消收藏失敗，請稍後再試。");
           return;
@@ -441,7 +468,6 @@ export default function MeClient() {
           setPayload((prev) => {
             if (!prev || !prev.loggedIn) return prev;
             const nextFavorites = prev.favorites.filter((item) => item.id !== work.id);
-            invalidateCachedData(CLIENT_CACHE_KEYS.meCenter);
             return {
               ...prev,
               favorites: nextFavorites,
@@ -451,7 +477,14 @@ export default function MeClient() {
               },
             };
           });
+          syncFavoriteToClientCache({
+            liked: false,
+            type: "portfolio",
+            id: work.id,
+            portfolio: work,
+          });
           showToast("已取消收藏");
+          void refreshPayload();
         }
       } catch {
         showToast("取消收藏失敗，請檢查網路後再試。");
@@ -463,7 +496,7 @@ export default function MeClient() {
         });
       }
     },
-    [favoritePending, showToast],
+    [favoritePending, refreshPayload, showToast],
   );
 
   if (!payload) {

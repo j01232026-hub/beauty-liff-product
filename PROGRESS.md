@@ -774,6 +774,15 @@
   - `src/app/page.module.css`：首頁 `.main` 上內距改為 `calc(121px + safe-area)`、`.mainWithTags` 改為 `calc(165px + safe-area)`，與固定表頭＋膠囊列（含標籤列）實際高度貼合。
 - 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome（390×844 DPR2、已登入客人）截圖自檢五頁，`/me` 表頭與深色 hero 無白條且直接貼合；服務價目／好物推薦／我的預約標題距表頭約 15–16px；首頁膠囊列下緣與作品牆貼合無白條。截圖存於 `.screenshots/m58/`（未加入 git）：`01-me.png`、`02-services.png`、`03-products.png`、`04-my-bookings.png`、`05-home.png`。無新增 migration。
 
+### M59 收藏即時同步（client 快取／會員中心）
+- 問題：首頁點愛心原本只更新 HomeWall 自身 state，M57 的 client 快取（`home-me` 的 `favoriteKeys`、`me-center` 的收藏清單與 `counts.favorites`）未同步；切到會員頁可能沿用舊資料，且已保留的頁面重新顯示時也不會立即反映新狀態。
+- 修改：
+  - 新增 `src/lib/client-favorites-cache.ts`：`syncFavoriteToClientCache` 立即更新 `home-me` 收藏 keys 與 `me-center` 收藏清單／數量（作品類），標記快取過期並通知訂閱者；`runFavoriteSync`／`waitForClientFavoriteSync` 讓背景校正等待收藏寫入完成，避免抓取早於後端寫入而蓋回舊值；`subscribeFavoriteCache` 供已掛載頁面即時同步。
+  - `src/lib/client-data-cache.ts`：新增 `markCachedDataStale`（保留資料供立即顯示、標記為過期以觸發背景抓取）與版本控制，較舊的 in-flight 回應不會覆蓋較新的樂觀更新。
+  - `src/app/home-wall.tsx`：點愛心時先同步 client 快取、失敗時回滾；傳入作品資料供會員頁收藏清單立即補上；頁面重新顯示或會員頁取消收藏時同步愛心狀態。
+  - `src/app/me/me-client.tsx`：會員中心顯示／重新顯示時先套用最新快取；取消收藏後同步快取並在背景呼叫 `refreshPayload` 校正；背景抓取等待收藏寫入完成。
+- 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；production Headless Chrome（390×844、已登入客人）實測首頁收藏後切換到 `/me`，收藏數量與清單即時由快取顯示（約 6ms、路徑切換約 8ms），背景 `/api/me-center` 仍完成抓取並校正；取消收藏流程同步正確，測試後已還原收藏數為 0。無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -794,6 +803,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M59 收藏即時同步：首頁點愛心收藏／取消時立即更新 client 快取的收藏清單與數量（`home-me`、`me-center`），切到會員頁即時顯示正確（實測快取約 6ms），背景抓取完成後再校正；支援頁面重新顯示同步與失敗回滾；tsc／lint／build 與實測通過，測試資料已還原。
 - M58 表頭與內容區貼合修正：`/me` 深色 hero 與表頭之間白條已移除並貼合；同步修正首頁膠囊列與作品牆 1px 多餘間距；服務價目／好物推薦／我的預約標題加上 16px 上間距保留合理留白；tsc／lint／build 與五頁截圖自檢通過。
 - M57 五大頁切換效能優化：底部導覽改 Next `<Link>` client 路由不整頁重載；新增 client 資料快取與相鄰頁預載（店家設定／分類／服務／商品／我的預約／會員中心）；骨架屏先出、有快取直接顯示內容；新增 `/api/my-bookings` 並將 `/api/me` 與本人預約平行抓取；平行化預約／候補查詢（`/api/me-center` 1380ms→660ms）。實測五頁切換至內容出現 8–148ms（平均 43ms，原 800ms），皆在 1 秒內；tsc／lint／build 與 production 量測通過。
 - M56 服務頁展開區改版：次分類改深色選中膠囊切換、一次只顯示一組服務且即時無 loading；服務列壓扁（縮圖 56px、列高 66px、價格與時間同行、預約／諮詢雙開兩膠囊並排）；無次分類大分類直接顯示服務不顯示膠囊列；移除重複分類標題縮短頁面；tsc／lint／build 與截圖自檢通過。
