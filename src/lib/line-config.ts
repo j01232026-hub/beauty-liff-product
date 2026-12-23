@@ -24,13 +24,29 @@ export type LineLoginConfig = {
   missing: string[];
 };
 
+export function getLineLiffId(): string {
+  return readEnv("NEXT_PUBLIC_LIFF_ID");
+}
+
+export function getLineApiBaseUrl(): string {
+  return normalizeBaseUrl(
+    readEnv("LINE_LOGIN_API_BASE_URL") ||
+      readEnv("LINE_API_BASE_URL") ||
+      DEFAULT_LINE_API_BASE,
+  );
+}
+
+export function getLineDataApiBaseUrl(): string {
+  return normalizeBaseUrl(
+    readEnv("LINE_DATA_API_BASE_URL") || "https://api-data.line.me",
+  );
+}
+
 export function getLineLoginConfig(): LineLoginConfig {
   const channelId = readEnv("LINE_LOGIN_CHANNEL_ID");
   const channelSecret = readEnv("LINE_LOGIN_CHANNEL_SECRET");
   const liffId = readEnv("NEXT_PUBLIC_LIFF_ID");
-  const apiBase = normalizeBaseUrl(
-    readEnv("LINE_LOGIN_API_BASE_URL") || readEnv("LINE_API_BASE_URL") || DEFAULT_LINE_API_BASE,
-  );
+  const apiBase = getLineApiBaseUrl();
   const liffSdkUrl =
     readEnv("NEXT_PUBLIC_LIFF_SDK_URL") || DEFAULT_LIFF_SDK_URL;
 

@@ -1112,6 +1112,157 @@
 
 .lineTestError {
   color: #8f4038;
+  word-break: break-all;
+}
+
+.lineDivider {
+  height: 1px;
+  background: var(--color-blush);
+  margin: 4px 0;
+}
+
+.richMenuBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.richMenuHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.richMenuTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-cocoa);
+}
+
+.richMenuBadge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--color-cocoa-soft);
+  background: var(--color-cream);
+  white-space: nowrap;
+}
+
+.richMenuHint,
+.richMenuTargets {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+}
+
+.richMenuPick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-blush);
+  border-radius: 12px;
+  background: var(--color-cream);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.richMenuPick:hover {
+  border-color: var(--brand);
+}
+
+.richMenuPick:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--brand) 35%, transparent);
+  outline-offset: 2px;
+}
+
+.richMenuFileInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.richMenuFileInput:disabled {
+  cursor: wait;
+}
+
+.richMenuPickLabel {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--surface);
+  background: var(--brand);
+}
+
+.richMenuPickName {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-cocoa);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.richMenuPreviewWrap {
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--color-cream);
+  border: 1px solid var(--color-blush);
+}
+
+.richMenuPreview {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  aspect-ratio: 2500 / 1686;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.richMenuUploadButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--surface);
+  background: var(--brand);
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.richMenuUploadButton:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+
+.richMenuUploadButton:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 @media (min-width: 900px) {

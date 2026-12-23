@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getLineApiBaseUrl } from "./line-config";
 import { decryptSecret, maskSecret } from "./secret-crypto";
 
 export const LINE_CONNECTION_MIGRATION_HINT =
@@ -141,7 +142,7 @@ export async function fetchLineBotInfo(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
-    const response = await fetch("https://api.line.me/v2/bot/info", {
+    const response = await fetch(`${getLineApiBaseUrl()}/v2/bot/info`, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${token}`,

@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import {
   resolveHeaderBanner,
   type HeaderBackgroundSource,
@@ -20,6 +26,11 @@ import {
   PRODUCT_MODE_OPTIONS,
   type ProductMode,
 } from "@/lib/products";
+import {
+  RICH_MENU_HEIGHT,
+  RICH_MENU_MAX_BYTES,
+  RICH_MENU_WIDTH,
+} from "@/lib/line-rich-menu";
 import {
   DEFAULT_THEME,
   THEME_PRESETS,
@@ -125,6 +136,146 @@ export default function SettingsForm({
   const markDirty = () => {
     setDirty(true);
     setSaveFeedback(null);
+  };
+
+  const handleRichMenuFileChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0] ?? null;
+    setRichMenuResult(null);
+    if (!file) {
+      setRichMenuFile(null);
+      return;
+    }
+    if (file.size > RICH_MENU_MAX_BYTES) {
+      input.value = "";
+      setRichMenuFile(null);
+      setRichMenuResult({
+        ok: false,
+        message: "圖片檔案超過 1MB 上限，請壓縮後再上傳。",
+      });
+      return;
+    }
+    if (!/^image\/(jpeg|jpg|png)$/i.test(file.type)) {
+      input.value = "";
+      setRichMenuFile(null);
+      setRichMenuResult({
+        ok: false,
+        message: "圖片格式僅支援 JPG 或 PNG。",
+      });
+      return;
+    }
+    try {
+      const dimensions = await new Promise<{ width: number; height: number }>(
+        (resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const image = new Image();
+          image.onload = () => {
+            const result = {
+              width: image.naturalWidth,
+              height: image.naturalHeight,
+            };
+            URL.revokeObjectURL(url);
+            resolve(result);
+          };
+          image.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("decode_failed"));
+          };
+          image.src = url;
+        },
+      );
+      if (
+        dimensions.width !== RICH_MENU_WIDTH ||
+        dimensions.height !== RICH_MENU_HEIGHT
+      ) {
+        input.value = "";
+        setRichMenuFile(null);
+        setRichMenuResult({
+          ok: false,
+          message: `圖片尺寸需為 ${RICH_MENU_WIDTH}×${RICH_MENU_HEIGHT}（目前 ${dimensions.width}×${dimensions.height}）。`,
+        });
+        return;
+      }
+    } catch {
+      input.value = "";
+      setRichMenuFile(null);
+      setRichMenuResult({
+        ok: false,
+        message: "無法讀取圖片尺寸，請確認檔案為有效的 JPG 或 PNG。",
+      });
+      return;
+    }
+    setRichMenuFile(file);
+    setRichMenuPreview(URL.createObjectURL(file));
+  };
+
+  const handleRichMenuUpload = async () => {
+    if (richMenuUploading) return;
+    if (!lineConnection.configured || !lineConnection.oaId.trim()) {
+      setRichMenuResult({
+        ok: false,
+        message:
+          "請先填寫官方帳號 ID 與 Messaging API Access Token，並儲存設定後再上傳圖文選單。",
+      });
+      return;
+    }
+    if (!richMenuFile) {
+      setRichMenuResult({
+        ok: false,
+        message:
+          "請先選擇要上傳的圖文選單圖片（JPG／PNG、2500×1686、≤1MB）。",
+      });
+      return;
+    }
+    setRichMenuUploading(true);
+    setRichMenuResult(null);
+    try {
+      const formData = new FormData();
+      formData.append("image", richMenuFile);
+      const response = await fetch("/api/admin/line-connection/rich-menu", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok: true; richMenuId: string; uploadedAt: string }
+        | { ok: false; error?: string }
+        | null;
+      if (!response.ok || !data || !data.ok) {
+        setRichMenuResult({
+          ok: false,
+          message:
+            data && "error" in data && data.error
+              ? data.error
+              : "上傳圖文選單失敗，請稍後再試。",
+        });
+        return;
+      }
+      const uploadedAt = new Date(data.uploadedAt);
+      const timeText = Number.isNaN(uploadedAt.getTime())
+        ? data.uploadedAt
+        : uploadedAt.toLocaleString("zh-TW", {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          });
+      setRichMenuResult({
+        ok: true,
+        message: `圖文選單上傳成功｜richMenuId：${data.richMenuId}｜時間：${timeText}`,
+      });
+    } catch {
+      setRichMenuResult({
+        ok: false,
+        message: "上傳圖文選單失敗，請檢查網路後再試。",
+      });
+    } finally {
+      setRichMenuUploading(false);
+    }
   };
 
   const handleLineTest = async () => {
@@ -259,8 +410,22 @@ export default function SettingsForm({
     ok: boolean;
     message: string;
   } | null>(null);
+  const [richMenuFile, setRichMenuFile] = useState<File | null>(null);
+  const [richMenuPreview, setRichMenuPreview] = useState<string | null>(null);
+  const [richMenuUploading, setRichMenuUploading] = useState(false);
+  const [richMenuResult, setRichMenuResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const quickNavRef = useRef<HTMLElement | null>(null);
   const scrollLockRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!richMenuPreview) return;
+    return () => {
+      URL.revokeObjectURL(richMenuPreview);
+    };
+  }, [richMenuPreview]);
 
   useEffect(() => {
     let ticking = false;
@@ -1671,6 +1836,70 @@ export default function SettingsForm({
                 {lineTestResult.message}
               </p>
             )}
+          </div>
+          <div className={styles.lineDivider} />
+          <div className={styles.richMenuBlock}>
+            <div className={styles.richMenuHead}>
+              <h3 className={styles.richMenuTitle}>上傳圖文選單</h3>
+              <span className={styles.richMenuBadge}>2500×1686</span>
+            </div>
+            <p className={styles.richMenuHint}>
+              上傳 JPG／PNG（≤1MB）。系統會用已儲存的 Access Token
+              先刪除舊選單，再建立新選單、上傳圖片並設為預設。若剛修改官方帳號
+              ID 或 Token，請先按下方「儲存設定」。
+            </p>
+            <p className={styles.richMenuTargets}>
+              固定七個點擊區：作品牆、線上預約、好物推薦、我的預約、會員中心、優惠活動、先諮詢。
+            </p>
+            <label className={styles.richMenuPick}>
+              <input
+                type="file"
+                accept="image/jpeg,image/png"
+                className={styles.richMenuFileInput}
+                disabled={richMenuUploading}
+                aria-label="選擇圖文選單圖片"
+                onChange={(event) => void handleRichMenuFileChange(event)}
+              />
+              <span className={styles.richMenuPickLabel}>選擇圖片</span>
+              <span className={styles.richMenuPickName}>
+                {richMenuFile
+                  ? `${richMenuFile.name}（${Math.round(richMenuFile.size / 1024)} KB）`
+                  : "JPG／PNG、2500×1686、≤1MB"}
+              </span>
+            </label>
+            {richMenuPreview && (
+              <div className={styles.richMenuPreviewWrap}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={richMenuPreview}
+                  alt="圖文選單預覽"
+                  className={styles.richMenuPreview}
+                />
+              </div>
+            )}
+            <div className={styles.lineTestRow}>
+              <BusyButton
+                type="button"
+                className={styles.richMenuUploadButton}
+                busy={richMenuUploading}
+                busyText="上傳中…"
+                onClick={() => void handleRichMenuUpload()}
+              >
+                上傳圖文選單
+              </BusyButton>
+              {richMenuResult && (
+                <p
+                  className={
+                    richMenuResult.ok
+                      ? styles.lineTestSuccess
+                      : styles.lineTestError
+                  }
+                  role={richMenuResult.ok ? "status" : "alert"}
+                >
+                  {richMenuResult.message}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </section>
