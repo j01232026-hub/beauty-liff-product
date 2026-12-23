@@ -5,9 +5,9 @@
   padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
 }
 
-/* 內容區避開固定表頭（表頭高 65px＋12px 呼吸空間） */
+/* 內容區僅避開固定表頭高度，讓 hero 等色塊與表頭貼合；標題頁自行保留上間距 */
 .main {
-  padding-top: calc(77px + env(safe-area-inset-top, 0px));
+  padding-top: calc(65px + env(safe-area-inset-top, 0px));
 }
 
 /* 四頁統一標題區：24px 粗體襯線標題＋一行 13px 淡色功能說明 */
@@ -16,6 +16,7 @@
   flex-direction: column;
   gap: 6px;
   margin: 0;
+  padding-top: 16px;
   text-align: left;
 }
 

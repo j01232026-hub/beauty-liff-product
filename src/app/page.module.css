@@ -241,15 +241,15 @@
   height: 22px;
 }
 
-/* 主要內容（避開固定表頭＋膠囊列；膠囊區上下留白總和約為原本一半） */
+/* 主要內容（緊貼固定表頭＋膠囊列下緣；膠囊區上下留白總和約為原本一半） */
 .main {
   max-width: 680px;
   margin: 0 auto;
-  padding-top: calc(122px + env(safe-area-inset-top, 0px));
+  padding-top: calc(121px + env(safe-area-inset-top, 0px));
 }
 
 .mainWithTags {
-  padding-top: calc(166px + env(safe-area-inset-top, 0px));
+  padding-top: calc(165px + env(safe-area-inset-top, 0px));
 }
 
 /* 分類膠囊：上下留白相等（各 6px），在表頭與瀑布流之間垂直置中 */

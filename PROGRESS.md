@@ -767,6 +767,13 @@
 - **驗證**
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；production headless Chrome 五頁切換量測與內容就緒檢查通過；無新增 migration。
 
+### M58 表頭與內容區貼合修正（移除白條）
+- 根因：`src/components/customer-frame.module.css` 的 `.main` 上內距原為 `calc(77px + safe-area)`（固定表頭高約 65.8px＋12px 呼吸空間），造成 `/me` 深色 hero 與表頭間多出白條；服務價目、好物推薦、我的預約也共用同一段多餘間距；首頁 `.main` 上內距亦比實際表頭＋膠囊列多 1px。
+- 修改：
+  - `src/components/customer-frame.module.css`：`.main` 上內距改為 `calc(65px + env(safe-area-inset-top, 0px))` 僅預留表頭高度，讓 hero 與表頭貼合；`.pageHeader` 加上 `padding-top: 16px`，服務價目／好物推薦／我的預約（及 `/wallet`）標題與表頭保留約 16px 合理間距。
+  - `src/app/page.module.css`：首頁 `.main` 上內距改為 `calc(121px + safe-area)`、`.mainWithTags` 改為 `calc(165px + safe-area)`，與固定表頭＋膠囊列（含標籤列）實際高度貼合。
+- 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome（390×844 DPR2、已登入客人）截圖自檢五頁，`/me` 表頭與深色 hero 無白條且直接貼合；服務價目／好物推薦／我的預約標題距表頭約 15–16px；首頁膠囊列下緣與作品牆貼合無白條。截圖存於 `.screenshots/m58/`（未加入 git）：`01-me.png`、`02-services.png`、`03-products.png`、`04-my-bookings.png`、`05-home.png`。無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -787,6 +794,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M58 表頭與內容區貼合修正：`/me` 深色 hero 與表頭之間白條已移除並貼合；同步修正首頁膠囊列與作品牆 1px 多餘間距；服務價目／好物推薦／我的預約標題加上 16px 上間距保留合理留白；tsc／lint／build 與五頁截圖自檢通過。
 - M57 五大頁切換效能優化：底部導覽改 Next `<Link>` client 路由不整頁重載；新增 client 資料快取與相鄰頁預載（店家設定／分類／服務／商品／我的預約／會員中心）；骨架屏先出、有快取直接顯示內容；新增 `/api/my-bookings` 並將 `/api/me` 與本人預約平行抓取；平行化預約／候補查詢（`/api/me-center` 1380ms→660ms）。實測五頁切換至內容出現 8–148ms（平均 43ms，原 800ms），皆在 1 秒內；tsc／lint／build 與 production 量測通過。
 - M56 服務頁展開區改版：次分類改深色選中膠囊切換、一次只顯示一組服務且即時無 loading；服務列壓扁（縮圖 56px、列高 66px、價格與時間同行、預約／諮詢雙開兩膠囊並排）；無次分類大分類直接顯示服務不顯示膠囊列；移除重複分類標題縮短頁面；tsc／lint／build 與截圖自檢通過。
 - M55 我的預約頁精簡：移除登入後頂部會員卡片區（頭像、姓名、LINE 已登入、會員中心、登出按鈕），頁面標題下直接接「我的候補」；未登入手機查詢功能保留並驗證可查詢候補／預約；清理未使用會員卡片樣式；tsc／lint／build 與截圖自檢通過。
