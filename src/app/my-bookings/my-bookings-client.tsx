@@ -8,8 +8,6 @@ import {
   type FormEvent,
 } from "react";
 import BusyButton from "@/components/busy-button";
-import { LineLogoutButton } from "@/components/line-auth-provider";
-import CustomerAvatar from "../customer-avatar";
 import bookingStyles from "../book/[serviceId]/booking.module.css";
 import {
   WEEKDAY_LABELS,
@@ -475,28 +473,7 @@ export default function MyBookingsClient({
         </p>
       )}
 
-      {customer ? (
-        <section className={styles.accountBar}>
-          <div className={styles.accountIdentity}>
-            <CustomerAvatar
-              avatarUrl={customer.avatarUrl}
-              alt={customer.name || "會員頭像"}
-            />
-            <div className={styles.accountText}>
-              <p className={styles.accountName}>{customer.name}</p>
-              <p className={styles.accountMeta}>LINE 已登入・自動顯示本人資料</p>
-            </div>
-          </div>
-          <div className={styles.accountActions}>
-            <a href="/me" className={styles.walletLink}>
-              會員中心
-            </a>
-            <LineLogoutButton className={styles.logoutButton}>
-              登出
-            </LineLogoutButton>
-          </div>
-        </section>
-      ) : (
+      {!customer && (
         <>
           <form className={styles.searchForm} onSubmit={handleSearch}>
             <label className={styles.field}>

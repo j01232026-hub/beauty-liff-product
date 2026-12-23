@@ -732,6 +732,11 @@
   - 重新以本地 LINE HTTP mock 上傳圖文選單成功，七格 URI：作品牆 `https://liff.line.me/{id}`、線上預約 `.../services`、好物推薦 `.../products`、我的預約 `.../my-bookings`、會員中心 `.../me`、優惠活動 `https://liff.line.me/{id}`、先諮詢 `oaMessage` 預填「你好，我想諮詢」；舊選單先刪除再建立、PNG 上傳並設為預設；測試前後店家 LINE 連線設定維持原值。
   - Headless Chrome＋LIFF init stub 驗證：`/?liff.state=%2Fservices` 經 SDK 轉導到 `/services`；SDK 未轉導 fallback 仍到 `/services`；init 失敗 fallback 到 `/products`；`/my-bookings`、`/me`、無斜線 `services`、首頁 `%2F` 皆正確；頁面顯示對應內容且未誤觸登入提示。
 
+### M55 我的預約頁移除頂部會員卡片
+- 修改 `src/app/my-bookings/my-bookings-client.tsx`：登入後不再顯示頭像、姓名、「LINE 已登入」、會員中心與登出按鈕的會員卡片，頁面標題下直接接「我的候補」；未登入保留手機號碼查詢表單與提示，查詢結果同樣直接顯示「我的候補」與預約紀錄。
+- 清理 `src/app/my-bookings/my-bookings.module.css` 不再使用的會員卡片相關樣式（`.accountBar`、`.accountIdentity`、`.accountText`、`.accountName`、`.accountMeta`、`.accountActions`、`.walletLink`、`.logoutButton`）。
+- 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome 截圖自檢（`.screenshots/m55/`，未加入 git）：登入後標題下直接「我的候補」，DOM 無會員卡片／會員中心／登出按鈕；未登入保留手機查詢，實際輸入手機查詢成功顯示候補與預約結果；截圖 `01-logged-in-top.png`、`02-logged-out-form.png`、`03-logged-out-result.png`。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -752,6 +757,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M55 我的預約頁精簡：移除登入後頂部會員卡片區（頭像、姓名、LINE 已登入、會員中心、登出按鈕），頁面標題下直接接「我的候補」；未登入手機查詢功能保留並驗證可查詢候補／預約；清理未使用會員卡片樣式；tsc／lint／build 與截圖自檢通過。
 - M54.1 圖文選單連結修復：前端新增 `liff.state` 解析與 LIFF 初始化還原原始路徑（SDK 二次轉導＋fallback `window.location.replace`），修正圖文選單七格除先諮詢外都回首頁問題；登入回呼不再誤清 `liff.state`；已重新上傳 mock 驗證七格 URI 與 `/services`、`/products`、`/my-bookings`、`/me` 導頁；tsc／lint／build 通過。
 - M54 後台圖文選單上傳：`/admin/settings` LINE 連線區塊新增「上傳圖文選單」，前端與伺服器雙重驗證 JPG/PNG、2500×1686、≤1MB，選圖即時預覽；以已儲存加密 Token 呼叫 LINE Messaging API，先取消預設並刪除舊選單再建立新 rich menu、上傳圖片、設為預設，七個固定點擊區（作品牆／線上預約 `/services`／好物推薦 `/products`／我的預約 `/my-bookings`／會員中心 `/me`／優惠活動首頁／先諮詢 oaMessage 預填「你好，我想諮詢」）以 `NEXT_PUBLIC_LIFF_ID` 組 LIFF 連結；未填 Token 或 OA ID 擋下提示、成功顯示 richMenuId 與時間、失敗顯示 LINE 錯誤；無新增 migration（沿用已套用 0030）；tsc／lint／build、mock API 與截圖自檢通過。
 - M53 LINE 連線與先諮詢：店家設定新增「LINE 連線」區塊（官方帳號 ID、AES-256-GCM 加密 Access Token 只顯示末碼、留空不變更、測試連線呼叫 LINE bot info 顯示官方帳號名稱／失敗原因）；服務列表、服務詳情、作品詳情、商品詳情「先諮詢」改開啟 `https://line.me/R/oaMessage/{OA_ID}/?{預填「你好，我想諮詢：{名稱}」}`，LIFF 內用 `liff.openWindow` 外部開啟、非 LIFF 用 `window.open`，未設定 OA ID 顯示提示；新增 `20261223_0030_line_connection.sql`（可重複執行，**已套用**）；tsc／lint／build、API／UI 互動與截圖自檢通過。
