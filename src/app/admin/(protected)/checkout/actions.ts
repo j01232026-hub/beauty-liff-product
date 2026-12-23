@@ -9,8 +9,9 @@ import {
   COMMISSION_MIGRATION_HINT,
   allocateCommissionBases,
   calcCommissionAmount,
+  categoryKeyFromRootName,
   commissionRateForStaffCategory,
-  inferCommissionCategory,
+  isCommissionCategoryKey,
   pickOwnerStaffId,
   type CommissionCategoryKey,
 } from "@/lib/commission";
@@ -82,6 +83,7 @@ type ValidatedItem = {
   service_id: string | null;
   product_id: string | null;
   staff_id: string | null;
+  commission_category: CommissionCategoryKey | null;
 };
 
 type StaffRow = {
@@ -171,6 +173,19 @@ function validateItems(
       typeof raw.staffId === "string" && raw.staffId.trim()
         ? raw.staffId.trim()
         : null;
+    let commissionCategory: CommissionCategoryKey | null = null;
+    if (kind === "manual") {
+      const rawCategory =
+        typeof raw.commissionCategory === "string"
+          ? raw.commissionCategory.trim()
+          : "";
+      if (rawCategory) {
+        if (!isCommissionCategoryKey(rawCategory)) {
+          return { ok: false, error: `${label}的抽成歸類不正確。` };
+        }
+        commissionCategory = rawCategory;
+      }
+    }
     items.push({
       kind,
       name,
@@ -180,6 +195,7 @@ function validateItems(
       service_id: serviceId,
       product_id: productId,
       staff_id: staffId,
+      commission_category: commissionCategory,
     });
   }
 
@@ -270,7 +286,8 @@ async function resolveItemCategories(
   shopId: string,
   items: ValidatedItem[],
 ): Promise<
-  { ok: true; keys: CommissionCategoryKey[] } | { ok: false; error: string }
+  | { ok: true; keys: (CommissionCategoryKey | null)[] }
+  | { ok: false; error: string }
 > {
   const serviceIds = Array.from(
     new Set(
@@ -326,15 +343,17 @@ async function resolveItemCategories(
     if (rootName) serviceRootNameById.set(row.id, rootName);
   }
 
-  const keys = items.map((item) =>
-    inferCommissionCategory({
-      kind: item.kind,
-      name: item.name,
-      serviceRootName: item.service_id
+  const keys = items.map((item): CommissionCategoryKey | null => {
+    if (item.kind === "product") return "product";
+    if (item.kind === "service") {
+      const rootName = item.service_id
         ? serviceRootNameById.get(item.service_id) ?? null
-        : null,
-    }),
-  );
+        : null;
+      return categoryKeyFromRootName(rootName);
+    }
+    // 自訂項目以店家在結帳畫面選的抽成歸類為準；null 代表「其他／預設」
+    return item.commission_category;
+  });
   return { ok: true, keys };
 }
 

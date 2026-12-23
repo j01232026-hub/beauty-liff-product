@@ -2,6 +2,13 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import BusyButton from "@/components/busy-button";
+import {
+  COMMISSION_CATEGORY_KEYS,
+  COMMISSION_CATEGORY_LABELS,
+  COMMISSION_OTHER_LABEL,
+  inferCommissionCategoryFromName,
+  type CommissionCategoryKey,
+} from "@/lib/commission";
 import type { CheckoutProductOption, ProductMode } from "@/lib/products";
 import {
   WALLET_ACCOUNTS,
@@ -28,9 +35,15 @@ export type CheckoutInitialItem = {
   serviceId: string | null;
   productId?: string | null;
   staffId?: string | null;
+  commissionCategory?: CommissionCategoryKey | null;
 };
 
-type EditableItem = CheckoutInitialItem & { key: string; staffId: string };
+type EditableItem = Omit<CheckoutInitialItem, "commissionCategory"> & {
+  key: string;
+  staffId: string;
+  commissionCategory: CommissionCategoryKey | null;
+  commissionCategoryManual: boolean;
+};
 
 type EditablePayment = {
   key: string;
@@ -99,6 +112,13 @@ export default function CheckoutForm({
       ...item,
       key: `item-${index}`,
       staffId: item.staffId || initialStaffId,
+      commissionCategory:
+        item.kind === "manual"
+          ? item.commissionCategory ??
+            inferCommissionCategoryFromName(item.name)
+          : null,
+      commissionCategoryManual:
+        item.kind === "manual" && Boolean(item.commissionCategory),
     })),
   );
   const [discount, setDiscount] = useState("");
@@ -261,6 +281,8 @@ export default function CheckoutForm({
         quantity: 1,
         serviceId: null,
         staffId,
+        commissionCategory: null,
+        commissionCategoryManual: false,
       },
     ]);
   };
@@ -291,6 +313,8 @@ export default function CheckoutForm({
           serviceId: null,
           productId: product.id,
           staffId,
+          commissionCategory: null,
+          commissionCategoryManual: false,
         },
       ];
     });
@@ -311,10 +335,33 @@ export default function CheckoutForm({
 
   const updateItem = (
     key: string,
-    patch: Partial<Pick<EditableItem, "name" | "unitPrice" | "staffId">>,
+    patch: Partial<
+      Pick<
+        EditableItem,
+        | "name"
+        | "unitPrice"
+        | "staffId"
+        | "commissionCategory"
+        | "commissionCategoryManual"
+      >
+    >,
   ) => {
     setItems((current) =>
-      current.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+      current.map((item) => {
+        if (item.key !== key) return item;
+        const next = { ...item, ...patch };
+        // 自訂項目依名稱關鍵字只做預選；店家手動改過歸類後不再覆蓋
+        if (
+          item.kind === "manual" &&
+          patch.name !== undefined &&
+          !item.commissionCategoryManual
+        ) {
+          next.commissionCategory = inferCommissionCategoryFromName(
+            patch.name,
+          );
+        }
+        return next;
+      }),
     );
   };
 
@@ -450,6 +497,8 @@ export default function CheckoutForm({
       serviceId: item.serviceId,
       productId: item.kind === "product" ? item.productId ?? null : null,
       staffId: item.staffId || staffId,
+      commissionCategory:
+        item.kind === "manual" ? item.commissionCategory : null,
     }));
 
     const paymentPayload: CheckoutPaymentInput[] = payments
@@ -683,6 +732,32 @@ export default function CheckoutForm({
                   </select>
                 </label>
               );
+              const categorySelect =
+                item.kind === "manual" ? (
+                  <label className={styles.itemStaffField}>
+                    <span className={styles.itemStaffLabel}>抽成歸類</span>
+                    <select
+                      className={styles.staffSelect}
+                      value={item.commissionCategory ?? ""}
+                      onChange={(event) =>
+                        updateItem(item.key, {
+                          commissionCategory: event.target.value
+                            ? (event.target.value as CommissionCategoryKey)
+                            : null,
+                          commissionCategoryManual: true,
+                        })
+                      }
+                      aria-label={`${item.name || "項目"} 抽成歸類`}
+                    >
+                      <option value="">{COMMISSION_OTHER_LABEL}</option>
+                      {COMMISSION_CATEGORY_KEYS.map((key) => (
+                        <option key={key} value={key}>
+                          {COMMISSION_CATEGORY_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null;
               if (item.kind === "product") {
                 return (
                   <div key={item.key} className={styles.itemBlock}>
@@ -767,6 +842,7 @@ export default function CheckoutForm({
                     </button>
                   </div>
                   {staffSelect}
+                  {categorySelect}
                 </div>
               );
             })}

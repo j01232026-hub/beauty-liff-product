@@ -30,6 +30,7 @@ export type CheckoutItemInput = {
   serviceId?: string | null;
   productId?: string | null;
   staffId?: string | null;
+  commissionCategory?: string | null;
 };
 
 export type CheckoutPaymentInput = {

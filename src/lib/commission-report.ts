@@ -1,13 +1,14 @@
 import {
-  COMMISSION_CATEGORY_KEYS,
-  COMMISSION_CATEGORY_LABELS,
   COMMISSION_MIGRATION_HINT,
+  COMMISSION_REPORT_CATEGORY_KEYS,
+  COMMISSION_REPORT_CATEGORY_LABELS,
   STAFF_LOG_SOURCE_LABELS,
-  inferCommissionCategory,
+  commissionCategoryLabel,
   isCommissionCategoryKey,
   normalizeCommissionRate,
   pickOwnerStaffId,
   type CommissionCategoryKey,
+  type CommissionReportCategoryKey,
   type CommissionPeriod,
 } from "./commission";
 import { isoToTaipeiParts, taipeiDayRange } from "./calendar";
@@ -27,7 +28,7 @@ export type CommissionStaffOption = {
 };
 
 export type CommissionCategorySummary = {
-  key: CommissionCategoryKey;
+  key: CommissionReportCategoryKey;
   label: string;
   count: number;
   business: number;
@@ -40,7 +41,7 @@ export type CommissionDetailRow = {
   date: string;
   time: string;
   itemName: string;
-  categoryKey: CommissionCategoryKey;
+  categoryKey: CommissionReportCategoryKey;
   categoryLabel: string;
   business: number;
   rate: number;
@@ -226,13 +227,13 @@ export async function loadCommissionReport(input: {
   }
 
   const categoryMap = new Map<
-    CommissionCategoryKey,
+    CommissionReportCategoryKey,
     CommissionCategorySummary
   >();
-  for (const key of COMMISSION_CATEGORY_KEYS) {
+  for (const key of COMMISSION_REPORT_CATEGORY_KEYS) {
     categoryMap.set(key, {
       key,
-      label: COMMISSION_CATEGORY_LABELS[key],
+      label: COMMISSION_REPORT_CATEGORY_LABELS[key],
       count: 0,
       business: 0,
       commission: 0,
@@ -262,11 +263,11 @@ export async function loadCommissionReport(input: {
     if (business <= 0) continue;
     const checkout = checkoutById.get(item.checkout_id);
     if (!checkout) continue;
-    const categoryKey: CommissionCategoryKey = isCommissionCategoryKey(
+    const categoryKey: CommissionReportCategoryKey = isCommissionCategoryKey(
       item.commission_category,
     )
       ? item.commission_category
-      : inferCommissionCategory({ kind: item.kind, name: item.name });
+      : "other";
     const rate = normalizeCommissionRate(item.commission_rate);
     const commission = Math.max(
       0,
@@ -280,7 +281,7 @@ export async function loadCommissionReport(input: {
       time: parts.time,
       itemName: item.name,
       categoryKey,
-      categoryLabel: COMMISSION_CATEGORY_LABELS[categoryKey],
+      categoryLabel: COMMISSION_REPORT_CATEGORY_LABELS[categoryKey],
       business,
       rate,
       commission,
@@ -295,7 +296,7 @@ export async function loadCommissionReport(input: {
     }
   }
 
-  const categories = COMMISSION_CATEGORY_KEYS.map(
+  const categories = COMMISSION_REPORT_CATEGORY_KEYS.map(
     (key) => categoryMap.get(key) as CommissionCategorySummary,
   ).filter((row) => row.count > 0);
 
@@ -562,9 +563,6 @@ export async function loadCommissionCheckoutDetail(
       : null;
     if (business !== null) totalBusiness += business;
     if (commission !== null) totalCommission += commission;
-    const categoryKey = isCommissionCategoryKey(item.commission_category)
-      ? item.commission_category
-      : inferCommissionCategory({ kind: item.kind, name: item.name });
     return {
       id: item.id,
       name: item.name,
@@ -575,7 +573,7 @@ export async function loadCommissionCheckoutDetail(
         (item.staff_id ? staffNameById.get(item.staff_id) : null) ??
         (checkout.staff_id ? staffNameById.get(checkout.staff_id) : null) ??
         "未指定",
-      categoryLabel: COMMISSION_CATEGORY_LABELS[categoryKey],
+      categoryLabel: commissionCategoryLabel(item.commission_category),
       business,
       rate,
       commission,

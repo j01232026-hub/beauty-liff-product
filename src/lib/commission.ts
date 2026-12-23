@@ -26,6 +26,28 @@ export const COMMISSION_CATEGORY_LABELS: Record<CommissionCategoryKey, string> =
   product: "商品",
 };
 
+export type CommissionReportCategoryKey = CommissionCategoryKey | "other";
+export const COMMISSION_OTHER_LABEL = "其他／預設";
+export const COMMISSION_REPORT_CATEGORY_KEYS: CommissionReportCategoryKey[] = [
+  ...COMMISSION_CATEGORY_KEYS,
+  "other",
+];
+export const COMMISSION_REPORT_CATEGORY_LABELS: Record<
+  CommissionReportCategoryKey,
+  string
+> = {
+  ...COMMISSION_CATEGORY_LABELS,
+  other: COMMISSION_OTHER_LABEL,
+};
+
+export function commissionCategoryLabel(
+  key: CommissionCategoryKey | string | null | undefined,
+): string {
+  return isCommissionCategoryKey(key)
+    ? COMMISSION_CATEGORY_LABELS[key]
+    : COMMISSION_OTHER_LABEL;
+}
+
 export const DEFAULT_COMMISSION_RATE = 30;
 export const MAX_COMMISSION_RANGE_DAYS = 366;
 
@@ -105,17 +127,11 @@ export function categoryKeyFromItemName(
   return null;
 }
 
-export function inferCommissionCategory(input: {
-  kind: string;
-  name: string;
-  serviceRootName?: string | null;
-}): CommissionCategoryKey {
-  if (input.kind === "product") return "product";
-  const fromRoot = categoryKeyFromRootName(input.serviceRootName);
-  if (fromRoot) return fromRoot;
-  const fromName = categoryKeyFromItemName(input.name);
-  if (fromName) return fromName;
-  return "skincare";
+// 僅供結帳畫面預選自訂項目的抽成歸類；店家可自行改選，伺服器以送出的歸類為準
+export function inferCommissionCategoryFromName(
+  name: string,
+): CommissionCategoryKey | null {
+  return categoryKeyFromItemName(name);
 }
 
 type StaffLike = {
@@ -152,11 +168,13 @@ export function pickOwnerStaffName(
 
 export function commissionRateForStaffCategory(input: {
   staffId: string | null;
-  category: CommissionCategoryKey;
+  category: CommissionCategoryKey | null;
   rates: { staff_id: string; category_key: string; rate: number }[];
   defaultRate: number;
 }): number {
-  if (!input.staffId) return normalizeCommissionRate(input.defaultRate);
+  if (!input.staffId || !input.category) {
+    return normalizeCommissionRate(input.defaultRate);
+  }
   const match = input.rates.find(
     (row) =>
       row.staff_id === input.staffId && row.category_key === input.category,
