@@ -426,6 +426,11 @@ export default function MyBookingsClient({
             前往填寫匯款末五碼
           </a>
         )}
+      {normalizeDepositStatus(booking.depositStatus) === "pending" && (
+        <a href={`/pay/${booking.id}`} className={styles.depositLink}>
+          前往線上付款（信用卡）
+        </a>
+      )}
       {booking.canModify && (
         <div className={styles.cardActions}>
           <button

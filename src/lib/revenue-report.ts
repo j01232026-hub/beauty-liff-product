@@ -13,6 +13,7 @@ import {
   type DepositOverpaymentDisposition,
   type DepositRefundMethod,
 } from "./deposit-overpayment";
+import { isMissingEcpayError } from "./ecpay-server";
 import {
   REVENUE_PAYMENT_METHODS,
   REVENUE_PAYMENT_METHOD_LABELS,
@@ -210,6 +211,7 @@ export async function loadRevenueReport(input: {
     notificationsResult,
     overpaymentActionsResult,
     depositCreditLedgerResult,
+    ecpayTestResult,
   ] = await Promise.all([
     supabase
       .from("checkouts")
@@ -263,7 +265,21 @@ export async function loadRevenueReport(input: {
       .from("deposit_credit_ledger")
       .select("id,customer_id,checkout_id,change_amount,kind,created_at")
       .eq("shop_id", shopId),
+    supabase
+      .from("ecpay_transactions")
+      .select("appointment_id")
+      .eq("shop_id", shopId)
+      .eq("is_test", true)
+      .eq("status", "paid")
+      .not("appointment_id", "is", null),
   ]);
+
+  if (ecpayTestResult.error && !isMissingEcpayError(ecpayTestResult.error)) {
+    return {
+      ok: false,
+      error: "讀取綠界測試交易資料時發生錯誤，請稍後再試。",
+    };
+  }
 
   if (overpaymentActionsResult.error || depositCreditLedgerResult.error) {
     if (
@@ -309,6 +325,13 @@ export async function loadRevenueReport(input: {
     []) as unknown as OverpaymentActionRow[];
   const depositCreditLedgerAll = (depositCreditLedgerResult.data ??
     []) as unknown as DepositCreditLedgerRow[];
+  const ecpayTestDepositAppointmentIds = new Set(
+    (
+      (ecpayTestResult.data ?? []) as unknown as { appointment_id: string | null }[]
+    )
+      .map((row) => row.appointment_id)
+      .filter((id): id is string => Boolean(id)),
+  );
 
   const checkoutsById = new Map<string, CheckoutRow>();
   for (const row of createdCheckouts) checkoutsById.set(row.id, row);
@@ -608,6 +631,8 @@ export async function loadRevenueReport(input: {
   }
   for (const appointment of depositAppointments) {
     if (walletHeldAppointmentIds.has(appointment.id)) continue;
+    // 綠界測試交易一律排除在現金流入報表之外
+    if (ecpayTestDepositAppointmentIds.has(appointment.id)) continue;
     const amount = Math.max(0, Number(appointment.deposit_amount) || 0);
     if (amount === 0) continue;
     const customerName =

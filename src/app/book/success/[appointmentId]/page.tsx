@@ -145,7 +145,7 @@ export default async function BookingSuccessPage({
             )}
             {depositStatus === "confirmed" && (
               <p className={styles.depositConfirmed}>
-                訂金已確認，已由儲值金圈存折抵。
+                訂金已確認，已完成付款。
               </p>
             )}
 
@@ -175,6 +175,16 @@ export default async function BookingSuccessPage({
                 <dd>{depositStatus === "pending" ? deadlineText : "—"}</dd>
               </div>
             </dl>
+
+            {depositStatus === "pending" && (
+              <a
+                href={`/pay/${appointment.id}`}
+                className={styles.primaryAction}
+                style={{ width: "100%", marginBottom: "12px" }}
+              >
+                前往線上付款（信用卡）
+              </a>
+            )}
 
             {hasBankInfo && depositStatus !== "confirmed" && (
               <div className={styles.depositBankCard}>

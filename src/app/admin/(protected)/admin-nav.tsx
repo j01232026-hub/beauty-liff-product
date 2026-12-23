@@ -15,6 +15,7 @@ type NavIconName =
   | "checkout"
   | "revenue"
   | "commission"
+  | "ecpay"
   | "portfolio"
   | "products"
   | "services"
@@ -70,6 +71,12 @@ const LINKS: NavLink[] = [
   },
   { href: "/admin/reports/revenue", label: "營收報表", icon: "revenue" },
   { href: "/admin/reports/commission", label: "抽成報表", icon: "commission" },
+  {
+    href: "/admin/ecpay",
+    label: "綠界金流",
+    icon: "ecpay",
+    match: ["/admin/ecpay", "/admin/ecpay/transactions"],
+  },
   { href: "/admin/portfolio", label: "作品牆", icon: "portfolio" },
   { href: "/admin/products", label: "商品管理", icon: "products" },
   { href: "/admin/services", label: "服務管理", icon: "services" },
@@ -89,6 +96,8 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/reports/revenue", title: "營收報表" },
   { prefix: "/admin/reports/commission/settings", title: "抽成設定" },
   { prefix: "/admin/reports/commission", title: "抽成報表" },
+  { prefix: "/admin/ecpay/transactions", title: "綠界交易紀錄" },
+  { prefix: "/admin/ecpay", title: "綠界金流設定" },
   { prefix: "/admin/reports", title: "結帳對帳" },
   { prefix: "/admin/checkout", title: "結帳對帳" },
   { prefix: "/admin/portfolio", title: "作品牆" },
@@ -213,6 +222,14 @@ function NavIcon({ name }: { name: NavIconName }) {
           <circle cx="8" cy="8" r="2.6" />
           <circle cx="16" cy="16" r="2.6" />
           <path d="M18.5 5.5 5.5 18.5" />
+        </svg>
+      );
+    case "ecpay":
+      return (
+        <svg {...shared}>
+          <rect x="3.5" y="5.5" width="17" height="13" rx="2.6" />
+          <path d="M3.5 9.8h17" />
+          <path d="M7 14.8h4.5" />
         </svg>
       );
     case "portfolio":
