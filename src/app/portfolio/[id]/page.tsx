@@ -158,7 +158,7 @@ export default async function PortfolioDetailPage({
         serviceId={service?.id ?? null}
         serviceName={service?.name ?? ""}
         imageUrl={item.imageUrl}
-        lineOaUrl={shop.line_oa_url ?? ""}
+        lineOaId={shop.line_oa_id ?? ""}
       />
     </main>
   );

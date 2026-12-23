@@ -3,6 +3,8 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { isValidLineOaIdInput } from "@/lib/line-consult";
+import { encryptSecret } from "@/lib/secret-crypto";
 import {
   deleteHeaderBackgroundByUrl,
   isHeaderBackgroundPublicUrl,
@@ -32,7 +34,7 @@ import type { SettingsFormState } from "./form-state";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MIGRATION_HINT =
-  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql、supabase/migrations/20261222_0021_shop_logo.sql、supabase/migrations/20261222_0024_line_login_and_notification_queue.sql 與 supabase/migrations/20261222_0025_products_inventory.sql。";
+  "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql、supabase/migrations/20261222_0021_shop_logo.sql、supabase/migrations/20261222_0024_line_login_and_notification_queue.sql、supabase/migrations/20261222_0025_products_inventory.sql、supabase/migrations/20261223_0029_customer_notify_prefs.sql 與 supabase/migrations/20261223_0030_line_connection.sql。";
 
 function text(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -396,9 +398,34 @@ export async function updateShopSettingsAction(
   const urlError = validateUrl(messengerUrl, "Messenger 連結");
   if (urlError) return { error: urlError };
 
+  const lineOaIdProvided = formData.has("line_oa_id");
+  const rawLineOaId = lineOaIdProvided ? text(formData, "line_oa_id") : "";
+  if (lineOaIdProvided && !isValidLineOaIdInput(rawLineOaId)) {
+    return {
+      error: "LINE 官方帳號 ID 需以 @ 開頭，例如 @nuna_beauty。",
+    };
+  }
+  const rawLineToken = formData.has("line_messaging_token")
+    ? text(formData, "line_messaging_token")
+    : "";
+  let lineTokenEncrypted: string | null = null;
+  if (rawLineToken) {
+    try {
+      lineTokenEncrypted = encryptSecret(rawLineToken);
+    } catch {
+      return {
+        error: "系統尚未設定伺服器加密金鑰，無法儲存 LINE Token，請聯絡系統管理員。",
+      };
+    }
+  }
+
   const { error: updateError } = await supabase
     .from("shops")
     .update({
+      ...(lineOaIdProvided ? { line_oa_id: rawLineOaId || null } : {}),
+      ...(lineTokenEncrypted
+        ? { line_messaging_token_enc: lineTokenEncrypted }
+        : {}),
       name,
       name_en: text(formData, "name_en") || null,
       phone: text(formData, "phone") || null,

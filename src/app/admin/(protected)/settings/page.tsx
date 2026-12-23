@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import { loadLineConnectionPublic } from "@/lib/line-connection-server";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import SettingsForm from "./settings-form";
@@ -25,6 +26,19 @@ export default async function AdminSettingsPage({
 
   const supabase = getSupabaseAdmin();
   const settings = await getCurrentShopSettings();
+  const loadedLineConnection =
+    supabase && settings
+      ? await loadLineConnectionPublic(supabase, settings.id)
+      : {
+          oaId: "",
+          tokenMask: "",
+          configured: false,
+          migrationMissing: false,
+        };
+  const lineConnection = {
+    ...loadedLineConnection,
+    oaId: loadedLineConnection.oaId || settings?.lineOaId || "",
+  };
 
   return (
     <div className={styles.content}>
@@ -60,6 +74,7 @@ export default async function AdminSettingsPage({
         <SettingsForm
           key={notice ? `${noticeType}:${params.t ?? ""}` : "settings-form"}
           initial={settings}
+          lineConnection={lineConnection}
           savedNotice={noticeType === "success" ? notice : null}
         />
       )}

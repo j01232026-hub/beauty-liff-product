@@ -31,6 +31,7 @@ export type ShopSettings = {
   logoBuiltin: string;
   heroImageUrl: string;
   lineOaUrl: string;
+  lineOaId: string;
   messengerUrl: string;
   topupPlans: TopupPlan[];
   notificationConfirm: boolean;
@@ -69,6 +70,16 @@ type Row = Record<string, unknown>;
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+// 新欄位 line_oa_id 為主；舊資料若 line_oa_url 是單一 @ID 也相容解析
+function parseLineOaIdFromValue(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (/^@[^\s/?#]+$/.test(trimmed)) return trimmed;
+  const fromUrl = trimmed.match(/line\.me\/R\/[^/]+\/(@[A-Za-z0-9._-]+)/i);
+  return fromUrl?.[1] ?? "";
 }
 
 function mapRow(row: Row): ShopSettings {
@@ -119,6 +130,7 @@ function mapRow(row: Row): ShopSettings {
     logoBuiltin: logoState.builtinCode,
     heroImageUrl: text(row.hero_image_url),
     lineOaUrl: text(row.line_oa_url),
+    lineOaId: parseLineOaIdFromValue(row.line_oa_id) || parseLineOaIdFromValue(row.line_oa_url),
     messengerUrl: text(row.messenger_url),
     topupPlans: normalizeTopupPlans(row.topup_plans),
     notificationConfirm: row.notification_confirm !== false,
@@ -183,7 +195,7 @@ function mapRow(row: Row): ShopSettings {
   };
 }
 
-export async function loadShopSettings(
+async function loadShopSettingsBase(
   supabase: SupabaseClient,
 ): Promise<ShopSettings | null> {
   const extended = await supabase
@@ -245,4 +257,41 @@ export async function loadShopSettings(
 
   if (legacy.error || !legacy.data) return null;
   return mapRow(legacy.data as Row);
+}
+
+async function loadLineOaId(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<string> {
+  const extended = await supabase
+    .from("shops")
+    .select("line_oa_id, line_oa_url")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (!extended.error && extended.data) {
+    const row = extended.data as Record<string, unknown>;
+    return (
+      parseLineOaIdFromValue(row.line_oa_id) ||
+      parseLineOaIdFromValue(row.line_oa_url)
+    );
+  }
+  // migration 尚未套用時只讀舊欄位，不影響其他店家設定
+  const legacy = await supabase
+    .from("shops")
+    .select("line_oa_url")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (legacy.error || !legacy.data) return "";
+  return parseLineOaIdFromValue(
+    (legacy.data as Record<string, unknown>).line_oa_url,
+  );
+}
+
+export async function loadShopSettings(
+  supabase: SupabaseClient,
+): Promise<ShopSettings | null> {
+  const base = await loadShopSettingsBase(supabase);
+  if (!base) return null;
+  const lineOaId = await loadLineOaId(supabase, base.id);
+  return { ...base, lineOaId };
 }

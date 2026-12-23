@@ -1,6 +1,11 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  LINE_CONSULT_BLOCKED_MESSAGE,
+  LINE_CONSULT_MISSING_MESSAGE,
+  openLineConsult,
+} from "@/lib/line-consult";
 import customerStyles from "./customer.module.css";
 import styles from "./page.module.css";
 
@@ -43,11 +48,9 @@ const PANEL_SCROLL_DELAY_MS = 260;
 
 function PanelServiceList({
   services,
-  lineOaUrl,
   onConsult,
 }: {
   services: CatalogPanelService[];
-  lineOaUrl: string;
   onConsult: (serviceName: string) => void;
 }) {
   return (
@@ -107,26 +110,15 @@ function PanelServiceList({
                   </span>
                   {(showConsult || showBooking) && (
                     <div className={styles.panelActions}>
-                      {showConsult &&
-                        (lineOaUrl ? (
-                          <a
-                            href={lineOaUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`${actionClass} ${styles.panelActionSecondary}`}
-                            onClick={() => onConsult(service.name)}
-                          >
-                            諮詢
-                          </a>
-                        ) : (
-                          <button
-                            type="button"
-                            className={`${actionClass} ${styles.panelActionSecondary}`}
-                            onClick={() => onConsult(service.name)}
-                          >
-                            諮詢
-                          </button>
-                        ))}
+                      {showConsult && (
+                        <button
+                          type="button"
+                          className={`${actionClass} ${styles.panelActionSecondary}`}
+                          onClick={() => onConsult(service.name)}
+                        >
+                          諮詢
+                        </button>
+                      )}
                       {showBooking && (
                         <a
                           href={`/book/${service.id}`}
@@ -156,13 +148,11 @@ function ExpansionPanel({
   category,
   closing,
   panelId,
-  lineOaUrl,
   onConsult,
 }: {
   category: CatalogRootCategory;
   closing: boolean;
   panelId?: string;
-  lineOaUrl: string;
   onConsult: (serviceName: string) => void;
 }) {
   return (
@@ -193,7 +183,6 @@ function ExpansionPanel({
               {category.directServices.length > 0 && (
                 <PanelServiceList
                   services={category.directServices}
-                  lineOaUrl={lineOaUrl}
                   onConsult={onConsult}
                 />
               )}
@@ -209,7 +198,6 @@ function ExpansionPanel({
                   </div>
                   <PanelServiceList
                     services={group.services}
-                    lineOaUrl={lineOaUrl}
                     onConsult={onConsult}
                   />
                 </section>
@@ -224,10 +212,10 @@ function ExpansionPanel({
 
 export default function ServicesCatalog({
   categories,
-  lineOaUrl,
+  lineOaId,
 }: {
   categories: CatalogRootCategory[];
-  lineOaUrl: string;
+  lineOaId: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openPanel, setOpenPanel] = useState<PanelEntry | null>(null);
@@ -254,15 +242,16 @@ export default function ServicesCatalog({
   };
 
   const handleConsult = (serviceName: string) => {
-    const consultText = `我想諮詢「${serviceName}」`;
-    if (!lineOaUrl) {
-      showToast("店家尚未設定 LINE 官方帳號連結，請直接來電或稍後再試。");
+    const result = openLineConsult(lineOaId, serviceName);
+    if (result === "missing") {
+      showToast(LINE_CONSULT_MISSING_MESSAGE);
       return;
     }
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(consultText).catch(() => {});
+    if (result === "blocked") {
+      showToast(LINE_CONSULT_BLOCKED_MESSAGE);
+      return;
     }
-    showToast(`已複製「${consultText}」，開啟 LINE 後可直接貼上給店家。`);
+    showToast("已開啟 LINE 官方帳號，預填訊息已帶入。");
   };
 
   const clearCloseTimer = () => {
@@ -481,7 +470,6 @@ export default function ServicesCatalog({
                     key={`closing-${entry.token}`}
                     category={category}
                     closing
-                    lineOaUrl={lineOaUrl}
                     onConsult={handleConsult}
                   />
                 );
@@ -496,7 +484,6 @@ export default function ServicesCatalog({
                     category={category}
                     closing={false}
                     panelId={`category-panel-${category.id}`}
-                    lineOaUrl={lineOaUrl}
                     onConsult={handleConsult}
                   />
                 );

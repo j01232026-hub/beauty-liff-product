@@ -155,7 +155,7 @@ export default async function CustomerServiceItemPage({
       <BookingActions
         serviceId={service.id}
         serviceName={service.name}
-        lineOaUrl={result.catalog.shop.line_oa_url ?? ""}
+        lineOaId={result.catalog.shop.line_oa_id ?? ""}
         bookable={service.is_bookable}
         consultFirst={service.consult_first}
       />

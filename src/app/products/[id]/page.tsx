@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import {
+  LINE_CONSULT_BLOCKED_MESSAGE,
+  LINE_CONSULT_MISSING_MESSAGE,
+  openLineConsult,
+} from "@/lib/line-consult";
 import type { PublicProduct } from "@/lib/products";
 import styles from "./product.module.css";
 
 type ProductDetailPayload = {
   product: PublicProduct;
-  shop: { name: string; lineOaUrl: string };
+  shop: { name: string; lineOaId: string };
 };
 
 function ProductSkeleton() {
@@ -103,10 +108,17 @@ export default function ProductDetailPage() {
         ? styles.stockLow
         : styles.stockInStock;
 
-  const handleConsult = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (shop.lineOaUrl) return;
-    event.preventDefault();
-    setNotice("店家尚未設定 LINE 連結，請直接聯絡店家或先查看服務項目。");
+  const handleConsult = () => {
+    const result = openLineConsult(shop.lineOaId, product.name);
+    if (result === "missing") {
+      setNotice(LINE_CONSULT_MISSING_MESSAGE);
+      return;
+    }
+    if (result === "blocked") {
+      setNotice(LINE_CONSULT_BLOCKED_MESSAGE);
+      return;
+    }
+    setNotice("已開啟 LINE 官方帳號，預填訊息已帶入。");
   };
 
   const handleStoreBuy = () => {
@@ -163,15 +175,13 @@ export default function ProductDetailPage() {
             )}
           </div>
           <div className={styles.actions}>
-            <a
-              href={shop.lineOaUrl || undefined}
-              target={shop.lineOaUrl ? "_blank" : undefined}
-              rel={shop.lineOaUrl ? "noreferrer" : undefined}
+            <button
+              type="button"
               className={styles.secondaryButton}
               onClick={handleConsult}
             >
               先諮詢
-            </a>
+            </button>
             <button
               type="button"
               className={styles.primaryButton}

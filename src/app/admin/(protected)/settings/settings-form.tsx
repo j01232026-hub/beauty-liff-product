@@ -50,6 +50,7 @@ type SectionId =
   | "settings-waitlist-deposit"
   | "settings-topup"
   | "settings-notifications"
+  | "settings-line"
   | "settings-preview";
 
 const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
@@ -61,6 +62,7 @@ const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
   { id: "settings-waitlist-deposit", label: "候補與訂金" },
   { id: "settings-topup", label: "儲值方案" },
   { id: "settings-notifications", label: "通知" },
+  { id: "settings-line", label: "LINE 連線" },
   { id: "settings-preview", label: "預覽" },
 ];
 
@@ -97,11 +99,20 @@ function ChevronIcon({ open }: { open: boolean }) {
   );
 }
 
+type LineConnectionInitial = {
+  oaId: string;
+  tokenMask: string;
+  configured: boolean;
+  migrationMissing: boolean;
+};
+
 export default function SettingsForm({
   initial,
+  lineConnection,
   savedNotice = null,
 }: {
   initial: ShopSettings;
+  lineConnection: LineConnectionInitial;
   savedNotice?: string | null;
 }) {
   const [state, formAction, pending] = useActionState(
@@ -114,6 +125,45 @@ export default function SettingsForm({
   const markDirty = () => {
     setDirty(true);
     setSaveFeedback(null);
+  };
+
+  const handleLineTest = async () => {
+    if (lineTestPending) return;
+    setLineTestPending(true);
+    setLineTestResult(null);
+    try {
+      const response = await fetch("/api/admin/line-connection/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: lineToken }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok: true; displayName: string; basicId?: string }
+        | { ok: false; error?: string }
+        | null;
+      if (!response.ok || !data || !data.ok) {
+        setLineTestResult({
+          ok: false,
+          message:
+            data && "error" in data && data.error
+              ? data.error
+              : "測試連線失敗，請稍後再試。",
+        });
+        return;
+      }
+      const basicId = data.basicId ? `（${data.basicId}）` : "";
+      setLineTestResult({
+        ok: true,
+        message: `測試連線成功：${data.displayName}${basicId}`,
+      });
+    } catch {
+      setLineTestResult({
+        ok: false,
+        message: "測試連線失敗，請檢查網路後再試。",
+      });
+    } finally {
+      setLineTestPending(false);
+    }
   };
 
   const [name, setName] = useState(initial.name);
@@ -202,6 +252,13 @@ export default function SettingsForm({
   const [openTopup, setOpenTopup] = useState(false);
   const [openNotifications, setOpenNotifications] = useState(false);
   const [openPreview, setOpenPreview] = useState(false);
+  const [lineOaId, setLineOaId] = useState(lineConnection.oaId);
+  const [lineToken, setLineToken] = useState("");
+  const [lineTestPending, setLineTestPending] = useState(false);
+  const [lineTestResult, setLineTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const quickNavRef = useRef<HTMLElement | null>(null);
   const scrollLockRef = useRef<number | null>(null);
 
@@ -1513,6 +1570,107 @@ export default function SettingsForm({
                 <span className={styles.switchTrack} />
               </span>
             </label>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings-line" className={styles.card}>
+        <div className={styles.lineHead}>
+          <div>
+            <h2 className={styles.sectionTitleInline}>LINE 連線</h2>
+            <p className={styles.sectionHintTight}>
+              設定官方帳號 ID 與 Messaging API Access Token；客人端「先諮詢」會開啟 LINE 官方帳號並帶入預填訊息。
+            </p>
+          </div>
+          <span
+            className={
+              lineConnection.configured
+                ? styles.lineBadgeOn
+                : styles.lineBadgeOff
+            }
+          >
+            {lineConnection.configured ? "Token 已設定" : "Token 未設定"}
+          </span>
+        </div>
+        {lineConnection.migrationMissing && (
+          <p className={styles.lineMigrationHint} role="alert">
+            尚未套用 LINE 連線 migration（20261223_0030_line_connection.sql），儲存後才會生效。
+          </p>
+        )}
+        <div className={styles.fieldGroup}>
+          <label className={styles.field}>
+            <span>官方帳號 ID（@開頭）</span>
+            <input
+              name="line_oa_id"
+              value={lineOaId}
+              onChange={(event) => {
+                markDirty();
+                setLineOaId(event.target.value);
+                setLineTestResult(null);
+              }}
+              className={styles.input}
+              maxLength={80}
+              placeholder="例如 @nuna_beauty"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.lineTokenLabelRow}>
+              <span>Messaging API Access Token</span>
+              <span className={styles.lineTokenHint}>
+                {lineConnection.configured
+                  ? "留空表示不變更"
+                  : "尚未設定，請輸入 Token"}
+              </span>
+            </span>
+            <input
+              name="line_messaging_token"
+              type="password"
+              value={lineToken}
+              onChange={(event) => {
+                markDirty();
+                setLineToken(event.target.value);
+                setLineTestResult(null);
+              }}
+              className={styles.input}
+              maxLength={500}
+              placeholder={
+                lineConnection.tokenMask
+                  ? lineConnection.tokenMask
+                  : lineConnection.configured
+                    ? "已設定（無法顯示末碼，建議重新輸入）"
+                    : "請輸入 Messaging API Access Token"
+              }
+              autoComplete="new-password"
+              spellCheck={false}
+            />
+          </label>
+          <p className={styles.lineSecretNote}>
+            Token 以 AES-256-GCM 加密儲存，只顯示末碼，客人端與頁面原始碼都看不到完整 Token。
+          </p>
+          <div className={styles.lineTestRow}>
+            <BusyButton
+              type="button"
+              className={styles.lineTestButton}
+              busy={lineTestPending}
+              busyText="測試中…"
+              onClick={() => void handleLineTest()}
+            >
+              測試連線
+            </BusyButton>
+            {lineTestResult && (
+              <p
+                className={
+                  lineTestResult.ok
+                    ? styles.lineTestSuccess
+                    : styles.lineTestError
+                }
+                role={lineTestResult.ok ? "status" : "alert"}
+              >
+                {lineTestResult.message}
+              </p>
+            )}
           </div>
         </div>
       </section>

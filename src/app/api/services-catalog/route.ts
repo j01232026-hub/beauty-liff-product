@@ -123,7 +123,7 @@ export async function GET() {
     {
       ok: true,
       brandName,
-      lineOaUrl: shopSettings.lineOaUrl ?? "",
+      lineOaId: shopSettings.lineOaId ?? "",
       rootCards,
     },
     { headers: { "Cache-Control": "no-store" } },

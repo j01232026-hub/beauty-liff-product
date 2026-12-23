@@ -566,8 +566,8 @@
 .pageToast {
   position: fixed;
   left: 50%;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  z-index: 50;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 70;
   max-width: calc(100% - 32px);
   margin: 0;
   padding: 10px 16px;

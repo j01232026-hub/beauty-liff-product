@@ -1,33 +1,39 @@
 "use client";
 
 import { useState } from "react";
+import {
+  LINE_CONSULT_BLOCKED_MESSAGE,
+  LINE_CONSULT_MISSING_MESSAGE,
+  openLineConsult,
+} from "@/lib/line-consult";
 import styles from "../../customer.module.css";
 
 export default function BookingActions({
   serviceId,
   serviceName,
-  lineOaUrl,
+  lineOaId,
   bookable,
   consultFirst,
 }: {
   serviceId: string;
   serviceName: string;
-  lineOaUrl: string;
+  lineOaId: string;
   bookable: boolean;
   consultFirst: boolean;
 }) {
   const [message, setMessage] = useState<string | null>(null);
-  const consultText = `我想諮詢「${serviceName}」`;
 
   const handleConsult = () => {
-    if (!lineOaUrl) {
-      setMessage("店家尚未設定 LINE 官方帳號連結，請直接來電或稍後再試。");
+    const result = openLineConsult(lineOaId, serviceName);
+    if (result === "missing") {
+      setMessage(LINE_CONSULT_MISSING_MESSAGE);
       return;
     }
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(consultText).catch(() => {});
+    if (result === "blocked") {
+      setMessage(LINE_CONSULT_BLOCKED_MESSAGE);
+      return;
     }
-    setMessage(`已複製「${consultText}」，開啟 LINE 後可直接貼上給店家。`);
+    setMessage("已開啟 LINE 官方帳號，預填訊息已帶入。");
   };
 
   if (!bookable && !consultFirst) return null;
@@ -47,26 +53,15 @@ export default function BookingActions({
             showBoth ? styles.actionButtonsSplit : styles.actionButtonsSingle
           }`}
         >
-          {consultFirst &&
-            (lineOaUrl ? (
-              <a
-                href={lineOaUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.secondaryButton}
-                onClick={handleConsult}
-              >
-                先諮詢
-              </a>
-            ) : (
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={handleConsult}
-              >
-                先諮詢
-              </button>
-            ))}
+          {consultFirst && (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={handleConsult}
+            >
+              先諮詢
+            </button>
+          )}
           {bookable && (
             // 原生連結：確保進入預約頁時讀取最新資料
             <a href={`/book/${serviceId}`} className={styles.primaryButton}>

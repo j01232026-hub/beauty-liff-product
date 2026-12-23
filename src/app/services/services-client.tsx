@@ -12,7 +12,7 @@ import styles from "./page.module.css";
 type ServicesPayload = {
   ok: boolean;
   brandName?: string;
-  lineOaUrl?: string;
+  lineOaId?: string;
   rootCards?: CatalogRootCategory[];
   error?: string;
 };
@@ -103,7 +103,7 @@ export default function ServicesClient() {
         ) : (
           <ServicesCatalog
             categories={rootCards}
-            lineOaUrl={payload.lineOaUrl ?? ""}
+            lineOaId={payload.lineOaId ?? ""}
           />
         )}
       </div>

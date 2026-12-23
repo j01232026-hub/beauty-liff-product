@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import {
+  LINE_CONSULT_BLOCKED_MESSAGE,
+  LINE_CONSULT_MISSING_MESSAGE,
+  openLineConsult,
+} from "@/lib/line-consult";
 import { buildPortfolioBookingNote } from "@/lib/portfolio-price";
 import styles from "../portfolio.module.css";
 
@@ -9,17 +14,16 @@ export default function PortfolioActions({
   serviceId,
   serviceName,
   imageUrl,
-  lineOaUrl,
+  lineOaId,
 }: {
   portfolioTitle: string;
   serviceId: string | null;
   serviceName: string;
   imageUrl: string;
-  lineOaUrl: string;
+  lineOaId: string;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const consultLabel = portfolioTitle || serviceName || "作品";
-  const consultText = `我想諮詢「${consultLabel}」這個款式`;
   const bookingHref = serviceId
     ? `/book/${serviceId}?note=${encodeURIComponent(
         buildPortfolioBookingNote(portfolioTitle, imageUrl),
@@ -27,39 +31,17 @@ export default function PortfolioActions({
     : null;
 
   const handleConsult = () => {
-    if (!lineOaUrl) {
-      setMessage("店家尚未設定 LINE 官方帳號連結，請直接來電或稍後再試。");
+    const result = openLineConsult(lineOaId, consultLabel);
+    if (result === "missing") {
+      setMessage(LINE_CONSULT_MISSING_MESSAGE);
       return;
     }
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(consultText).catch(() => {});
+    if (result === "blocked") {
+      setMessage(LINE_CONSULT_BLOCKED_MESSAGE);
+      return;
     }
-    setMessage(`已複製「${consultText}」，開啟 LINE 後可直接貼上給店家。`);
+    setMessage("已開啟 LINE 官方帳號，預填訊息已帶入。");
   };
-
-  const consultButton = lineOaUrl ? (
-    <a
-      href={lineOaUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={
-        serviceId ? styles.secondaryButton : styles.primaryButton
-      }
-      onClick={handleConsult}
-    >
-      先諮詢
-    </a>
-  ) : (
-    <button
-      type="button"
-      className={
-        serviceId ? styles.secondaryButton : styles.primaryButton
-      }
-      onClick={handleConsult}
-    >
-      先諮詢
-    </button>
-  );
 
   return (
     <div className={styles.actionBar}>
@@ -79,7 +61,15 @@ export default function PortfolioActions({
               預約這個款式
             </a>
           )}
-          {consultButton}
+          <button
+            type="button"
+            className={
+              serviceId ? styles.secondaryButton : styles.primaryButton
+            }
+            onClick={handleConsult}
+          >
+            先諮詢
+          </button>
         </div>
       </div>
     </div>

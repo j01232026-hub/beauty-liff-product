@@ -998,6 +998,122 @@
   color: #4f5d3f;
 }
 
+/* LINE 連線 */
+.lineHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.lineHead .sectionHintTight {
+  margin: 4px 0 0;
+}
+
+.lineBadgeOn,
+.lineBadgeOff {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.lineBadgeOn {
+  color: #4f5d3f;
+  background: #eef2e6;
+}
+
+.lineBadgeOff {
+  color: var(--color-cocoa-soft);
+  background: var(--color-cream);
+}
+
+.lineMigrationHint {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #8f4038;
+  background: #fbf0ee;
+}
+
+.lineTokenLabelRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.lineTokenHint {
+  font-size: 13px;
+  color: var(--color-cocoa-soft);
+  white-space: nowrap;
+}
+
+.lineSecretNote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+}
+
+.lineTestRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.lineTestButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--brand);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--brand);
+  background: var(--surface);
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.lineTestButton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand-soft) 18%, var(--surface));
+}
+
+.lineTestButton:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.lineTestSuccess,
+.lineTestError {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.lineTestSuccess {
+  color: #4f5d3f;
+}
+
+.lineTestError {
+  color: #8f4038;
+}
+
 @media (min-width: 900px) {
   .saveBarInner {
     padding-left: 236px;

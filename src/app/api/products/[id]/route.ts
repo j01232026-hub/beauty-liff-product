@@ -53,7 +53,7 @@ export async function GET(
       product,
       shop: {
         name: shop.name,
-        lineOaUrl: shop.lineOaUrl ?? "",
+        lineOaId: shop.lineOaId ?? "",
       },
     },
     { headers: { "Cache-Control": "no-store" } },

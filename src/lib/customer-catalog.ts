@@ -17,6 +17,7 @@ export type PublicShop = {
   close_time: string | null;
   logo_url: string | null;
   line_oa_url: string | null;
+  line_oa_id: string | null;
 };
 
 export type PublicCategory = {
@@ -132,7 +133,7 @@ export async function loadPublicCatalog(
   const extendedShop = await supabase
     .from("shops")
     .select(
-      "id, name, name_en, phone, address, open_time, close_time, logo_url, line_oa_url",
+      "id, name, name_en, phone, address, open_time, close_time, logo_url, line_oa_url, line_oa_id",
     )
     .eq("is_active", true)
     .order("created_at", { ascending: true })
@@ -155,11 +156,12 @@ export async function loadPublicCatalog(
     shop = {
       ...(legacyShop.data as Omit<
         PublicShop,
-        "name_en" | "logo_url" | "line_oa_url"
+        "name_en" | "logo_url" | "line_oa_url" | "line_oa_id"
       >),
       name_en: null,
       logo_url: null,
       line_oa_url: null,
+      line_oa_id: null,
     };
   }
 
@@ -201,6 +203,7 @@ export const getPublicCatalogCached = cache(
       close_time: shopSettings.closeTime || null,
       logo_url: shopSettings.logoUrl || null,
       line_oa_url: shopSettings.lineOaUrl || null,
+      line_oa_id: shopSettings.lineOaId || null,
     };
 
     const [rows, portfolio] = await Promise.all([
