@@ -488,8 +488,8 @@ export default function MyBookingsClient({
             </div>
           </div>
           <div className={styles.accountActions}>
-            <a href="/wallet" className={styles.walletLink}>
-              會員錢包
+            <a href="/me" className={styles.walletLink}>
+              會員中心
             </a>
             <LineLogoutButton className={styles.logoutButton}>
               登出
@@ -529,8 +529,8 @@ export default function MyBookingsClient({
       {customer && !customer.phone && (
         <p className={styles.phoneNotice}>
           尚未補填手機號碼，預約時仍需要手機。請至
-          <a href="/wallet" className={styles.phoneNoticeLink}>
-            會員錢包
+          <a href="/me?tab=settings" className={styles.phoneNoticeLink}>
+            會員中心設定
           </a>
           補填。
         </p>

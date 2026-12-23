@@ -1,6 +1,6 @@
-import WalletClient from "./wallet-client";
+import { redirect } from "next/navigation";
 
-// 靜態預渲染外殼：登入身分、餘額、權益與紀錄均由前端進站後向即時 API 取得
+// 舊錢包路由相容：導向「我」頁的錢包明細
 export default function WalletPage() {
-  return <WalletClient />;
+  redirect("/me?tab=wallet");
 }

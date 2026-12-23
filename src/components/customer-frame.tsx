@@ -158,9 +158,9 @@ export function CustomerHeader({
             {customer ? (
               // 原生連結：確保每次進入都向伺服器取得最新資料
               <a
-                href="/wallet"
+                href="/me"
                 className={pageStyles.accountLink}
-                aria-label={`會員錢包，${customer.name || "會員"}`}
+                aria-label={`會員中心，${customer.name || "會員"}`}
               >
                 <CustomerAvatar
                   avatarUrl={customer.avatarUrl}
@@ -368,7 +368,7 @@ export function CustomerBottomNav({
         </a>
 
         <a
-          href="/wallet"
+          href="/me"
           className={
             walletActive ? pageStyles.navItemActive : pageStyles.navItem
           }
