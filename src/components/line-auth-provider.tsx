@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import { useGlobalLoading } from "@/components/global-loading";
+import { buildLiffStateTargetUrl } from "@/lib/liff-path";
 import styles from "./line-auth.module.css";
 
 type LiffSdk = {
@@ -59,6 +60,7 @@ type LoginApiResponse = {
 };
 
 let liffScriptPromise: Promise<void> | null = null;
+let liffStateRestorePromise: Promise<string | null> | null = null;
 
 function withTimeout<T>(
   promise: Promise<T>,
@@ -87,13 +89,7 @@ function clearLineCallbackParams() {
   try {
     const url = new URL(window.location.href);
     let changed = false;
-    for (const key of [
-      "code",
-      "state",
-      "liff.state",
-      "error",
-      "error_description",
-    ]) {
+    for (const key of ["code", "state", "error", "error_description"]) {
       if (url.searchParams.has(key)) {
         url.searchParams.delete(key);
         changed = true;
@@ -191,6 +187,45 @@ async function initLiff(liffId: string, sdkUrl: string): Promise<LiffSdk> {
     );
   }
   return sdk;
+}
+
+function normalizeComparableUrl(url: URL): string {
+  const cleaned = new URL(url.href);
+  for (const key of [...cleaned.searchParams.keys()]) {
+    if (key.startsWith("liff.")) cleaned.searchParams.delete(key);
+  }
+  return `${cleaned.pathname}${cleaned.search}${cleaned.hash}`;
+}
+
+// 從 LIFF URL 進入時，LINE 會先轉導到 Endpoint 根目錄並把原路徑放在 liff.state；
+// `liff.init()` 完成後會由 SDK 轉導到正確路徑；若 SDK 未轉導或初始化失敗，再由前端 fallback 導頁。
+async function restoreLiffStatePath(
+  liffId: string,
+  liffSdkUrl: string,
+): Promise<string | null> {
+  const initial = new URL(window.location.href);
+  if (!initial.searchParams.get("liff.state")) return null;
+  try {
+    await initLiff(liffId, liffSdkUrl);
+  } catch (error) {
+    console.warn("[line-auth] liff.state init failed, fallback to path restore", error);
+  }
+  const current = new URL(window.location.href);
+  const stateValue = current.searchParams.get("liff.state");
+  if (!stateValue) return null;
+  const targetUrl = buildLiffStateTargetUrl(
+    stateValue,
+    window.location.origin,
+  );
+  if (!targetUrl) return null;
+  const target = new URL(targetUrl);
+  if (
+    target.pathname === current.pathname &&
+    normalizeComparableUrl(target) === normalizeComparableUrl(current)
+  ) {
+    return null;
+  }
+  return targetUrl;
 }
 
 async function postLineAuth(
@@ -378,6 +413,47 @@ export default function LineAuthProvider({
     router.refresh();
   }, [router]);
 
+  // 圖文選單等 LIFF 連結開啟 /services、/products 等路徑時，
+  // LINE 會先導到根目錄並帶 liff.state；需先初始化 LIFF 或 fallback 還原路徑。
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const stateValue = new URLSearchParams(window.location.search).get(
+      "liff.state",
+    );
+    if (!stateValue) return;
+    if (!liffId) {
+      const target = buildLiffStateTargetUrl(
+        stateValue,
+        window.location.origin,
+      );
+      if (target && target !== window.location.href) {
+        window.location.replace(target);
+      }
+      return;
+    }
+    const loading = beginLoading();
+    if (!liffStateRestorePromise) {
+      liffStateRestorePromise = restoreLiffStatePath(liffId, liffSdkUrl).finally(
+        () => {
+          liffStateRestorePromise = null;
+        },
+      );
+    }
+    let cancelled = false;
+    void liffStateRestorePromise.then((target) => {
+      if (cancelled) return;
+      if (target) {
+        window.location.replace(target);
+        return;
+      }
+      loading.finish();
+    });
+    return () => {
+      cancelled = true;
+      loading.finish();
+    };
+  }, [beginLoading, liffId, liffSdkUrl]);
+
   // 從 LINE 授權頁導回後，自動以 LIFF idToken 換取後端 session；
   // 每一步都有逾時與錯誤訊息，失敗會清除暫存旗標與 callback 參數，避免無限等待。
   useEffect(() => {
@@ -390,10 +466,7 @@ export default function LineAuthProvider({
     }
     const params = new URLSearchParams(window.location.search);
     const hasCallbackParams =
-      params.has("code") ||
-      params.has("state") ||
-      params.has("liff.state") ||
-      params.has("error");
+      params.has("code") || params.has("state") || params.has("error");
     if (!pending && !hasCallbackParams) return;
 
     startedResume.current = true;

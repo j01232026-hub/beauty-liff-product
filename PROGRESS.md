@@ -720,6 +720,18 @@
   - 截圖 `.screenshots/m54/`（未加入 git）：`01-admin-line-section.png`、`02-admin-richmenu-invalid-size.png`（1200×800 擋下）、`03-admin-richmenu-oversize.png`（>1MB 擋下）、`04-admin-richmenu-selected.png`（選圖預覽）、`05-admin-richmenu-success.png`（richMenuId 與時間）、`06-admin-richmenu-line-error.png`（HTTP 401 LINE 錯誤）、`07-admin-richmenu-missing-token.png`（未儲存 Token 擋下）。
   - 伺服器端驗證：直接呼叫 API 上傳錯誤尺寸／>1MB／非圖片／未儲存 Token 均回 400 友善訊息；頁面原始碼不含 Token 或 `line_messaging_token_enc`；測試用 `shops` 欄位已還原為 null。
 
+### M54.1 修正 LIFF 圖文選單路徑導頁
+- **問題原因**：圖文選單 URI 已是 `https://liff.line.me/{LIFF_ID}/services` 等路徑格式，但 LINE 開啟 LIFF URL 時會先轉導到 Endpoint 根目錄，並把附加路徑放在 `?liff.state=`；需在頁面載入時執行 `liff.init()` 才會二次轉導回原路徑。原 `LineAuthProvider` 只在登入／callback 初始化 LIFF，且誤把 `liff.state` 當成登入 callback 清除，導致除先諮詢外都停在首頁。
+- **修正**：
+  - 新增 `src/lib/liff-path.ts`：解析 `liff.state`（支援 `/services`、`services`、`%2Fservices` 等格式），限制僅同源相對路徑避免 open redirect。
+  - `src/components/line-auth-provider.tsx`：掛載時偵測 `?liff.state=`，顯示 Loading 並呼叫 `liff.init({ liffId })`（不依賴登入開關），讓 LIFF SDK 執行二次轉導；若 SDK 未轉導或 init 失敗，fallback 以 `window.location.replace` 導向目標路徑。
+  - `clearLineCallbackParams()` 不再刪除 `liff.state`；登入回呼判斷移除 `liff.state`，避免誤觸「LINE 登入未完成」或清除還原路徑。
+  - 圖文選單 URL 維持 `https://liff.line.me/{NEXT_PUBLIC_LIFF_ID}` 加路徑（首頁、`/services`、`/products`、`/my-bookings`、`/me`）；先諮詢維持 `oaMessage`。
+- **驗證**：
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過。
+  - 重新以本地 LINE HTTP mock 上傳圖文選單成功，七格 URI：作品牆 `https://liff.line.me/{id}`、線上預約 `.../services`、好物推薦 `.../products`、我的預約 `.../my-bookings`、會員中心 `.../me`、優惠活動 `https://liff.line.me/{id}`、先諮詢 `oaMessage` 預填「你好，我想諮詢」；舊選單先刪除再建立、PNG 上傳並設為預設；測試前後店家 LINE 連線設定維持原值。
+  - Headless Chrome＋LIFF init stub 驗證：`/?liff.state=%2Fservices` 經 SDK 轉導到 `/services`；SDK 未轉導 fallback 仍到 `/services`；init 失敗 fallback 到 `/products`；`/my-bookings`、`/me`、無斜線 `services`、首頁 `%2F` 皆正確；頁面顯示對應內容且未誤觸登入提示。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -740,6 +752,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M54.1 圖文選單連結修復：前端新增 `liff.state` 解析與 LIFF 初始化還原原始路徑（SDK 二次轉導＋fallback `window.location.replace`），修正圖文選單七格除先諮詢外都回首頁問題；登入回呼不再誤清 `liff.state`；已重新上傳 mock 驗證七格 URI 與 `/services`、`/products`、`/my-bookings`、`/me` 導頁；tsc／lint／build 通過。
 - M54 後台圖文選單上傳：`/admin/settings` LINE 連線區塊新增「上傳圖文選單」，前端與伺服器雙重驗證 JPG/PNG、2500×1686、≤1MB，選圖即時預覽；以已儲存加密 Token 呼叫 LINE Messaging API，先取消預設並刪除舊選單再建立新 rich menu、上傳圖片、設為預設，七個固定點擊區（作品牆／線上預約 `/services`／好物推薦 `/products`／我的預約 `/my-bookings`／會員中心 `/me`／優惠活動首頁／先諮詢 oaMessage 預填「你好，我想諮詢」）以 `NEXT_PUBLIC_LIFF_ID` 組 LIFF 連結；未填 Token 或 OA ID 擋下提示、成功顯示 richMenuId 與時間、失敗顯示 LINE 錯誤；無新增 migration（沿用已套用 0030）；tsc／lint／build、mock API 與截圖自檢通過。
 - M53 LINE 連線與先諮詢：店家設定新增「LINE 連線」區塊（官方帳號 ID、AES-256-GCM 加密 Access Token 只顯示末碼、留空不變更、測試連線呼叫 LINE bot info 顯示官方帳號名稱／失敗原因）；服務列表、服務詳情、作品詳情、商品詳情「先諮詢」改開啟 `https://line.me/R/oaMessage/{OA_ID}/?{預填「你好，我想諮詢：{名稱}」}`，LIFF 內用 `liff.openWindow` 外部開啟、非 LIFF 用 `window.open`，未設定 OA ID 顯示提示；新增 `20261223_0030_line_connection.sql`（可重複執行，**已套用**）；tsc／lint／build、API／UI 互動與截圖自檢通過。
 - M51「我」頁改版為小紅書風格會員中心：`/me` 深色 hero（表頭背景圖／LINE 頭像 72px／三格數字／錢包摘要／兩顆半透明卡）＋收藏／預約／權益／設定四分頁＋錢包明細，未登入引導與靜態骨架殼；`/wallet` 相容 307 導向 `/me?tab=wallet`；導覽與 `/my-bookings` 連結同步更新；手機／Email 可更新、通知偏好已由 M52 改存伺服器（`customers.notify_prefs`，已套用 0029、移除 localStorage）；tsc／lint／build 與截圖自檢通過。
