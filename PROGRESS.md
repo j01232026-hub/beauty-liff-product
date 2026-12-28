@@ -792,6 +792,11 @@
   - 效能：純 CSS（固定漸層＋`backdrop-filter` 9–12px），無新增 JS／背景圖片；玻璃底色仍保留 74–86% 不透明度，即使瀏覽器不支援 `backdrop-filter` 也維持可讀性。
 - 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome（390×844 DPR2 已登入客人＋1280×900 後台登入頁）截圖自檢五頁＋後台登入，確認表頭、底部導覽、膠囊、卡片、彈窗皆為毛玻璃且可讀；五頁皆偵測到 `backdrop-filter` 生效（`/me` 8 個、`/services` 7 個、`/products` 5 個、`/my-bookings` 4 個、首頁 89 個含作品卡）與 fixed 奶茶光暈。截圖存於 `.screenshots/m60/`（未加入 git）：`01-me.png`、`02-services.png`、`03-products.png`、`04-my-bookings.png`、`05-home.png`、`06-admin-login.png`。無新增 migration。
 
+### M61 首頁瀑布流頂部間距（膠囊列與作品卡留 16px 空氣）
+- 問題：首頁固定表頭＋分類膠囊列下方的內容區原本緊貼第一排作品卡，視覺上沒有呼吸空間。
+- 修改：`src/app/page.module.css` 的 `.main` 上內距由 `calc(121px + safe-area)` 調整為 `calc(137px + safe-area)`、`.mainWithTags` 由 `165px` 調整為 `181px`（各加 16px），在分類膠囊列／標籤膠囊列與第一排作品卡之間保留 16px 空氣；骨架屏載入時也沿用同一間距。
+- 驗證：`npm run lint`、`npm run build` 全部通過；production Headless Chrome（390×844 DPR2 已登入客人）截圖自檢，量測膠囊列下緣至第一張作品卡上緣為 **16.2px**，截圖存於 `.screenshots/m61/01-home-gap.png`（未加入 git）。無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -812,6 +817,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M61 首頁瀑布流間距：分類膠囊列（含標籤列）與第一排作品卡之間增加 16px 空氣（實測 16.2px），不再貼死；lint／build 與截圖自檢通過。
 - **設計規範（永久）：以後新增頁面或功能一律毛玻璃**（沿用 `globals.css` 的 `--glass-*` tokens：半透明底、`backdrop-filter`、細邊框，維持奶茶色主題與可讀性）。
 - M60 全站毛玻璃視覺：新增奶茶色固定光暈與 `--glass-*` tokens；卡片、表頭、底部導覽、膠囊、固定操作列、彈窗與後台表頭全面改半透明毛玻璃＋細邊框；純 CSS 實作不增 JS、可讀性維持；tsc／lint／build 與六張截圖自檢通過。
 - M59 收藏即時同步：首頁點愛心收藏／取消時立即更新 client 快取的收藏清單與數量（`home-me`、`me-center`），切到會員頁即時顯示正確（實測快取約 6ms），背景抓取完成後再校正；支援頁面重新顯示同步與失敗回滾；tsc／lint／build 與實測通過，測試資料已還原。
