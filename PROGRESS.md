@@ -797,6 +797,11 @@
 - 修改：`src/app/page.module.css` 的 `.main` 上內距由 `calc(121px + safe-area)` 調整為 `calc(137px + safe-area)`、`.mainWithTags` 由 `165px` 調整為 `181px`（各加 16px），在分類膠囊列／標籤膠囊列與第一排作品卡之間保留 16px 空氣；骨架屏載入時也沿用同一間距。
 - 驗證：`npm run lint`、`npm run build` 全部通過；production Headless Chrome（390×844 DPR2 已登入客人）截圖自檢，量測膠囊列下緣至第一張作品卡上緣為 **16.2px**，截圖存於 `.screenshots/m61/01-home-gap.png`（未加入 git）。無新增 migration。
 
+### M61.1 首頁瀑布流頂部間距改 8px
+- 需求回饋：M61 的 16px 空氣略多，改為只留一點呼吸空間。
+- 修改：`src/app/page.module.css` 的 `.main` 上內距由 `calc(137px + safe-area)` 調整為 `calc(129px + safe-area)`、`.mainWithTags` 由 `181px` 調整為 `173px`（各減 8px），膠囊列／標籤列與第一排作品卡之間保留 8px 間距。
+- 驗證：`npm run lint`、`npm run build` 全部通過；production Headless Chrome（390×844 DPR2 已登入客人）量測膠囊列下緣至第一張作品卡上緣為 **8.2px**，截圖自檢自然不貼死；截圖存於 `.screenshots/m61-1/01-home-gap.png`（未加入 git）。無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -817,6 +822,7 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- M61.1 首頁瀑布流間距調整：膠囊列（含標籤列）與第一排作品卡之間由 16px 改為 8px（實測 8.2px），保留少量空氣；lint／build 與截圖自檢通過。
 - M61 首頁瀑布流間距：分類膠囊列（含標籤列）與第一排作品卡之間增加 16px 空氣（實測 16.2px），不再貼死；lint／build 與截圖自檢通過。
 - **設計規範（永久）：以後新增頁面或功能一律毛玻璃**（沿用 `globals.css` 的 `--glass-*` tokens：半透明底、`backdrop-filter`、細邊框，維持奶茶色主題與可讀性）。
 - M60 全站毛玻璃視覺：新增奶茶色固定光暈與 `--glass-*` tokens；卡片、表頭、底部導覽、膠囊、固定操作列、彈窗與後台表頭全面改半透明毛玻璃＋細邊框；純 CSS 實作不增 JS、可讀性維持；tsc／lint／build 與六張截圖自檢通過。
