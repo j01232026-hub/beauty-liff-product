@@ -8,6 +8,9 @@
   padding-top: 12px;
   background: rgba(30, 20, 16, 0.45);
   box-sizing: border-box;
+
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .modal {
@@ -19,9 +22,14 @@
   flex-direction: column;
   gap: 14px;
   padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
-  background: var(--surface);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 20px 20px 0 0;
   box-sizing: border-box;
+
+  box-shadow: var(--glass-shadow);
 }
 
 .modalHead {
@@ -168,6 +176,8 @@
   text-align: center;
   color: #ffffff;
   background: color-mix(in srgb, var(--brand) 92%, #000000);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
   box-sizing: border-box;
@@ -177,7 +187,10 @@
   .overlay {
     align-items: center;
     padding: 20px;
-  }
+  
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
 
   .modal {
     border-radius: 20px;

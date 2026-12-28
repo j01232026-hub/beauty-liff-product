@@ -30,6 +30,9 @@
   position: absolute;
   inset: 0;
   background: rgba(27, 17, 12, 0.56);
+
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .heroInner {
@@ -103,6 +106,8 @@
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   color: #fff;
   font-size: 13px;
   line-height: 1.4;
@@ -113,7 +118,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #fff;
+  background: #ffffff;
   opacity: 0.9;
 }
 
@@ -188,6 +193,8 @@
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   color: #fff;
   text-align: left;
   cursor: pointer;
@@ -195,6 +202,8 @@
 
 .quickCard:hover {
   background: rgba(255, 255, 255, 0.2);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .quickCard svg {
@@ -355,8 +364,10 @@
   margin: 0 16px 16px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
@@ -386,8 +397,10 @@
 /* 分頁籤 */
 .tabs {
   display: flex;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-border);
 }
 
 .tab {
@@ -447,8 +460,10 @@
   align-items: center;
   gap: 8px;
   text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -538,8 +553,10 @@
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -632,8 +649,10 @@
   flex-direction: column;
   gap: 8px;
   padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -777,8 +796,10 @@
   gap: 12px;
   min-height: 52px;
   padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 12px;
   font-size: 15px;
   line-height: 1.5;
@@ -811,8 +832,10 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -1021,8 +1044,10 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -1047,8 +1072,10 @@
 
 .ledgerCard {
   overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -1154,7 +1181,9 @@
   max-width: calc(100vw - 40px);
   padding: 10px 18px;
   border-radius: 999px;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   color: #fff;
   font-size: 15px;
   line-height: 1.4;
@@ -1206,14 +1235,18 @@
   height: 16px;
   margin: 18px 14px;
   background: var(--line-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .skeletonWorkCard {
   margin-bottom: 12px;
   padding: 0 0 12px;
   overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }

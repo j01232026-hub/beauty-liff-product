@@ -78,7 +78,9 @@
 }
 
 .card {
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border: none;
   border-radius: 16px;
   padding: 16px;
@@ -234,13 +236,17 @@
 
 .chip {
   color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
 }
 
 .chipActive {
   color: #ffffff;
   background: var(--color-cocoa);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border: 1px solid var(--color-cocoa);
   font-weight: 500;
 }
@@ -370,7 +376,9 @@
 }
 
 .previewCard {
-  background: #ffffff;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border: 1px solid;
   border-radius: 16px;
   padding: 16px;
@@ -531,6 +539,9 @@
 .headerPreviewOverlay {
   position: absolute;
   inset: 0;
+
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .headerPreviewContent {
@@ -734,13 +745,17 @@
 
 .quickNavChip {
   color: var(--color-cocoa);
-  background: var(--surface);
-  border: 1px solid var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
 }
 
 .quickNavChipActive {
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border: 1px solid var(--brand);
   box-shadow: 0 2px 6px color-mix(in srgb, var(--brand) 20%, transparent);
 }

@@ -167,6 +167,10 @@
   justify-content: center;
   padding: 16px;
   background: color-mix(in srgb, #2e211c 55%, transparent);
+  border: 1px solid var(--glass-border);
+
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .modalCard {
@@ -174,7 +178,10 @@
   max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 16px;
-  background: var(--color-cream);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 18px;
   box-shadow: 0 8px 24px color-mix(in srgb, #2e211c 22%, transparent);
 }

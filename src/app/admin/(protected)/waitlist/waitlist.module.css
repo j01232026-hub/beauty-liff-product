@@ -50,7 +50,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -289,7 +291,9 @@
 
 .emptyCard {
   padding: 28px 18px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   text-align: center;

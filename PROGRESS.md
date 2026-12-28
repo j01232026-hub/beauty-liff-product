@@ -783,6 +783,15 @@
   - `src/app/me/me-client.tsx`：會員中心顯示／重新顯示時先套用最新快取；取消收藏後同步快取並在背景呼叫 `refreshPayload` 校正；背景抓取等待收藏寫入完成。
 - 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；production Headless Chrome（390×844、已登入客人）實測首頁收藏後切換到 `/me`，收藏數量與清單即時由快取顯示（約 6ms、路徑切換約 8ms），背景 `/api/me-center` 仍完成抓取並校正；取消收藏流程同步正確，測試後已還原收藏數為 0。無新增 migration。
 
+### M60 全站毛玻璃視覺（奶茶色主題）
+- 設計規範（永久）：**以後新增頁面或功能一律毛玻璃**。新卡片、表頭、底部導覽、膠囊／按鈕、彈窗／面板都沿用 `src/app/globals.css` 的 `--glass-*` tokens（半透明底＋`backdrop-filter` 模糊＋細白邊），不得改回不透明純白底。
+- 全站樣式：
+  - `src/app/globals.css`：新增 `--glass-bg`／`--glass-bg-strong`／`--glass-bg-soft`／`--glass-bg-hover`／`--glass-brand-bg`／`--glass-border`／`--glass-highlight`／`--glass-shadow`／`--glass-blur`／`--glass-blur-soft`；`body::before` 加入固定柔和奶茶色光暈（`--brand-soft`、`--cat-2`、`--cat-3`），讓毛玻璃有層次且不依賴圖片或 JS。
+  - 全站 CSS Modules：卡片、表頭、底部導覽、固定操作列、膠囊／標籤、彈窗／底部面板改半透明毛玻璃與細玻璃邊框；深色選中膠囊與深色主卡改用半透明品牌色玻璃；頁面外層容器改透明以透出光暈。
+  - `src/components/line-auth.module.css`、`src/app/my-bookings/my-bookings.module.css` 等彈窗／遮罩：遮罩加輕量模糊、面板改高不透明度玻璃並補細邊框；`src/app/admin/(protected)/admin.module.css` 後台表頭與登出膠囊同步毛玻璃。
+  - 效能：純 CSS（固定漸層＋`backdrop-filter` 9–12px），無新增 JS／背景圖片；玻璃底色仍保留 74–86% 不透明度，即使瀏覽器不支援 `backdrop-filter` 也維持可讀性。
+- 驗證：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過；Headless Chrome（390×844 DPR2 已登入客人＋1280×900 後台登入頁）截圖自檢五頁＋後台登入，確認表頭、底部導覽、膠囊、卡片、彈窗皆為毛玻璃且可讀；五頁皆偵測到 `backdrop-filter` 生效（`/me` 8 個、`/services` 7 個、`/products` 5 個、`/my-bookings` 4 個、首頁 89 個含作品卡）與 fixed 奶茶光暈。截圖存於 `.screenshots/m60/`（未加入 git）：`01-me.png`、`02-services.png`、`03-products.png`、`04-my-bookings.png`、`05-home.png`、`06-admin-login.png`。無新增 migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -803,6 +812,8 @@
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
 
 ## 目前狀態
+- **設計規範（永久）：以後新增頁面或功能一律毛玻璃**（沿用 `globals.css` 的 `--glass-*` tokens：半透明底、`backdrop-filter`、細邊框，維持奶茶色主題與可讀性）。
+- M60 全站毛玻璃視覺：新增奶茶色固定光暈與 `--glass-*` tokens；卡片、表頭、底部導覽、膠囊、固定操作列、彈窗與後台表頭全面改半透明毛玻璃＋細邊框；純 CSS 實作不增 JS、可讀性維持；tsc／lint／build 與六張截圖自檢通過。
 - M59 收藏即時同步：首頁點愛心收藏／取消時立即更新 client 快取的收藏清單與數量（`home-me`、`me-center`），切到會員頁即時顯示正確（實測快取約 6ms），背景抓取完成後再校正；支援頁面重新顯示同步與失敗回滾；tsc／lint／build 與實測通過，測試資料已還原。
 - M58 表頭與內容區貼合修正：`/me` 深色 hero 與表頭之間白條已移除並貼合；同步修正首頁膠囊列與作品牆 1px 多餘間距；服務價目／好物推薦／我的預約標題加上 16px 上間距保留合理留白；tsc／lint／build 與五頁截圖自檢通過。
 - M57 五大頁切換效能優化：底部導覽改 Next `<Link>` client 路由不整頁重載；新增 client 資料快取與相鄰頁預載（店家設定／分類／服務／商品／我的預約／會員中心）；骨架屏先出、有快取直接顯示內容；新增 `/api/my-bookings` 並將 `/api/me` 與本人預約平行抓取；平行化預約／候補查詢（`/api/me-center` 1380ms→660ms）。實測五頁切換至內容出現 8–148ms（平均 43ms，原 800ms），皆在 1 秒內；tsc／lint／build 與 production 量測通過。

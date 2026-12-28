@@ -69,12 +69,16 @@
 
 .todayPill {
   color: var(--brand);
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 7%, transparent);
 }
 
 .todayPill:hover {
-  background: var(--soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 /* 分段檢視切換：淺色膠囊容器，目前模式深色底白字，另一模式透明底深字 */
@@ -131,7 +135,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -301,17 +307,23 @@
 
 .staffPill {
   color: var(--brand);
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 6%, transparent);
 }
 
 .staffPill:hover {
-  background: var(--soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .staffPillActive {
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 18%, transparent);
 }
 
@@ -500,12 +512,16 @@
   justify-content: center;
   gap: 2px;
   color: var(--brand);
-  background: color-mix(in srgb, var(--soft) 28%, var(--surface));
-  border: 1.5px dashed var(--line);
+  background: color-mix(in srgb, var(--soft) 28%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1.5px dashed var(--glass-border);
 }
 
 .freeCard:hover {
-  background: color-mix(in srgb, var(--soft) 55%, var(--surface));
+  background: color-mix(in srgb, var(--soft) 55%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .freeTitle {
@@ -555,11 +571,13 @@
   color: var(--brand);
   background: repeating-linear-gradient(
     135deg,
-    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 0,
-    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 9px,
-    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 9px,
-    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 18px
+    color-mix(in srgb, var(--ink-soft) 7%, var(--glass-bg)) 0,
+    color-mix(in srgb, var(--ink-soft) 7%, var(--glass-bg)) 9px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--glass-bg)) 9px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--glass-bg)) 18px
   );
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   overflow: hidden;
 }
 
@@ -602,7 +620,9 @@
   font-weight: 700;
   line-height: 1.4;
   color: var(--brand);
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border-radius: 999px;
   white-space: nowrap;
 }
@@ -671,7 +691,9 @@
 
 /* 日檢視時間軸（桌機） */
 .timelineCard {
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   overflow: hidden;
@@ -858,11 +880,13 @@
   color: var(--brand);
   background: repeating-linear-gradient(
     135deg,
-    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 0,
-    color-mix(in srgb, var(--ink-soft) 7%, var(--surface)) 8px,
-    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 8px,
-    color-mix(in srgb, var(--ink-soft) 14%, var(--surface)) 16px
+    color-mix(in srgb, var(--ink-soft) 7%, var(--glass-bg)) 0,
+    color-mix(in srgb, var(--ink-soft) 7%, var(--glass-bg)) 8px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--glass-bg)) 8px,
+    color-mix(in srgb, var(--ink-soft) 14%, var(--glass-bg)) 16px
   );
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .occTime {
@@ -910,7 +934,9 @@
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -927,7 +953,9 @@
 
 .monthCard {
   padding: 12px 10px 14px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -1085,6 +1113,9 @@
   align-items: flex-end;
   justify-content: center;
   background: rgba(30, 22, 18, 0.42);
+
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .sheet {
@@ -1092,7 +1123,10 @@
   max-width: 500px;
   max-height: 88dvh;
   overflow-y: auto;
-  background: var(--surface);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 18px 18px 0 0;
   padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -4px 24px color-mix(in srgb, var(--brand) 18%, transparent);
@@ -1406,7 +1440,10 @@
   .overlay {
     align-items: center;
     padding: 20px;
-  }
+  
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
 
   .sheet {
     border-radius: 18px;

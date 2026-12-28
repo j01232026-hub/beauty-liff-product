@@ -316,8 +316,10 @@
 
 .paletteTab {
   color: var(--color-cocoa);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
 }
 
 .paletteTabActive {

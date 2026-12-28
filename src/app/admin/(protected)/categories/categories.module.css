@@ -90,8 +90,10 @@
 }
 
 .listCard {
-  background: #ffffff;
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
   overflow: hidden;
@@ -212,6 +214,9 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
+
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .sheet {
@@ -219,7 +224,10 @@
   max-width: 480px;
   max-height: 88dvh;
   overflow-y: auto;
-  background: #ffffff;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 20px 20px 0 0;
   padding: 18px 20px 28px;
   box-shadow: 0 -4px 24px rgba(74, 55, 47, 0.12);
@@ -422,7 +430,10 @@
   .overlay {
     align-items: center;
     padding: 24px;
-  }
+  
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
 
   .sheet {
     border-radius: 20px;

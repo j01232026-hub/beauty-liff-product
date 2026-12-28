@@ -1,7 +1,7 @@
 .page {
   min-height: 100vh;
   padding: 16px 16px 120px;
-  background: var(--bg);
+  background: transparent;
   color: var(--ink);
   box-sizing: border-box;
 }
@@ -35,8 +35,10 @@
   line-height: 1.7;
   text-align: center;
   color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -53,8 +55,10 @@
 
 .summaryCard {
   padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -147,13 +151,17 @@
 
 .staffPill {
   color: var(--ink);
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
 }
 
 .staffPillActive {
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border: 1px solid var(--brand);
   font-weight: 500;
 }
@@ -179,8 +187,10 @@
   padding: 0;
   font-family: inherit;
   color: var(--ink);
-  background: #ffffff;
-  border: 1.5px solid var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1.5px solid var(--glass-border);
   border-radius: 16px;
   box-sizing: border-box;
   cursor: pointer;
@@ -188,7 +198,9 @@
 
 .dateCellSelected {
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border-color: var(--brand);
 }
 
@@ -199,8 +211,10 @@
 
 .dateCellClosed {
   color: var(--color-cocoa-soft);
-  background: var(--color-cream);
-  border-color: var(--color-latte);
+  background: var(--glass-bg-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border-color: var(--glass-border);
   opacity: 0.65;
   cursor: default;
 }
@@ -358,8 +372,10 @@
   bottom: 0;
   z-index: 30;
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg);
-  border-top: 1px solid var(--color-latte);
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--glass-border);
   box-shadow: 0 -3px 14px color-mix(in srgb, var(--brand) 8%, transparent);
 }
 
@@ -409,8 +425,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 24px 18px;
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 12px rgba(74, 55, 47, 0.06);
 }
@@ -514,6 +532,8 @@
   line-height: 1.7;
   color: var(--ink);
   background: var(--color-blush);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
 }
 
@@ -552,7 +572,9 @@
 .depositBankCard {
   margin-top: 20px;
   padding: 16px;
-  background: var(--bg);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
 }
 
@@ -624,8 +646,10 @@
 .depositPanel {
   margin-top: 20px;
   padding: 16px;
-  background: #ffffff;
-  border: 1px solid var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
 }
 
@@ -738,7 +762,9 @@
 
 .waitlistCard {
   padding: 20px 16px;
-  background: #ffffff;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 18px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
 }

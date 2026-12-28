@@ -173,7 +173,9 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--color-cocoa);
-  background: color-mix(in srgb, var(--soft) 24%, var(--surface));
+  background: color-mix(in srgb, var(--soft) 24%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border: 1px solid transparent;
   border-radius: 999px;
   cursor: pointer;
@@ -181,7 +183,9 @@
 }
 
 .staffTab:hover {
-  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .staffTabActive,
@@ -193,7 +197,9 @@
 
 .card {
   padding: 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -202,7 +208,9 @@
 .heroCard {
   padding: 18px 16px;
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 18px;
   box-shadow: 0 3px 14px color-mix(in srgb, var(--brand) 26%, transparent);
   box-sizing: border-box;

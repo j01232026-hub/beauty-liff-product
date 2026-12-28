@@ -15,8 +15,10 @@
   left: 0;
   right: 0;
   z-index: 50;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line-soft);
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-border);
   padding-top: env(safe-area-inset-top, 0px);
   transform: translateY(0);
   transition: transform 0.26s ease;
@@ -28,7 +30,7 @@
 }
 
 .header {
-  background: var(--bg);
+  background: transparent;
 }
 
 .headerWithBg {
@@ -261,7 +263,7 @@
   gap: 8px;
   overflow-x: auto;
   padding: 6px 16px;
-  background: var(--bg);
+  background: transparent;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -284,17 +286,23 @@
 
 .pill {
   color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
 }
 
 .pill:hover {
-  background: var(--soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .pillActive {
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border: 1px solid var(--brand);
   font-weight: 500;
 }
@@ -308,7 +316,7 @@
   gap: 8px;
   overflow-x: auto;
   padding: 0 16px 8px;
-  background: var(--bg);
+  background: transparent;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -341,17 +349,23 @@
 
 .tagPill {
   color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
 }
 
 .tagPill:hover {
-  background: var(--soft);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .tagPillActive {
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border: 1px solid var(--brand);
   font-weight: 600;
 }
@@ -376,8 +390,10 @@
   display: block;
   width: 100%;
   margin: 0 0 12px;
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
   overflow: hidden;
@@ -540,7 +556,9 @@
 
 /* 插入卡：優惠活動（深色底） */
 .promoCard {
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-color: var(--brand);
 }
 
@@ -593,7 +611,9 @@
 
 /* 插入卡：店家資訊 */
 .infoCard {
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .infoBody {
@@ -721,8 +741,10 @@
 .emptyWall {
   margin: 24px 16px;
   padding: 28px 16px;
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   text-align: center;
   font-size: 15px;
@@ -736,8 +758,10 @@
   right: 0;
   bottom: 0;
   z-index: 60;
-  background: var(--surface);
-  border-top: 1px solid var(--line-soft);
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--glass-border);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   box-shadow: 0 -2px 12px rgba(74, 55, 47, 0.08);
 }
@@ -829,8 +853,10 @@
   line-height: 1.5;
   color: var(--ink);
   text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.12);
   pointer-events: none;
@@ -848,7 +874,9 @@
 .noticeCard {
   width: 100%;
   max-width: 420px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border: 1px solid #efd3cf;
   border-radius: 18px;
   padding: 28px 20px;

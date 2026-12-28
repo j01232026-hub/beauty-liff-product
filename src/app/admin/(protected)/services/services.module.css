@@ -121,16 +121,22 @@
 
 .pill {
   color: var(--color-cocoa);
-  background: #ffffff;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .pill:hover {
   background: var(--color-latte);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .pillActive {
   color: #ffffff;
   background: var(--color-cocoa);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border-color: var(--color-cocoa);
   font-weight: 500;
 }
@@ -141,8 +147,10 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  background: #ffffff;
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
   padding: 12px 16px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
@@ -194,8 +202,10 @@
 }
 
 .listCard {
-  background: #ffffff;
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
   overflow: hidden;

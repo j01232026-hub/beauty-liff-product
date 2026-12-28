@@ -55,7 +55,9 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--brand);
-  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
   border-radius: 999px;
   white-space: nowrap;
 }
@@ -132,8 +134,10 @@
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -202,8 +206,10 @@
 .emptyCard {
   padding: 24px 18px;
   text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -227,8 +233,10 @@
   font-size: 15px;
   line-height: 1.6;
   color: var(--color-cocoa-soft);
-  background: var(--surface);
-  border: 1px dashed var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px dashed var(--glass-border);
   border-radius: 16px;
 }
 
@@ -256,8 +264,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--color-latte);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(74, 55, 47, 0.05);
 }
@@ -383,6 +393,9 @@
   padding: 10px 0 0;
   background: rgba(30, 20, 16, 0.45);
   box-sizing: border-box;
+
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .modalCard {
@@ -394,9 +407,14 @@
   flex-direction: column;
   gap: 12px;
   padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
-  background: var(--surface);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 22px 22px 0 0;
   box-sizing: border-box;
+
+  box-shadow: var(--glass-shadow);
 }
 
 .modalCardWide {
@@ -575,7 +593,9 @@
 
 .waitlistCard {
   padding: 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 18px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
 }

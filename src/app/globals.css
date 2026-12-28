@@ -20,6 +20,20 @@
   --surface-hover: color-mix(in srgb, var(--soft) 45%, var(--surface));
   --brand-hover: color-mix(in srgb, var(--brand) 86%, #000000);
 
+  /* 毛玻璃（奶茶色主題）：全站卡片、表頭、底部導覽、膠囊、彈窗統一使用 */
+  --glass-bg: color-mix(in srgb, var(--surface) 74%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface) 86%, transparent);
+  --glass-bg-soft: color-mix(in srgb, var(--surface) 56%, transparent);
+  --glass-bg-hover: color-mix(in srgb, var(--surface) 86%, transparent);
+  --glass-brand-bg: color-mix(in srgb, var(--brand) 88%, transparent);
+  --glass-brand-bg-hover: color-mix(in srgb, var(--brand-hover) 92%, transparent);
+  --glass-border: color-mix(in srgb, #ffffff 55%, var(--line));
+  --glass-border-strong: color-mix(in srgb, #ffffff 32%, var(--line));
+  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 68%, transparent);
+  --glass-shadow: 0 10px 28px color-mix(in srgb, var(--brand) 10%, transparent);
+  --glass-blur: blur(12px) saturate(145%);
+  --glass-blur-soft: blur(9px) saturate(140%);
+
   /* 舊變數別名：既有樣式沿用同一套主題 */
   --color-cream: var(--bg);
   --color-latte: var(--soft);
@@ -178,6 +192,8 @@ html.route-enter main {
 }
 
 body {
+  position: relative;
+  isolation: isolate;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -188,6 +204,32 @@ body {
   font-size: 16px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+/* 固定柔和奶茶色光暈，讓半透明毛玻璃有層次又不影響可讀性 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 58% 42% at 6% 0%,
+      color-mix(in srgb, var(--brand-soft) 34%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 46% 34% at 100% 12%,
+      color-mix(in srgb, var(--cat-2) 24%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 60% 44% at 48% 100%,
+      color-mix(in srgb, var(--cat-3) 20%, transparent),
+      transparent 76%
+    ),
+    var(--bg);
 }
 
 h1,

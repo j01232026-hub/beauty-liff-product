@@ -2,7 +2,7 @@
   flex: 1;
   min-height: 100dvh;
   width: 100%;
-  background: var(--bg);
+  background: transparent;
   color: var(--ink);
   overflow-x: clip;
 }
@@ -12,9 +12,9 @@
     "Times New Roman", serif;
 }
 
-/* 後台表頭：店家 Logo＋店名＋管理後台＋登出膠囊 */
+/* 後台表頭：店家 Logo＋店名＋管理後台＋登出膠囊（毛玻璃） */
 .header {
-  padding: 12px 16px 4px;
+  padding: 12px 16px 8px;
 }
 
 .headerInner {
@@ -24,6 +24,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 8px 12px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
 }
 
 .brand {
@@ -97,8 +104,10 @@
   font-size: 15px;
   font-weight: 500;
   color: var(--color-cocoa);
-  background: var(--surface);
-  border: 1px solid var(--color-blush);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
   box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 6%, transparent);
   cursor: pointer;
@@ -106,7 +115,7 @@
 }
 
 .logoutButton:hover {
-  background: var(--color-cream);
+  background: var(--glass-bg-hover);
 }
 
 .shell {
@@ -130,7 +139,9 @@
 .mobileNavCard {
   margin: 8px 16px 0;
   padding: 0;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 18px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
 }
@@ -430,7 +441,9 @@
     position: sticky;
     top: 16px;
     padding: 10px;
-    background: var(--surface);
+    background: var(--glass-bg-strong);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
     border-radius: 18px;
     box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   }

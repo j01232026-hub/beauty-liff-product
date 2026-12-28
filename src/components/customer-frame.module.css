@@ -1,6 +1,6 @@
 .frame {
   min-height: 100dvh;
-  background: var(--bg);
+  background: transparent;
   color: var(--ink);
   padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
 }

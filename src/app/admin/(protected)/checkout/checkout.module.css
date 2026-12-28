@@ -66,7 +66,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -245,7 +247,9 @@
   display: flex;
   flex-direction: column;
   padding: 4px 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -393,16 +397,22 @@
 
 .methodPill {
   color: var(--brand);
-  background: color-mix(in srgb, var(--brand-soft) 22%, var(--surface));
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .methodPill:hover {
-  background: color-mix(in srgb, var(--brand-soft) 32%, var(--surface));
+  background: color-mix(in srgb, var(--brand-soft) 32%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .methodPillActive {
   color: #ffffff;
-  background: var(--brand);
+  background: var(--glass-brand-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 16%, transparent);
 }
 
@@ -527,7 +537,9 @@
 
 .noticeCard {
   padding: 22px 18px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   font-size: 15px;
@@ -585,7 +597,9 @@
   gap: 2px;
   padding: 14px 12px;
   min-width: 0;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -690,8 +704,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--brand-soft) 30%, var(--line-soft));
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid color-mix(in srgb, var(--brand-soft) 30%, var(--glass-border));
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -880,7 +896,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-radius: 16px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
   box-sizing: border-box;
@@ -1027,7 +1045,9 @@
   gap: 10px;
   padding: 12px;
   border-radius: 16px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 7%, transparent);
 }
 
@@ -1181,6 +1201,8 @@
   padding: 14px 16px;
   border-radius: 16px;
   background: #fbf0df;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   color: #7d551f;
 }
 
