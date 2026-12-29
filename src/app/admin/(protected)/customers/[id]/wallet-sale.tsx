@@ -3,8 +3,10 @@
 import { useRef, useState } from "react";
 import BusyButton from "@/components/busy-button";
 import {
+  formatTopupPlanBonus,
   formatTopupPlanLabel,
   formatTwd,
+  type TopupBonusType,
   type TopupPlan,
 } from "@/lib/wallet";
 import type { CourseServiceOption } from "@/lib/course";
@@ -47,8 +49,12 @@ export default function WalletSaleLauncher({
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<SaleTab>("topup");
 
-  const [planIndex, setPlanIndex] = useState<number | "custom">(0);
+  const [planIndex, setPlanIndex] = useState<number | "custom">(() =>
+    topupPlans.length > 0 ? 0 : "custom",
+  );
   const [customAmount, setCustomAmount] = useState("");
+  const [customBonusType, setCustomBonusType] =
+    useState<TopupBonusType>("voucher");
   const [customBonus, setCustomBonus] = useState("0");
   const [topupMethod, setTopupMethod] = useState<SalePaymentMethod>("cash");
 
@@ -85,6 +91,9 @@ export default function WalletSaleLauncher({
   const topupBonus = isCustomPlan
     ? parseAmount(customBonus)
     : selectedPlan?.bonus ?? 0;
+  const topupBonusType: TopupBonusType = isCustomPlan
+    ? customBonusType
+    : selectedPlan?.bonusType ?? "voucher";
 
   const courseTotal =
     parseAmount(coursePrice) * parseAmount(purchasedSessions);
@@ -114,14 +123,15 @@ export default function WalletSaleLauncher({
         return;
       }
       if (topupBonus < 0) {
-        setError("贈券金額需為 0 以上的整數。");
+        setError("贈送金額需為 0 以上的整數。");
         return;
       }
       input = {
         mode: "topup",
         customerId,
         amount: topupAmount,
-        voucherBonus: topupBonus,
+        bonusType: topupBonusType,
+        bonus: topupBonus,
         paymentMethod: topupMethod,
         planLabel:
           !isCustomPlan && selectedPlan
@@ -345,9 +355,7 @@ export default function WalletSaleLauncher({
                               儲 {plan.amount.toLocaleString("zh-TW")}
                             </span>
                             <span className={styles.planSub}>
-                              {plan.bonus > 0
-                                ? `送商品券 NT$ ${plan.bonus.toLocaleString("zh-TW")}`
-                                : "不贈券"}
+                              {formatTopupPlanBonus(plan)}
                             </span>
                           </span>
                           <span className={styles.planDot} aria-hidden="true" />
@@ -365,7 +373,7 @@ export default function WalletSaleLauncher({
                       <span className={styles.planMain}>
                         <span className={styles.planTitle}>自訂金額</span>
                         <span className={styles.planSub}>
-                          不贈券，贈券金額可手填
+                          不贈送，贈送方式與金額可手動選填
                         </span>
                       </span>
                       <span className={styles.planDot} aria-hidden="true" />
@@ -373,26 +381,44 @@ export default function WalletSaleLauncher({
                   </div>
 
                   {isCustomPlan && (
-                    <div className={styles.saleFieldRow}>
+                    <>
+                      <div className={styles.saleFieldRow}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            儲值金額（NT$）
+                          </span>
+                          <input
+                            className={`${styles.input} ${styles.inputRight}`}
+                            value={customAmount}
+                            onChange={(event) =>
+                              setCustomAmount(digitsOnly(event.target.value))
+                            }
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            placeholder="0"
+                            aria-label="自訂儲值金額"
+                          />
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>贈送方式</span>
+                          <select
+                            className={styles.input}
+                            value={customBonusType}
+                            onChange={(event) =>
+                              setCustomBonusType(
+                                event.target.value as TopupBonusType,
+                              )
+                            }
+                            aria-label="自訂贈送方式"
+                          >
+                            <option value="cash">贈送現金</option>
+                            <option value="voucher">贈送商品券</option>
+                          </select>
+                        </label>
+                      </div>
                       <label className={styles.field}>
                         <span className={styles.fieldLabel}>
-                          儲值金額（NT$）
-                        </span>
-                        <input
-                          className={`${styles.input} ${styles.inputRight}`}
-                          value={customAmount}
-                          onChange={(event) =>
-                            setCustomAmount(digitsOnly(event.target.value))
-                          }
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          placeholder="0"
-                          aria-label="自訂儲值金額"
-                        />
-                      </label>
-                      <label className={styles.field}>
-                        <span className={styles.fieldLabel}>
-                          贈券金額（NT$）
+                          贈送金額（NT$）
                         </span>
                         <input
                           className={`${styles.input} ${styles.inputRight}`}
@@ -403,10 +429,10 @@ export default function WalletSaleLauncher({
                           inputMode="numeric"
                           pattern="[0-9]*"
                           placeholder="0"
-                          aria-label="自訂贈券金額"
+                          aria-label="自訂贈送金額"
                         />
                       </label>
-                    </div>
+                    </>
                   )}
 
                   {renderPaymentMethods(topupMethod, setTopupMethod)}

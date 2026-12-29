@@ -25,6 +25,7 @@ import {
   THEME_PRESETS,
   type ThemeColors,
 } from "@/lib/theme";
+import type { TopupBonusType } from "@/lib/wallet";
 import { updateShopSettingsAction } from "./actions";
 import BusyButton from "@/components/busy-button";
 import HeaderBackgroundField from "../header-background-field";
@@ -121,10 +122,11 @@ export default function SettingsForm({
     initial.productWallEnabled,
   );
   const [topupPlans, setTopupPlans] = useState<
-    { amount: string; bonus: string }[]
+    { amount: string; bonusType: TopupBonusType; bonus: string }[]
   >(() =>
     initial.topupPlans.map((plan) => ({
       amount: String(plan.amount),
+      bonusType: plan.bonusType,
       bonus: String(plan.bonus),
     })),
   );
@@ -265,6 +267,28 @@ export default function SettingsForm({
     );
   };
 
+  const updateTopupBonusType = (index: number, bonusType: TopupBonusType) => {
+    markDirty();
+    setTopupPlans((current) =>
+      current.map((plan, i) =>
+        i === index ? { ...plan, bonusType } : plan,
+      ),
+    );
+  };
+
+  const addTopupPlan = () => {
+    markDirty();
+    setTopupPlans((current) => [
+      ...current,
+      { amount: "", bonusType: "voucher", bonus: "" },
+    ]);
+  };
+
+  const removeTopupPlan = (index: number) => {
+    markDirty();
+    setTopupPlans((current) => current.filter((_, i) => i !== index));
+  };
+
   const currentColors: ThemeColors = {
     primary,
     secondary,
@@ -346,9 +370,15 @@ export default function SettingsForm({
           : "尚未上傳"
         : "內建・跟隨配色";
   const waitlistDepositSummary = `候補鎖定 ${waitlistClaimHours || "—"} 小時・訂金 NT$${peakDepositAmount || "—"}`;
-  const topupSummary = topupPlans
-    .map((plan) => `${plan.amount || "—"}送${plan.bonus || "—"}`)
-    .join("・");
+  const topupSummary =
+    topupPlans.length === 0
+      ? "尚未新增方案"
+      : topupPlans
+          .map(
+            (plan) =>
+              `${plan.amount || "—"}送${plan.bonusType === "cash" ? "現金" : "商品券"}${plan.bonus || "0"}`,
+          )
+          .join("・");
   const enabledNotificationCount = [
     notificationConfirm,
     notificationReminder,
@@ -381,8 +411,9 @@ export default function SettingsForm({
         name="topup_plans"
         value={JSON.stringify(
           topupPlans.map((plan) => ({
-            amount: Number(plan.amount),
-            bonus: Number(plan.bonus),
+            amount: Number(plan.amount || 0),
+            bonusType: plan.bonusType,
+            bonus: Number(plan.bonus || 0),
           })),
         )}
       />
@@ -1196,42 +1227,84 @@ export default function SettingsForm({
         </button>
         <div id="topup-panel" className={styles.collapseBody} hidden={!openTopup}>
           <p className={styles.sectionHintTight}>
-            客人儲值時可選的三檔方案，可調整儲值金額與贈送商品券金額；自訂金額不贈券，贈券欄可手填。
+            客人儲值時可選的方案；可新增多檔並刪除，每檔先選贈送現金或贈送商品券再填贈送金額，沒有任何方案也可直接儲存。
           </p>
           <div className={styles.fieldGroup}>
-            {topupPlans.map((plan, index) => (
-              <div key={index} className={styles.topupRow}>
-                <p className={styles.topupIndex}>方案 {index + 1}</p>
-                <div className={styles.topupFields}>
-                  <label className={styles.field}>
-                    <span>儲值金額（NT$）</span>
-                    <input
-                      value={plan.amount}
-                      onChange={(event) =>
-                        updateTopupPlan(index, "amount", event.target.value)
-                      }
-                      className={styles.input}
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      aria-label={`方案 ${index + 1} 儲值金額`}
-                    />
-                  </label>
-                  <label className={styles.field}>
-                    <span>贈商品券（NT$）</span>
-                    <input
-                      value={plan.bonus}
-                      onChange={(event) =>
-                        updateTopupPlan(index, "bonus", event.target.value)
-                      }
-                      className={styles.input}
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      aria-label={`方案 ${index + 1} 贈券金額`}
-                    />
-                  </label>
+            {topupPlans.length === 0 ? (
+              <p className={styles.topupEmpty}>
+                目前沒有儲值方案，按下方「新增儲值方案」開始建立。
+              </p>
+            ) : (
+              topupPlans.map((plan, index) => (
+                <div key={index} className={styles.topupRow}>
+                  <div className={styles.topupRowHead}>
+                    <p className={styles.topupIndex}>方案 {index + 1}</p>
+                    <button
+                      type="button"
+                      className={styles.topupDelete}
+                      onClick={() => removeTopupPlan(index)}
+                      aria-label={`刪除方案 ${index + 1}`}
+                    >
+                      刪除
+                    </button>
+                  </div>
+                  <div className={styles.topupFields}>
+                    <label className={`${styles.field} ${styles.topupFieldAmount}`}>
+                      <span>儲值金額（NT$）</span>
+                      <input
+                        value={plan.amount}
+                        onChange={(event) =>
+                          updateTopupPlan(index, "amount", event.target.value)
+                        }
+                        className={styles.input}
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="例如 6000"
+                        aria-label={`方案 ${index + 1} 儲值金額`}
+                      />
+                    </label>
+                    <label className={`${styles.field} ${styles.topupFieldType}`}>
+                      <span>贈送方式</span>
+                      <select
+                        value={plan.bonusType}
+                        onChange={(event) =>
+                          updateTopupBonusType(
+                            index,
+                            event.target.value as TopupBonusType,
+                          )
+                        }
+                        className={styles.input}
+                        aria-label={`方案 ${index + 1} 贈送方式`}
+                      >
+                        <option value="cash">贈送現金</option>
+                        <option value="voucher">贈送商品券</option>
+                      </select>
+                    </label>
+                    <label className={`${styles.field} ${styles.topupFieldBonus}`}>
+                      <span>贈送金額（NT$）</span>
+                      <input
+                        value={plan.bonus}
+                        onChange={(event) =>
+                          updateTopupPlan(index, "bonus", event.target.value)
+                        }
+                        className={styles.input}
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="例如 488"
+                        aria-label={`方案 ${index + 1} 贈送金額`}
+                      />
+                    </label>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
+            <button
+              type="button"
+              className={styles.topupAddButton}
+              onClick={addTopupPlan}
+            >
+              新增儲值方案
+            </button>
           </div>
         </div>
       </section>

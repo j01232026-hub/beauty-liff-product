@@ -287,7 +287,8 @@ export async function createWalletSaleAction(
 
   let topupPayload: {
     amount: number;
-    voucherBonus: number;
+    bonusType: "cash" | "voucher";
+    bonus: number;
     planLabel: string;
   } | null = null;
   let coursePayload: {
@@ -301,18 +302,21 @@ export async function createWalletSaleAction(
 
   if (input.mode === "topup") {
     const amount = input.amount;
-    const voucherBonus = input.voucherBonus;
+    const bonus = input.bonus;
     if (!isPositiveInt(amount) || amount > 99_999_999) {
       return { ok: false, error: "儲值金額需為大於 0 的整數。" };
     }
-    if (!isNonNegativeInt(voucherBonus) || voucherBonus > 99_999_999) {
-      return { ok: false, error: "贈券金額需為 0 以上的整數。" };
+    if (input.bonusType !== "cash" && input.bonusType !== "voucher") {
+      return { ok: false, error: "贈送方式需為現金或商品券。" };
+    }
+    if (!isNonNegativeInt(bonus) || bonus > 99_999_999) {
+      return { ok: false, error: "贈送金額需為 0 以上的整數。" };
     }
     const planLabel =
       typeof input.planLabel === "string"
         ? input.planLabel.trim().slice(0, 80)
         : "";
-    topupPayload = { amount, voucherBonus, planLabel };
+    topupPayload = { amount, bonusType: input.bonusType, bonus, planLabel };
   } else {
     const serviceId =
       typeof input.serviceId === "string" ? input.serviceId.trim() : "";
@@ -377,7 +381,7 @@ export async function createWalletSaleAction(
   const balances = balancesResult.balances;
 
   if (topupPayload) {
-    const { amount, voucherBonus, planLabel } = topupPayload;
+    const { amount, bonusType, bonus, planLabel } = topupPayload;
 
     const checkout = await createSaleCheckout(
       { supabase, shopId: shop.id, customerId, staffId },
@@ -416,18 +420,32 @@ export async function createWalletSaleAction(
         operator_staff_id: staffId,
       },
     ];
-    if (voucherBonus > 0) {
-      ledgerRows.push({
-        shop_id: shop.id,
-        customer_id: customerId,
-        account: "product_voucher",
-        change_amount: voucherBonus,
-        balance_after: balances.product_voucher + voucherBonus,
-        kind: "gift",
-        note: planLabel ? `儲值贈券（${planLabel}）` : "儲值贈券",
-        checkout_id: checkout.checkoutId,
-        operator_staff_id: staffId,
-      });
+    if (bonus > 0) {
+      if (bonusType === "cash") {
+        ledgerRows.push({
+          shop_id: shop.id,
+          customer_id: customerId,
+          account: "stored_value",
+          change_amount: bonus,
+          balance_after: balances.stored_value + amount + bonus,
+          kind: "gift",
+          note: planLabel ? `儲值贈現金（${planLabel}）` : "儲值贈現金",
+          checkout_id: checkout.checkoutId,
+          operator_staff_id: staffId,
+        });
+      } else {
+        ledgerRows.push({
+          shop_id: shop.id,
+          customer_id: customerId,
+          account: "product_voucher",
+          change_amount: bonus,
+          balance_after: balances.product_voucher + bonus,
+          kind: "gift",
+          note: planLabel ? `儲值贈商品券（${planLabel}）` : "儲值贈商品券",
+          checkout_id: checkout.checkoutId,
+          operator_staff_id: staffId,
+        });
+      }
     }
 
     const { error: ledgerError } = await supabase
@@ -450,7 +468,7 @@ export async function createWalletSaleAction(
           changeAmount: row.change_amount,
           balanceAfter: row.balance_after,
         })),
-        note: "儲值與贈券入帳",
+        note: "儲值與贈送入帳",
       });
     } catch {
       // 通知錯誤不影響錢包異動結果

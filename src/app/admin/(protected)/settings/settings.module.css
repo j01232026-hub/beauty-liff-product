@@ -203,20 +203,101 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  background: var(--color-cream);
-  border: none;
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border);
   border-radius: 12px;
+  box-shadow: var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+}
+
+.topupRowHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .topupIndex {
   font-size: 13px;
+  font-weight: 600;
   color: var(--color-cocoa-soft);
+}
+
+.topupDelete {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass-bg);
+  color: #8f4038;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  transition: background-color 0.18s ease, transform 0.12s ease;
+}
+
+.topupDelete:active {
+  transform: scale(0.97);
+}
+
+.topupDelete:hover {
+  background: var(--glass-bg-strong);
 }
 
 .topupFields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+}
+
+.topupEmpty {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-cocoa-soft);
+  background: var(--glass-bg-soft);
+  border: 1px dashed var(--glass-border-strong);
+  border-radius: 12px;
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+}
+
+.topupAddButton {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px dashed var(--glass-border-strong);
+  border-radius: 999px;
+  background: var(--glass-bg-soft);
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  transition: background-color 0.18s ease, transform 0.12s ease;
+}
+
+.topupAddButton:hover {
+  background: var(--glass-bg-strong);
+}
+
+.topupAddButton:active {
+  transform: scale(0.98);
+}
+
+@media (max-width: 640px) {
+  .topupFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .topupFieldBonus {
+    grid-column: 1 / -1;
+  }
 }
 
 .field {

@@ -1105,6 +1105,21 @@
   - **還原**：後台選回「奶茶可可」儲存 → 後台 `--brand=#4a372f`、`--bg=#faf6f2`（`05-admin-restored-milk-tea.png`），客人端 `/` 同步回 `#4a372f`（`06-guest-restored-milk-tea.png`），頁面無 JS error；DB 快照比對 `[restore] diffs = []`。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M78 儲值方案設定改為可空白、動態新增／刪除、贈送方式下拉（舊三檔相容）
+- **問題**：店鋪設定的儲值方案寫死三檔（方案1~3），無法清空（存空會報「儲值方案格式不正確（三檔…）」），也沒有「贈送現金／商品券」可選。
+- **修法**：
+  - `src/lib/wallet.ts`：`TopupPlan` 新增 `bonusType: "cash" | "voucher"`；`DEFAULT_TOPUP_PLANS` 改為 `[]`；`normalizeTopupPlans` 對 null／非陣列回 `[]`、接受任意檔數、跳過無效列，**舊格式 `{ amount, bonus }`（舊三檔固定贈商品券）自動補 `bonusType: "voucher"` 轉新格式**；新增 `TOPUP_BONUS_TYPE_LABELS`、`formatTopupPlanBonus()`（「送現金 NT$ 488」／「送商品券 NT$ 488」／「不贈送」），`formatTopupPlanLabel()` 改用它。
+  - `src/app/admin/(protected)/settings/settings-form.tsx`：表單 state 每列 `{ amount, bonusType, bonus }`，初始無方案即為空；按「新增儲值方案」產生「方案 1」、再按產生「方案 2」依此類推，每列有「刪除」鈕（刪除後依序重新編號）；每列欄位為「儲值金額（NT$）」→「贈送方式」下拉（贈送現金／贈送商品券）→「贈送金額（NT$）」；hidden `topup_plans` 送出含 `bonusType` 的新格式 JSON；摘要為「尚未新增方案」或 `1000送現金100・5000送商品券500`。
+  - `src/app/admin/(protected)/settings/settings.module.css`：方案列改毛玻璃（`--glass-bg-soft`＋`backdrop-filter: var(--glass-blur-soft)`、`--glass-border`、`--glass-highlight`），新增／刪除按鈕與空白提示同樣毛玻璃；桌機 3 欄、手機 2 欄（贈送金額整列）。
+  - `src/app/admin/(protected)/settings/actions.ts`：接受 `[]` 與任意檔數；每列驗證儲值金額正整數、贈送金額 0 以上整數、`bonusType` 為 `cash`／`voucher`（缺少時相容視為 `voucher`），錯誤訊息更新；既有 `updateTag("shop-settings")` 讓儲存即時套用。
+  - 錢包銷售串接：`wallet-sale-types.ts` 的 topup 輸入改 `bonusType`＋`bonus`；`customers/[id]/wallet-sale.tsx` 方案列表改用 `formatTopupPlanBonus()`（顯示送現金／送商品券），無方案時預設「自訂金額」，自訂方案也提供贈送方式下拉；`customers/wallet-actions.ts` 驗證 `bonusType`，「贈送現金」入帳到 `stored_value`（kind `gift`，流水餘額含本金＋贈金）、「贈送商品券」入帳到 `product_voucher`，流水與通知文案同步。
+  - 新店家預設無方案：`src/app/platform/actions.ts` 建店 insert 明確帶 `topup_plans: []`；新增 migration `supabase/migrations/20261229_0032_topup_plans_empty_default.sql`（欄位 default 改 `'[]'::jsonb`，既有舊格式列補 `bonusType='voucher'`；**此 migration 尚未在遠端 Supabase 套用**，程式端 normalize 已相容舊格式，套用後新資料即統一新格式）。
+- **驗證（本機 production build + 真實 Supabase 暫時測試店 M78，測完已 DELETE 清除；截圖 `.screenshots/m78/`）**：
+  - **舊三檔相容**：測試店預置舊格式三檔 `6000/488、12000/1288、20000/2288` → 設定頁顯示方案 1~3，贈送方式皆「贈送商品券」，金額正確；截圖 `01-legacy-three-converted.png`。
+  - **空白可儲存**：逐列按刪除 → 顯示「目前沒有儲值方案…」、摘要「尚未新增方案」→ 儲存成功，DB `topup_plans=[]`；截圖 `02-empty-before-save.png`、`03-empty-saved.png`。
+  - **動態新增／刪除＋新格式**：按「新增儲值方案」產生方案 1（1000／贈送現金／100）、再新增方案 2（5000／贈送商品券／500）、方案 3（20000／贈送現金／1000）後刪除方案 3 → 剩 2 列；儲存後 DB `[{"amount":1000,"bonusType":"cash","bonus":100},{"amount":5000,"bonusType":"voucher","bonus":500}]`，摘要「1000送現金100・5000送商品券500」；重新載入仍保留；截圖 `04-multi-plans-filled.png`、`05-saved-new-format.png`。
+  - 頁面無 JS error；`npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1126,6 +1141,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M78 儲值方案設定：移除固定三檔，預設無方案且空白可儲存；「新增儲值方案」依序產生方案 1／2…可刪除，每檔填儲值金額、下拉選贈送現金或贈送商品券、再填贈送金額；舊三檔格式自動補 `bonusType: "voucher"` 相容轉新格式，錢包銷售依類型入帳 stored_value／product_voucher；毛玻璃樣式維持，新增 migration 0032（待遠端套用）；已用 production build + 暫存測試店驗證空白儲存、動態新增刪除與新格式持久化（截圖 5 張），詳見 M78 段落。
 - M77 後台主題跟隨店家配色：後台 layout 以 `getAdminShopSettings()` 的店家配色覆寫 `html[data-admin-route="1"]` 的 theme 變數與背景，解決根 layout 主題固定取自公開店家（生活美學奶茶可可）導致後台寫死奶茶色；毛玻璃變數維持由主題推導。已用 production build + 真實 DB 驗證：歐妮美學後台顯示鼠尾草綠、生活美學後台儲存霧藍灰後後台與客人端同步 `#3c4c5c`、還原奶茶可可同步 `#4a372f`（截圖 6 張），DB 快照還原 `diffs=[]`，詳見 M77 段落。
 - M76 開通 LINE 登入跳轉修正：外部瀏覽器殘留過期 LIFF ID token（access token 30 天、ID token 1 小時）導致 `isLoggedIn()` 為 true 不跳 LINE、直接送過期 token 被 LINE verify 400 拒絕；改為登入前檢查 `exp`、過期先 `logout` 再跳 LINE 授權、callback／正式 LIFF `liff.state` 回根目錄導回後都自動續登進第 2 步並清除網址參數，全站會員登入 Provider 不再攔截 `/onboard`；已用 production build + mock LINE/LIFF（含 `liff.state`）重現舊錯誤並驗證修復後進第 2 步、正式站確認跳轉 LINE 授權頁與過期 token 自動重新導向（截圖 6 張），詳見 M76 段落。
 - M75 修正 Webhook 狀態查詢：LINE `GET /v2/bot/channel/webhook/endpoint` 回 404（尚未設定 URL）視為 `unconfigured`，平台卡片改顯示「LINE 店家頻道尚未設定 Webhook URL。」與「一鍵補設 Webhook」；已用 mock GET 404→PUT→GET active 流程驗證成功並截圖，詳見 M75 段落。

@@ -61,43 +61,56 @@ export const ENTITLEMENT_STATUS_LABELS: Record<EntitlementStatus, string> = {
 
 export type WalletBalances = Record<WalletAccount, number>;
 
+export type TopupBonusType = "cash" | "voucher";
+
 export type TopupPlan = {
   amount: number;
+  bonusType: TopupBonusType;
   bonus: number;
 };
 
-export const DEFAULT_TOPUP_PLANS: TopupPlan[] = [
-  { amount: 6000, bonus: 488 },
-  { amount: 12000, bonus: 1288 },
-  { amount: 20000, bonus: 2288 },
-];
+export const TOPUP_BONUS_TYPE_LABELS: Record<TopupBonusType, string> = {
+  cash: "現金",
+  voucher: "商品券",
+};
 
+// 新店家預設完全沒有儲值方案，由後台自行新增
+export const DEFAULT_TOPUP_PLANS: TopupPlan[] = [];
+
+function normalizeTopupBonusType(value: unknown): TopupBonusType {
+  return value === "cash" ? "cash" : "voucher";
+}
+
+// 相容舊格式：{ amount, bonus }（舊三檔固定是贈送商品券）轉為補上 bonusType: "voucher" 的新格式
 export function normalizeTopupPlans(value: unknown): TopupPlan[] {
-  if (!Array.isArray(value)) {
-    return DEFAULT_TOPUP_PLANS.map((plan) => ({ ...plan }));
-  }
-  return DEFAULT_TOPUP_PLANS.map((fallback, index) => {
-    const row = value[index];
-    if (!row || typeof row !== "object") return { ...fallback };
-    const amount = Number((row as { amount?: unknown }).amount);
-    const bonus = Number((row as { bonus?: unknown }).bonus);
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      return { ...fallback };
-    }
-    return {
-      amount,
-      bonus:
-        Number.isSafeInteger(bonus) && bonus >= 0 ? bonus : fallback.bonus,
+  if (!Array.isArray(value)) return [];
+  const plans: TopupPlan[] = [];
+  for (const row of value) {
+    if (!row || typeof row !== "object") continue;
+    const source = row as {
+      amount?: unknown;
+      bonus?: unknown;
+      bonusType?: unknown;
     };
-  });
+    const amount = Number(source.amount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) continue;
+    const bonus = Number(source.bonus);
+    plans.push({
+      amount,
+      bonusType: normalizeTopupBonusType(source.bonusType),
+      bonus: Number.isSafeInteger(bonus) && bonus >= 0 ? bonus : 0,
+    });
+  }
+  return plans;
+}
+
+export function formatTopupPlanBonus(plan: TopupPlan): string {
+  if (plan.bonus <= 0) return "不贈送";
+  return `送${TOPUP_BONUS_TYPE_LABELS[plan.bonusType]} NT$ ${plan.bonus.toLocaleString("zh-TW")}`;
 }
 
 export function formatTopupPlanLabel(plan: TopupPlan): string {
-  const bonusLabel =
-    plan.bonus > 0
-      ? `送商品券 ${plan.bonus.toLocaleString("zh-TW")}`
-      : "不贈券";
-  return `儲 ${plan.amount.toLocaleString("zh-TW")} ${bonusLabel}`;
+  return `儲 ${plan.amount.toLocaleString("zh-TW")} ${formatTopupPlanBonus(plan)}`;
 }
 
 export function emptyWalletBalances(): WalletBalances {

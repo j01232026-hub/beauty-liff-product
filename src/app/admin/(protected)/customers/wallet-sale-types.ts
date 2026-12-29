@@ -5,7 +5,8 @@ export type WalletSaleInput =
       mode: "topup";
       customerId: string;
       amount: number;
-      voucherBonus: number;
+      bonusType: "cash" | "voucher";
+      bonus: number;
       paymentMethod: SalePaymentMethod;
       planLabel?: string;
     }

@@ -158,12 +158,18 @@ export async function updateShopSettingsAction(
   }
   if (
     !Array.isArray(parsedTopupPlans) ||
-    parsedTopupPlans.length !== 3 ||
     !parsedTopupPlans.every((row) => {
       if (!row || typeof row !== "object") return false;
-      const amount = Number((row as { amount?: unknown }).amount);
-      const bonus = Number((row as { bonus?: unknown }).bonus);
+      const source = row as {
+        amount?: unknown;
+        bonus?: unknown;
+        bonusType?: unknown;
+      };
+      const amount = Number(source.amount);
+      const bonus = Number(source.bonus);
+      const bonusType = source.bonusType ?? "voucher";
       return (
+        (bonusType === "cash" || bonusType === "voucher") &&
         Number.isSafeInteger(amount) &&
         amount > 0 &&
         Number.isSafeInteger(bonus) &&
@@ -173,12 +179,20 @@ export async function updateShopSettingsAction(
   ) {
     return {
       error:
-        "儲值方案格式不正確（三檔儲值金額需為正整數，贈券金額需為 0 以上整數）。",
+        "儲值方案格式不正確（儲值金額需為正整數，贈送金額需為 0 以上整數，贈送方式需為現金或商品券）。",
     };
   }
-  const topupPlans = (parsedTopupPlans as { amount: number; bonus: number }[]).map(
-    (row) => ({ amount: Number(row.amount), bonus: Number(row.bonus) }),
-  );
+  const topupPlans = (
+    parsedTopupPlans as {
+      amount: number;
+      bonus: number;
+      bonusType?: "cash" | "voucher";
+    }[]
+  ).map((row) => ({
+    amount: Number(row.amount),
+    bonusType: row.bonusType === "cash" ? ("cash" as const) : ("voucher" as const),
+    bonus: Number(row.bonus),
+  }));
 
   const rawReturnDays = text(formData, "return_visit_days");
   const returnVisitDays = Number(rawReturnDays);

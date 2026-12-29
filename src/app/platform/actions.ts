@@ -156,6 +156,7 @@ export async function createShopOnboardingAction(
       setup_completed: false,
       onboarding_status: "pending_profile",
       is_active: false,
+      topup_plans: [],
     })
     .select("id")
     .single();
