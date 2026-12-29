@@ -802,6 +802,29 @@
 - 修改：`src/app/page.module.css` 的 `.main` 上內距由 `calc(137px + safe-area)` 調整為 `calc(129px + safe-area)`、`.mainWithTags` 由 `181px` 調整為 `173px`（各減 8px），膠囊列／標籤列與第一排作品卡之間保留 8px 間距。
 - 驗證：`npm run lint`、`npm run build` 全部通過；production Headless Chrome（390×844 DPR2 已登入客人）量測膠囊列下緣至第一張作品卡上緣為 **8.2px**，截圖自檢自然不貼死；截圖存於 `.screenshots/m61-1/01-home-gap.png`（未加入 git）。無新增 migration。
 
+### M62 平台開通層（平台最高管理員 `/platform` 與單店後台 `/admin` 分離）
+- **架構**：平台最高管理員專用 `/platform`、`/platform/login`，使用獨立 `nuna_platform_session` cookie（HMAC 簽章、12h）與 `PLATFORM_ACCESS_CODE`／`PLATFORM_SESSION_SECRET`（未設定時 fallback `ADMIN_ACCESS_CODE`／`ADMIN_SESSION_SECRET`，但 session 與 cookie 仍完全分開，不與單店後台混切換）。一般用戶／未登入者造訪 `/admin`、`/platform` 一律由 `proxy.ts` 導回各登入頁，看不到後台。
+- **平台開通**：`/platform` 輸入店家名稱、收件 Email、LINE 官方帳號 ID（@開頭）、Channel Access Token、Channel Secret、LIFF ID；Token／Secret／LIFF 以 `encryptSecret` AES-256-GCM 加密寫入 `shops.line_messaging_token_enc`／`line_channel_secret_enc`／`line_liff_id_enc`；建立 `setup_completed=false`、`onboarding_status='pending_profile'`、`is_active=false` 的待開通店家。產生 16 碼去混淆一次性金鑰（顯示格式 `XXXX-XXXX-XXXX-XXXX`，只存 SHA-256 hash 於 `shop_activation_keys`，7 天有效），寄信只寄「店名＋一次性金鑰＋`/onboard?shop={shopId}` 登入連結」，不寄 token／secret（未設定 Resend 時介面顯示 skipped 並提示自行提供，仍不含 token）。
+- **客戶開通流程 `/onboard`**：LIFF LINE 登入（`/api/onboard/line` 驗 idToken 後設 `nuna_onboard_session` 30 分）→ 用店家自己的加密 token 呼叫 LINE friendship/profile API 檢查是否已加官方帳號好友（未通過只能看到加入好友按鈕與重新檢查；server action 再次後端驗好友，不能繞過）→ 輸入一次性金鑰（hash 比對、限 issued 未過期、原子 update 防重複使用，錯誤區分已使用／已失效／過期／不正確）→ 建立 `shop_admins` owner、發給店家 owner `nuna_admin_session`（含 shopId、role owner）與 path=/admin 的 `nuna_admin_context`（owner/edit=true）→ 新店家第一次進 `/admin/setup`，舊店家直接進 `/admin`。
+- **新後台首次設定 `/admin/setup`**：只有已驗證 owner 可進（平台檢視或已完成設定者導回 `/admin`）；填店家名稱、英文名、電話、地址、營業時間、公休日、聯絡 Email、主色／輔色／背景色，**無 LINE 官方帳號欄位**；送出更新 `setup_completed=true`、`onboarding_status='active'`、`is_active=true`、`onboarded_at`，`updateTag('shop-settings')`＋`updateTag('shop-settings:{shopId}')`＋revalidate，完成後進完整 `/admin` 首頁。
+- **平台進別店後台（唯讀／啟用編輯）**：平台店家列表「進入後台（預設唯讀）」POST `/api/platform/admin-view/enter` 設 `nuna_admin_context`（path=/admin、mode=platform、edit=false）；`/admin` 顯示平台檢視毛玻璃橫幅，唯讀時 proxy 對所有非 GET/HEAD/OPTIONS 請求回 403 JSON，layout 再以 `<fieldset disabled>` 包住內容；按「啟用編輯」POST `/api/platform/admin-view/edit` 才變 edit=true，可「切回唯讀」或「返回平台」（清 context），離開平台後失效。自己的店家 owner `nuna_admin_session` 直接 editable，不需啟用。單店密碼登入成功會清除殘留的 `/admin` platform context。
+- **多店資料範圍**：新增 `getAdminShopSettings()`（依 path=/admin context／admin session shopId 取店家，否則 fallback 主店家）與 `getShopSettingsById` 獨立 cache tag；後台 30 個頁面／actions 改用 `getAdminShopSettings`，並將 settings/actions、calendar/actions、portfolio/actions+data、staff/services/categories/logo/header/service-image 等直接查 `is_active=true` 的店家範圍改為目前後台店家；客人端 `getCurrentShopSettings()` 維持原快取不受影響。
+- **樣式**：平台登入、平台總覽／開通表單、`/onboard` 三步驟、`/admin/setup`、後台平台檢視橫幅全部沿用 M60 永久毛玻璃規範（`--glass-*` tokens、半透明底、backdrop-filter、細邊框），奶茶色主題、手機優先。
+- **清理與重跑步驟（測試／上線後）**：
+  1. 套用 migration：於 Supabase SQL Editor 執行 `supabase/migrations/20261229_0031_platform_onboarding.sql`（整份可重複執行，會補 `shops` 新欄位並建立 `shop_activation_keys`、`shop_admins`；既有店家自動 `setup_completed=true`、`onboarding_status='active'`）。**目前遠端 DB 尚未套用**，套用前 `/platform` 會顯示 migration 提示、開通店家會擋下。
+  2. 選配環境變數：`PLATFORM_ACCESS_CODE`、`PLATFORM_SESSION_SECRET`（未設 fallback 單店 `ADMIN_*`，建議正式環境分開設定）；寄信需 `RESEND_API_KEY`、`EMAIL_FROM`（未設則只顯示一次性金鑰不寄信）。
+  3. 清理測試店家（把 `{shop_id}` 換成測試 shop UUID；先確認再執行，FK 會 cascade 清金鑰與管理員）：
+     ```sql
+     select id, name, setup_completed, onboarding_status, is_active
+     from public.shops where id = '{shop_id}';
+     delete from public.shop_activation_keys where shop_id = '{shop_id}';
+     delete from public.shop_admins where shop_id = '{shop_id}';
+     delete from public.shops where id = '{shop_id}';
+     ```
+     同時清除瀏覽器 cookie：`nuna_platform_session`、`nuna_onboard_session`、`nuna_admin_session`，以及 path=/admin 的 `nuna_admin_context`（或各頁登出／返回平台）。
+  4. 重跑完整流程：重新執行 migration（安全）→ `/platform/login` 登入 → 開通新店家（記下一次性金鑰與 `/onboard?shop=...`）→ 無痕視窗開 `/onboard?shop=...` → LINE 登入 → 加官方帳號好友並重新檢查 → 輸入金鑰 → `/admin/setup` 填資料 → 自動進 `/admin`；再回 `/platform` 進同一店後台確認預設唯讀、POST 寫入 403、按啟用編輯後可編輯、返回平台後失效。測試後跑上方清理 SQL。金鑰已用過不可重用，要重測金鑰須重建店家或於 DB 將舊 key 設 `revoked` 後重新產生。
+- **驗證**：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過；production 站（第 3413 埠）Headless Chrome 截圖自檢 `.screenshots/m62/01-platform-login.png`～`07-admin-editable.png`（平台登入／平台總覽＋開通表單、onboard 步驟 1 LINE 登入／步驟 2 加好友檢查／步驟 3、後台平台檢視唯讀與已啟用編輯橫幅，皆為毛玻璃）；實測未登入 `/admin` 307 導 `/admin/login`、唯讀平台檢視 POST `/admin/settings` 回 403 JSON、`/api/platform/admin-view/edit`／`readonly` 303 並重設 context cookie、`/admin` 唯讀渲染含 `<fieldset disabled>`；以 mock LINE API＋簽章 `nuna_onboard_session` 驗證好友未加／已加兩步驟切換。因遠端 DB 尚未套用 migration，完整「開通→寄信→LINE 好友→金鑰→`/admin/setup`→完整 `/admin`」端到端需套用 SQL 後補驗。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -820,8 +843,10 @@
 - `supabase/migrations/20261223_0028_ecpay.sql`：店家綠界設定欄位（`ecpay_credit_enabled`／`ecpay_mode`／正式與測試分開的特店與加密金鑰欄位）與 `ecpay_transactions` 交易紀錄表（可重複執行）；**已套用**並完成 M50 端到端驗證。
 - `supabase/migrations/20261223_0029_customer_notify_prefs.sql`：`customers.notify_prefs` jsonb 通知偏好（booking／visit／promo，預設全開；可重複執行）；**已套用**。
 - `supabase/migrations/20261223_0030_line_connection.sql`：`shops.line_oa_id`（LINE 官方帳號 ID）與 `shops.line_messaging_token_enc`（Messaging API Access Token 密文；可重複執行）；**已套用**。
+- `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M62 平台開通層：新增平台最高管理員專用 `/platform`（獨立 session、與單店後台分離）、加密 LINE 憑證開通表單與一次性金鑰（只寄金鑰＋登入連結）、客戶 `/onboard` LINE 登入＋加好友檢查＋輸入金鑰、新店家 `/admin/setup` 首次填店家資料（無官帳欄位）完成後進完整 `/admin`；平台檢視別店後台預設唯讀、可啟用編輯，自己店主可直接編輯；全頁毛玻璃；migration `20261229_0031_platform_onboarding.sql` 附 SQL 且待套用（清理與重跑步驟見 M62 段落）；tsc／lint／build 與 7 張截圖自檢通過，完整端到端待套用 migration 後補驗。
 - M61.1 首頁瀑布流間距調整：膠囊列（含標籤列）與第一排作品卡之間由 16px 改為 8px（實測 8.2px），保留少量空氣；lint／build 與截圖自檢通過。
 - M61 首頁瀑布流間距：分類膠囊列（含標籤列）與第一排作品卡之間增加 16px 空氣（實測 16.2px），不再貼死；lint／build 與截圖自檢通過。
 - **設計規範（永久）：以後新增頁面或功能一律毛玻璃**（沿用 `globals.css` 的 `--glass-*` tokens：半透明底、`backdrop-filter`、細邊框，維持奶茶色主題與可讀性）。

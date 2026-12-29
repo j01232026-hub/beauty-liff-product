@@ -7,7 +7,7 @@ import {
   COMMISSION_CATEGORY_LABELS,
 } from "@/lib/commission";
 import { loadCommissionSetup } from "@/lib/commission-report";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import styles from "../commission.module.css";
 import {
   updateCommissionShopAction,
@@ -34,7 +34,7 @@ export default async function CommissionSettingsPage({
   const params = await searchParams;
   const notice = typeof params.notice === "string" && params.notice ? params.notice : null;
   const noticeType = params.type === "success" ? "success" : "error";
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
 
   const setup = shop ? await loadCommissionSetup(shop.id) : null;
 

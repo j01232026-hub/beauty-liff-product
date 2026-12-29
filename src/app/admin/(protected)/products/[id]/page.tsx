@@ -9,7 +9,7 @@ import {
   type ProductRecord,
   type ProductStockLog,
 } from "@/lib/products";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import ProductForm from "../product-form";
 import styles from "../products.module.css";
@@ -25,7 +25,7 @@ export default async function AdminEditProductPage({
   await connection();
   await requireAdmin();
   const { id } = await params;
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   const supabase = getSupabaseAdmin();
 
   let product: ProductRecord | null = null;

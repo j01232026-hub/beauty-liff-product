@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-auth";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   WAITLIST_ENTRY_SELECT,
@@ -21,7 +21,7 @@ async function loadContext() {
   await requireAdmin();
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false as const, error: "尚未設定 Supabase 環境變數。" };
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) return { ok: false as const, error: "找不到目前店家資料。" };
   return { ok: true as const, supabase, shop };
 }

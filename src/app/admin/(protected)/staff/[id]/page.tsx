@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import StaffEditForm, {
   type ServiceGroupOption,
@@ -42,13 +43,8 @@ export default async function AdminStaffEditPage({
     );
   }
 
-  const { data: shop } = await supabase
-    .from("shops")
-    .select("id, name")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const settings = await getAdminShopSettings();
+  const shop = settings ? { id: settings.id, name: settings.name } : null;
 
   if (!shop) {
     return (

@@ -5,7 +5,7 @@ import {
   PRODUCT_MIGRATION_HINT,
   type ProductRecord,
 } from "@/lib/products";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import ProductsManager from "./products-manager";
 import styles from "./products.module.css";
@@ -36,7 +36,7 @@ export default async function AdminProductsPage({
   const notice = firstParam(params.notice);
 
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   let products: ProductRecord[] = [];
   let loadError: string | null = null;
 

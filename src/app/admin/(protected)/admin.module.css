@@ -12,6 +12,88 @@
     "Times New Roman", serif;
 }
 
+/* 平台最高管理員檢視別店後台：唯讀／編輯提示（毛玻璃） */
+.platformBanner {
+  max-width: 1120px;
+  margin: 0 auto 8px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: color-mix(in srgb, var(--brand-soft) 26%, var(--glass-bg));
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: var(--glass-highlight);
+}
+
+.platformBannerEditable {
+  background: color-mix(in srgb, var(--cat-2) 20%, var(--glass-bg));
+}
+
+.platformBannerText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.5;
+}
+
+.platformBannerText strong {
+  font-size: 14px;
+  color: var(--brand);
+  letter-spacing: 0.04em;
+}
+
+.platformBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.platformEnableButton,
+.platformSecondaryButton {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.platformEnableButton {
+  color: #ffffff;
+  background: var(--glass-brand-bg);
+  border: 1px solid color-mix(in srgb, #ffffff 30%, transparent);
+}
+
+.platformEnableButton:hover {
+  background: var(--glass-brand-bg-hover);
+}
+
+.platformSecondaryButton {
+  color: var(--color-cocoa);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+}
+
+.platformSecondaryButton:hover {
+  background: var(--glass-bg-hover);
+}
+
+.readOnlyFieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
 /* 後台表頭：店家 Logo＋店名＋管理後台＋登出膠囊（毛玻璃） */
 .header {
   padding: 12px 16px 8px;

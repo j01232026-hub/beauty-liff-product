@@ -9,7 +9,7 @@ import {
   getMonthlyLineUsage,
   type NotificationQueueKind,
 } from "@/lib/line-queue";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import PendingNotificationsClient from "./pending-notifications-client";
 import type {
@@ -54,7 +54,7 @@ export default async function AdminNotificationsPage() {
   await requireAdmin();
 
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   const messaging = getLineMessagingConfig();
 
   if (!supabase || !shop) {

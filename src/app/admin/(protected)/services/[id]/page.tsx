@@ -6,6 +6,7 @@ import {
   getAdminCategoryPathText,
   type AdminCategoryRow,
 } from "@/lib/service-admin";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   deleteServiceAction,
@@ -48,15 +49,10 @@ export default async function ServiceEditPage({
     loadError =
       "尚未設定 Supabase 環境變數（NEXT_PUBLIC_SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY）。";
   } else {
-    const { data: shop, error: shopError } = await supabase
-      .from("shops")
-      .select("id")
-      .eq("is_active", true)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
+    const settings = await getAdminShopSettings();
+    const shop = settings ? { id: settings.id } : null;
 
-    if (shopError || !shop) {
+    if (!shop) {
       loadError = "目前無法讀取店家資料，請確認資料庫已建立並執行種子資料。";
     } else {
       const [serviceResult, categoriesResult] = await Promise.all([

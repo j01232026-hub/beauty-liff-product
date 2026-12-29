@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { ADMIN_CONTEXT_MAX_AGE, ADMIN_CONTEXT_COOKIE, ADMIN_CONTEXT_PATH, createAdminContextToken } from "@/lib/admin-context";
+import { isPlatformAuthenticated } from "@/lib/platform-auth";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+
+export async function POST(request: Request) {
+  if (!(await isPlatformAuthenticated())) {
+    return NextResponse.redirect(new URL("/platform/login", request.url), 303);
+  }
+  const secret = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (!secret) {
+    return NextResponse.redirect(new URL("/platform?error=config", request.url), 303);
+  }
+  const formData = await request.formData();
+  const shopId = String(formData.get("shopId") ?? "").trim();
+  const supabase = getSupabaseAdmin();
+  if (!shopId || !supabase) {
+    return NextResponse.redirect(new URL("/platform?error=shop", request.url), 303);
+  }
+  const { data: shop } = await supabase
+    .from("shops")
+    .select("id")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (!shop) {
+    return NextResponse.redirect(new URL("/platform?error=shop", request.url), 303);
+  }
+
+  const response = NextResponse.redirect(new URL("/admin", request.url), 303);
+  response.cookies.set(
+    ADMIN_CONTEXT_COOKIE,
+    createAdminContextToken(secret, {
+      shopId,
+      mode: "platform",
+      edit: false,
+    }),
+    {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: ADMIN_CONTEXT_PATH,
+      maxAge: ADMIN_CONTEXT_MAX_AGE,
+    },
+  );
+  return response;
+}

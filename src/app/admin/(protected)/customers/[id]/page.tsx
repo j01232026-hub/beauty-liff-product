@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { isoToTaipeiParts, todayInTaipei } from "@/lib/calendar";
 import { loadCourseServices } from "@/lib/course";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   ENTITLEMENT_KIND_LABELS,
@@ -105,7 +105,7 @@ export default async function CustomerDetailPage({
       : null;
 
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
 
   if (!supabase || !shop) {
     return (

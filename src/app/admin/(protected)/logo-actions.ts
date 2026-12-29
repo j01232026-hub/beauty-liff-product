@@ -1,7 +1,7 @@
 "use server";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { uploadShopLogoFile } from "@/lib/shop-logo";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -9,16 +9,9 @@ export type ShopLogoUploadActionResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
 
-async function getShopId(supabase: SupabaseClient): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("shops")
-    .select("id")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error || !data) return null;
-  return data.id as string;
+async function getShopId(): Promise<string | null> {
+  const settings = await getAdminShopSettings();
+  return settings?.id ?? null;
 }
 
 export async function uploadShopLogoAction(
@@ -38,7 +31,7 @@ export async function uploadShopLogoAction(
     return { ok: false, error: "沒有收到 Logo 圖片檔案，請重新選擇。" };
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     return { ok: false, error: "找不到目前店家資料，無法上傳 Logo。" };
   }

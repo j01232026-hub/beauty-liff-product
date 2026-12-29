@@ -8,6 +8,7 @@ import {
   deleteServiceImageByUrl,
   parseServiceImageField,
 } from "@/lib/service-images";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { ServiceFormState } from "./form-state";
 
@@ -54,17 +55,9 @@ function checkAmount(
   return null;
 }
 
-async function getShopId(supabase: SupabaseClient): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("shops")
-    .select("id")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error || !data) return null;
-  return data.id as string;
+async function getShopId(): Promise<string | null> {
+  const settings = await getAdminShopSettings();
+  return settings?.id ?? null;
 }
 
 async function nextSortOrderInCategory(
@@ -347,7 +340,7 @@ export async function createServiceAction(
     return { error: "尚未設定 Supabase 環境變數，無法儲存。" };
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     return { error: "找不到目前店家資料，請確認資料庫已有店家。" };
   }
@@ -412,7 +405,7 @@ export async function updateServiceAction(
     return { error: "尚未設定 Supabase 環境變數，無法儲存。" };
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     return { error: "找不到目前店家資料，請確認資料庫已有店家。" };
   }
@@ -528,7 +521,7 @@ export async function deleteServiceAction(formData: FormData): Promise<void> {
     redirectToList("error", "尚未設定 Supabase 環境變數，無法刪除。", returnCategory);
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     redirectToList(
       "error",

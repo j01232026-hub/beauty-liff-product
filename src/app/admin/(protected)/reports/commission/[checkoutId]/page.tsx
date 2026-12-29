@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { loadCommissionCheckoutDetail } from "@/lib/commission-report";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import styles from "../commission.module.css";
 
 export const instant = false;
@@ -24,7 +24,7 @@ export default async function CommissionDetailPage({
   await requireAdmin();
 
   const { checkoutId } = await params;
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) notFound();
 
   const result = await loadCommissionCheckoutDetail(shop.id, checkoutId);

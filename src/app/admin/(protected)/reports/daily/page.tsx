@@ -16,7 +16,7 @@ import {
   type DepositOverpaymentDisposition,
   type DepositRefundMethod,
 } from "@/lib/deposit-overpayment";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   PAYMENT_METHODS,
@@ -114,7 +114,7 @@ export default async function DailyReportPage({
     : selectedDate;
 
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
 
   if (!supabase || !shop) {
     return (

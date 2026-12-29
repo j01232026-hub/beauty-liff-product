@@ -5,24 +5,38 @@ export const ADMIN_SESSION_COOKIE = "nuna_admin_session";
 // 7 天（秒）
 export const ADMIN_SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 
-export function createSessionToken(secret: string): string {
-  const payload = Buffer.from(
-    JSON.stringify({ exp: Date.now() + ADMIN_SESSION_MAX_AGE * 1000 }),
-  ).toString("base64url");
+export type AdminSessionPayload = {
+  exp: number;
+  shopId?: string;
+  role?: "owner";
+};
+
+export function createSessionToken(
+  secret: string,
+  options?: { shopId?: string; role?: "owner" },
+): string {
+  const payloadData: AdminSessionPayload = {
+    exp: Date.now() + ADMIN_SESSION_MAX_AGE * 1000,
+    ...(options?.shopId ? { shopId: options.shopId } : {}),
+    ...(options?.role ? { role: options.role } : {}),
+  };
+  const payload = Buffer.from(JSON.stringify(payloadData)).toString(
+    "base64url",
+  );
   const signature = createHmac("sha256", secret)
     .update(payload)
     .digest("base64url");
   return `${payload}.${signature}`;
 }
 
-export function verifySessionToken(
+export function readSessionTokenPayload(
   token: string | undefined,
   secret: string,
-): boolean {
-  if (!token || !secret) return false;
+): AdminSessionPayload | null {
+  if (!token || !secret) return null;
 
   const parts = token.split(".");
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
 
   const [payload, signature] = parts;
   const expected = createHmac("sha256", secret).update(payload).digest();
@@ -31,15 +45,29 @@ export function verifySessionToken(
     provided.length !== expected.length ||
     !timingSafeEqual(provided, expected)
   ) {
-    return false;
+    return null;
   }
 
   try {
     const data = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8"),
-    ) as { exp?: unknown };
-    return typeof data.exp === "number" && data.exp > Date.now();
+    ) as { exp?: unknown; shopId?: unknown; role?: unknown };
+    if (typeof data.exp !== "number" || data.exp <= Date.now()) return null;
+    return {
+      exp: data.exp,
+      ...(typeof data.shopId === "string" && data.shopId
+        ? { shopId: data.shopId }
+        : {}),
+      ...(data.role === "owner" ? { role: "owner" as const } : {}),
+    };
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function verifySessionToken(
+  token: string | undefined,
+  secret: string,
+): boolean {
+  return readSessionTokenPayload(token, secret) !== null;
 }

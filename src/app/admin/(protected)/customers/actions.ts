@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   WALLET_ACCOUNT_LABELS,
@@ -53,7 +53,7 @@ export async function updateCustomerAction(
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) return { ok: false, error: "找不到目前店家資料。" };
 
   const customerId =
@@ -121,7 +121,7 @@ export async function adjustWalletAction(
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) return { ok: false, error: "找不到目前店家資料。" };
 
   const customerId =

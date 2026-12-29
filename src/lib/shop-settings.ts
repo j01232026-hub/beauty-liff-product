@@ -64,6 +64,7 @@ export type ShopSettings = {
   productWallEnabled: boolean;
   commissionDefaultRate: number;
   commissionEnabled: boolean;
+  setupCompleted: boolean;
 };
 
 type Row = Record<string, unknown>;
@@ -192,6 +193,7 @@ function mapRow(row: Row): ShopSettings {
         : 30;
     })(),
     commissionEnabled: row.commission_enabled !== false,
+    setupCompleted: row.setup_completed !== false,
   };
 }
 
@@ -293,5 +295,25 @@ export async function loadShopSettings(
   const base = await loadShopSettingsBase(supabase);
   if (!base) return null;
   const lineOaId = await loadLineOaId(supabase, base.id);
+  return { ...base, lineOaId };
+}
+
+// 指定店家（平台開通後的新店家或平台檢視的別店）
+export async function loadShopSettingsById(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<ShopSettings | null> {
+  if (!shopId) return null;
+  const { data, error } = await supabase
+    .from("shops")
+    .select("*")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as Row;
+  const base = mapRow(row);
+  const lineOaId =
+    parseLineOaIdFromValue(row.line_oa_id) ||
+    parseLineOaIdFromValue(row.line_oa_url);
   return { ...base, lineOaId };
 }

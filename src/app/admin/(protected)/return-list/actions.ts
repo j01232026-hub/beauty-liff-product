@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { scheduleReturnReminderNotification } from "@/lib/notifications";
 import { loadReturnCards, type ReturnReason } from "@/lib/return-list";
 import type { ShopSettings } from "@/lib/shop-settings";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -21,7 +21,7 @@ async function getReturnContext(): Promise<ReturnContext> {
   if (!supabase) {
     return { ok: false, error: "尚未設定 Supabase 環境變數。" };
   }
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) {
     return { ok: false, error: "目前無法讀取店家設定。" };
   }

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { decryptSecret, encryptSecret } from "@/lib/secret-crypto";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   ECPAY_MIGRATION_HINT,
@@ -40,7 +40,7 @@ export async function saveEcpaySettingsAction(
   const newIv = String(input.hashIv ?? "").trim();
   const testMerchantId = ecpayTestMerchantId();
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) {
     return { ok: false, error: "找不到店家資料，請稍後再試。" };
   }

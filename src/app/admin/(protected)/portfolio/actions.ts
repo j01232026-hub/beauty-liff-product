@@ -17,6 +17,7 @@ import {
   normalizePortfolioImages,
   type PortfolioImage,
 } from "@/lib/portfolio";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type {
   PortfolioActionResult,
@@ -175,16 +176,9 @@ async function ensureAdmin(): Promise<void> {
   }
 }
 
-async function getShopId(supabase: SupabaseClient): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("shops")
-    .select("id")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error || !data) return null;
-  return data.id as string;
+async function getShopId(): Promise<string | null> {
+  const settings = await getAdminShopSettings();
+  return settings?.id ?? null;
 }
 
 function revalidatePortfolio(itemId?: string) {
@@ -288,7 +282,7 @@ export async function uploadPortfolioImageAction(
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const fileValue = formData.get("file");
@@ -395,7 +389,7 @@ export async function uploadPortfolioItemImageAction(
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const itemIdValue = formData.get("id");
@@ -508,7 +502,7 @@ export async function removePortfolioItemImageAction(input: {
 
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const state = await loadPhotoState(supabase, shopId, input.id);
@@ -567,7 +561,7 @@ export async function setPortfolioCoverAction(input: {
 
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const state = await loadPhotoState(supabase, shopId, input.id);
@@ -621,7 +615,7 @@ export async function updatePortfolioItemAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const { data: existing } = await supabase
@@ -770,7 +764,7 @@ export async function addPortfolioCustomTagAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const name =
@@ -833,7 +827,7 @@ export async function deletePortfolioItemAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const { data: existing } = await supabase

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   ECPAY_MIGRATION_HINT,
@@ -18,7 +18,7 @@ export default async function EcpaySettingsPage() {
   await connection();
   await requireAdmin();
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   let settings: EcpaySettingsPublic | null = null;
   let loadError: string | null = null;
   if (!shop) {

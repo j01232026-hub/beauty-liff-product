@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { loadCheckoutProducts } from "@/lib/products";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { pickOwnerStaffId } from "@/lib/commission";
 import CheckoutForm, { type CheckoutInitialItem } from "../checkout-form";
@@ -15,7 +15,7 @@ export default async function QuickCheckoutPage() {
   await requireAdmin();
 
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
 
   if (!supabase || !shop) {
     return (

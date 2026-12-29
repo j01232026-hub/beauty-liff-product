@@ -30,7 +30,7 @@ import {
   isMissingProductsError,
   PRODUCT_MIGRATION_HINT,
 } from "@/lib/products";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   scheduleCheckoutNotifications,
@@ -468,7 +468,7 @@ export async function createCheckoutAction(
     return { ok: false, error: "尚未設定 Supabase 環境變數。" };
   }
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) {
     return { ok: false, error: "找不到目前店家資料。" };
   }
@@ -1491,7 +1491,7 @@ export async function voidCheckoutAction(input: {
     return { ok: false, error: "尚未設定 Supabase 環境變數。" };
   }
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) {
     return { ok: false, error: "找不到目前店家資料。" };
   }

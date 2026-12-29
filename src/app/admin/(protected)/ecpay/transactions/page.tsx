@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { taipeiDayRange, todayInTaipei } from "@/lib/calendar";
 import { isMissingEcpayError } from "@/lib/ecpay-server";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import styles from "../ecpay.module.css";
 
@@ -56,7 +56,7 @@ export default async function EcpayTransactionsPage() {
   await connection();
   await requireAdmin();
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   let transactions: EcpayTxRow[] = [];
   let appointmentsById = new Map<string, { service_name: string | null }>();
   let testTotalToday = 0;

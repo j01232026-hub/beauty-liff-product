@@ -1,10 +1,10 @@
 "use server";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { timeToMinutes } from "@/lib/calendar";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 export type StaffActionResult = { ok: true } | { ok: false; error: string };
@@ -15,16 +15,9 @@ async function ensureAdmin(): Promise<void> {
   }
 }
 
-async function getShopId(supabase: SupabaseClient): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("shops")
-    .select("id")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error || !data) return null;
-  return data.id as string;
+async function getShopId(): Promise<string | null> {
+  const settings = await getAdminShopSettings();
+  return settings?.id ?? null;
 }
 
 function revalidateStaff(staffId: string) {
@@ -42,7 +35,7 @@ export async function createStaffAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const name = input.name.trim();
@@ -85,7 +78,7 @@ export async function saveStaffAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const { data: staff } = await supabase
@@ -252,7 +245,7 @@ export async function deactivateStaffAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const { data: staff } = await supabase

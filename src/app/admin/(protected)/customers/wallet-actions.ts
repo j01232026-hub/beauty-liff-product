@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { loadCourseServices } from "@/lib/course";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { scheduleWalletChangeNotification } from "@/lib/notifications";
 import {
@@ -143,7 +143,7 @@ export async function createWalletSaleAction(
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) return { ok: false, error: "找不到目前店家資料。" };
 
   const customerId =

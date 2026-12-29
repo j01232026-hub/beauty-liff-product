@@ -22,6 +22,7 @@ import {
   resolveLogoPalette,
   type ShopLogoSource,
 } from "@/lib/shop-logo";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   DEFAULT_THEME,
@@ -79,14 +80,16 @@ export async function updateShopSettingsAction(
     return { error: "尚未設定 Supabase 環境變數，無法儲存。" };
   }
 
+  const adminSettings = await getAdminShopSettings();
+  if (!adminSettings) {
+    return { error: "找不到目前店家資料，請確認資料庫已有店家。" };
+  }
   const { data: shop, error: shopError } = await supabase
     .from("shops")
     .select(
       "id, theme_color, accent_color, background_color, category_colors, logo_url, logo_source, logo_builtin, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
     )
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
+    .eq("id", adminSettings.id)
     .maybeSingle();
 
   if (shopError) {

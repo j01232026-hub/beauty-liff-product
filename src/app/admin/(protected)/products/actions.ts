@@ -11,7 +11,7 @@ import {
   uploadProductImage,
   type ProductRecord,
 } from "@/lib/products";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 const OPERATOR = "管理員";
@@ -52,7 +52,7 @@ export async function uploadProductImageAction(
     return { ok: false, error: "登入已逾時，請重新登入後再上傳。" };
   }
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!supabase || !shop) {
     return { ok: false, error: "尚未設定 Supabase 環境或店家資料。" };
   }
@@ -72,7 +72,7 @@ export async function saveProductAction(
     return { ok: false, error: "登入已逾時，請重新登入後再試。" };
   }
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!supabase || !shop) {
     return { ok: false, error: "尚未設定 Supabase 環境或店家資料。" };
   }
@@ -258,7 +258,7 @@ export async function setProductActiveAction(input: {
     return { ok: false, error: "登入已逾時，請重新登入後再試。" };
   }
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!supabase || !shop) return { ok: false, error: "尚未設定 Supabase 環境或店家資料。" };
   const id = typeof input.id === "string" ? input.id.trim() : "";
   if (!id) return { ok: false, error: "缺少商品編號。" };
@@ -288,7 +288,7 @@ export async function deleteProductAction(input: {
     return { ok: false, error: "登入已逾時，請重新登入後再試。" };
   }
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!supabase || !shop) return { ok: false, error: "尚未設定 Supabase 環境或店家資料。" };
   const id = typeof input.id === "string" ? input.id.trim() : "";
   if (!id) return { ok: false, error: "缺少商品編號。" };

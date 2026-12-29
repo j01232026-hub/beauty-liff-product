@@ -11,7 +11,7 @@ import {
   taipeiLocalToIso,
   todayInTaipei,
 } from "@/lib/calendar";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import AdminNav from "./admin-nav";
 import styles from "./admin-overview.module.css";
@@ -59,7 +59,7 @@ export default async function AdminPage() {
   await requireAdmin();
 
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
 
   if (!supabase || !shop) {
     return (

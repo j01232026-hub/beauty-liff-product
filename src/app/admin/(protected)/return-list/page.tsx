@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { loadReturnCards } from "@/lib/return-list";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import ReturnListClient, { type ReturnListCard } from "./return-list-client";
 import styles from "./return-list.module.css";
@@ -21,7 +21,7 @@ export default async function AdminReturnListPage() {
     loadError =
       "尚未設定 Supabase 環境變數（NEXT_PUBLIC_SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY）。";
   } else {
-    const shop = await getCurrentShopSettings();
+    const shop = await getAdminShopSettings();
     if (!shop) {
       loadError = "目前無法讀取店家資料，請確認資料庫已建立並執行 migration。";
     } else {

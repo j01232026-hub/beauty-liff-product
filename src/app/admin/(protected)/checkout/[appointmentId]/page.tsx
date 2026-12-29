@@ -5,7 +5,7 @@ import { isPeakDate } from "@/lib/deposit";
 import { getDepositCreditBalance } from "@/lib/deposit-overpayment";
 import { isTestOnlyEcpayDeposit } from "@/lib/ecpay-server";
 import { loadCheckoutProducts } from "@/lib/products";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { pickOwnerStaffId } from "@/lib/commission";
 import {
@@ -65,7 +65,7 @@ export default async function AppointmentCheckoutPage({
 
   const { appointmentId } = await params;
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
 
   if (!supabase || !shop) {
     return (

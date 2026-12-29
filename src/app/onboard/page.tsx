@@ -1,0 +1,167 @@
+import { connection } from "next/server";
+import { cookies } from "next/headers";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getLineLoginConfig } from "@/lib/line-config";
+import {
+  ONBOARD_SESSION_COOKIE,
+  getOnboardSessionSecret,
+  verifyOnboardSessionToken,
+} from "@/lib/onboard-session";
+import {
+  buildOaAddFriendUrl,
+  verifyLineUserFollowsShop,
+} from "@/lib/platform-onboarding";
+import OnboardFlow from "./onboard-flow";
+import styles from "./onboard.module.css";
+
+export const instant = false;
+
+type OnboardShop = {
+  id: string;
+  name: string;
+  line_oa_id: string | null;
+  line_oa_url: string | null;
+  owner_email: string | null;
+  owner_line_user_id: string | null;
+  setup_completed: boolean | null;
+  onboarding_status: string | null;
+};
+
+export default async function OnboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shop?: string }>;
+}) {
+  await connection();
+  const params = await searchParams;
+  const shopId = typeof params.shop === "string" ? params.shop.trim() : "";
+
+  const supabase = getSupabaseAdmin();
+  if (!shopId || !supabase) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.card}>
+          <div className={styles.header}>
+            <p className={`${styles.brandEn} ${styles.serif}`}>NUNA ONBOARDING</p>
+            <h1 className={`${styles.title} ${styles.serif}`}>後台開通</h1>
+            <p className={styles.subtitle}>
+              請使用平台寄到 Email 的專屬登入連結開啟本頁，連結會帶有店家資訊。
+            </p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const extended = await supabase
+    .from("shops")
+    .select(
+      "id, name, line_oa_id, line_oa_url, owner_email, owner_line_user_id, setup_completed, onboarding_status",
+    )
+    .eq("id", shopId)
+    .maybeSingle();
+
+  // 尚未套用平台開通 migration 時仍可讀舊欄位，維持開通頁基本顯示
+  let shopData: OnboardShop | null = extended.data
+    ? (extended.data as OnboardShop)
+    : null;
+  let shopError = extended.error;
+  if (shopError) {
+    const legacy = await supabase
+      .from("shops")
+      .select("id, name, line_oa_id, line_oa_url, contact_email")
+      .eq("id", shopId)
+      .maybeSingle();
+    if (!legacy.error && legacy.data) {
+      const row = legacy.data as {
+        id: string;
+        name: string;
+        line_oa_id: string | null;
+        line_oa_url: string | null;
+        contact_email: string | null;
+      };
+      shopData = {
+        ...row,
+        owner_email: row.contact_email,
+        owner_line_user_id: null,
+        setup_completed: true,
+        onboarding_status: null,
+      };
+      shopError = null;
+    }
+  }
+
+  if (shopError || !shopData) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.card}>
+          <div className={styles.header}>
+            <p className={`${styles.brandEn} ${styles.serif}`}>NUNA ONBOARDING</p>
+            <h1 className={`${styles.title} ${styles.serif}`}>找不到開通店家</h1>
+            <p className={styles.subtitle}>
+              連結可能已失效，請確認 Email 中的登入連結或聯絡平台管理員。
+            </p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+  const shop = shopData as OnboardShop;
+
+  const onboardSecret = getOnboardSessionSecret();
+  const cookieStore = await cookies();
+  const onboardUser = onboardSecret
+    ? verifyOnboardSessionToken(
+        cookieStore.get(ONBOARD_SESSION_COOKIE)?.value,
+        onboardSecret,
+      )
+    : null;
+
+  let friendStatus:
+    | { ok: true; following: boolean }
+    | { ok: false; error: string }
+    | null = null;
+  if (onboardUser) {
+    friendStatus = await verifyLineUserFollowsShop(
+      supabase,
+      shop.id,
+      onboardUser.lineUserId,
+    );
+  }
+
+  const lineConfig = getLineLoginConfig();
+  const oaAddFriendUrl = shop.line_oa_url?.trim()
+    ? shop.line_oa_url.trim()
+    : buildOaAddFriendUrl(shop.line_oa_id ?? "");
+  const setupCompleted = shop.setup_completed !== false;
+  const isOwner = Boolean(
+    onboardUser &&
+      shop.owner_line_user_id &&
+      shop.owner_line_user_id === onboardUser.lineUserId,
+  );
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.card}>
+        <div className={styles.header}>
+          <p className={`${styles.brandEn} ${styles.serif}`}>NUNA ONBOARDING</p>
+          <h1 className={`${styles.title} ${styles.serif}`}>店家後台開通</h1>
+          <p className={styles.shopName}>{shop.name}</p>
+        </div>
+        <OnboardFlow
+          shopId={shop.id}
+          shopName={shop.name}
+          oaAddFriendUrl={oaAddFriendUrl}
+          ownerEmail={shop.owner_email ?? ""}
+          liffId={lineConfig.liffId}
+          liffSdkUrl={lineConfig.liffSdkUrl}
+          lineLoginEnabled={lineConfig.enabled}
+          onboardUser={onboardUser}
+          friendStatus={friendStatus}
+          setupCompleted={setupCompleted}
+          isOwner={isOwner}
+        />
+      </div>
+    </main>
+  );
+}

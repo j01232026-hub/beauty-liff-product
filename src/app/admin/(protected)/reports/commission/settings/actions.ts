@@ -9,7 +9,7 @@ import {
   isValidCommissionRate,
   type CommissionCategoryKey,
 } from "@/lib/commission";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 function isMissingCommissionError(error: {
@@ -39,7 +39,7 @@ function redirectNotice(
 export async function updateCommissionShopAction(formData: FormData) {
   if (!(await isAdminAuthenticated())) redirect("/admin/login");
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!supabase || !shop) {
     redirectNotice("", "error", "找不到目前店家資料，請稍後再試。");
   }
@@ -82,7 +82,7 @@ export async function updateCommissionShopAction(formData: FormData) {
 export async function updateStaffCommissionRatesAction(formData: FormData) {
   if (!(await isAdminAuthenticated())) redirect("/admin/login");
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!supabase || !shop) {
     redirectNotice("", "error", "找不到目前店家資料，請稍後再試。");
   }

@@ -8,6 +8,7 @@ import {
   deleteServiceImageByUrl,
   parseServiceImageField,
 } from "@/lib/service-images";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 type NoticeType = "success" | "error";
@@ -58,17 +59,9 @@ async function ensureAdmin(): Promise<void> {
   }
 }
 
-async function getShopId(supabase: SupabaseClient): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("shops")
-    .select("id")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error || !data) return null;
-  return data.id as string;
+async function getShopId(): Promise<string | null> {
+  const settings = await getAdminShopSettings();
+  return settings?.id ?? null;
 }
 
 async function loadCategories(
@@ -167,7 +160,7 @@ export async function createCategoryAction(formData: FormData): Promise<void> {
     back("error", "尚未設定 Supabase 環境變數，無法儲存。");
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     back("error", "找不到目前店家資料，請確認資料庫已有店家。");
   }
@@ -247,7 +240,7 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
     back("error", "尚未設定 Supabase 環境變數，無法儲存。");
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     back("error", "找不到目前店家資料，請確認資料庫已有店家。");
   }
@@ -363,7 +356,7 @@ export async function moveCategoryAction(formData: FormData): Promise<void> {
     back("error", "尚未設定 Supabase 環境變數，無法儲存。");
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     back("error", "找不到目前店家資料，請確認資料庫已有店家。");
   }
@@ -447,7 +440,7 @@ export async function deleteCategoryAction(formData: FormData): Promise<void> {
     back("error", "尚未設定 Supabase 環境變數，無法儲存。");
   }
 
-  const shopId = await getShopId(supabase);
+  const shopId = await getShopId();
   if (!shopId) {
     back("error", "找不到目前店家資料，請確認資料庫已有店家。");
   }

@@ -6,6 +6,7 @@ import {
   type PortfolioImage,
 } from "@/lib/portfolio";
 import { formatPortfolioPrice } from "@/lib/portfolio-price";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type {
   PortfolioCategoryOption,
@@ -70,55 +71,17 @@ export async function loadPortfolioAdminData(): Promise<PortfolioAdminData> {
     return result;
   }
 
-  const fetchShop = (withCustomTags: boolean) =>
-    supabase
-      .from("shops")
-      .select(withCustomTags ? "id, name, portfolio_custom_tags" : "id, name")
-      .eq("is_active", true)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-  type AdminShopRow = {
-    id: string;
-    name: string;
-    portfolio_custom_tags?: unknown;
-  };
-  let shop: AdminShopRow | null = null;
-  let shopError: QueryError = null;
-  const shopExtended = (await fetchShop(true)) as {
-    data: AdminShopRow | null;
-    error: QueryError;
-  };
-  if (!shopExtended.error) {
-    shop = shopExtended.data;
-    shopError = null;
-  } else if (isMissingColumnError(shopExtended.error)) {
-    const shopLegacy = (await fetchShop(false)) as {
-      data: AdminShopRow | null;
-      error: QueryError;
-    };
-    shop = shopLegacy.data;
-    shopError = shopLegacy.error;
-  } else {
-    shopError = shopExtended.error;
-  }
-
-  if (shopError || !shop) {
+  const settings = await getAdminShopSettings();
+  if (!settings) {
     result.loadError = "目前無法讀取店家資料，請確認資料庫已建立並執行種子資料。";
     return result;
   }
+  const shop = { id: settings.id, name: settings.name };
 
-  result.shopName = String(shop.name);
-  result.customTags = Array.isArray(shop.portfolio_custom_tags)
-    ? Array.from(
-        new Set(
-          shop.portfolio_custom_tags
-            .map((tag) => (typeof tag === "string" ? tag.trim() : ""))
-            .filter(Boolean),
-        ),
-      )
-    : [];
+  result.shopName = String(settings.name);
+  result.customTags = Array.from(
+    new Set(settings.portfolioCustomTags.map((tag) => tag.trim()).filter(Boolean)),
+  );
 
   const fetchPortfolio = (select: string) =>
     supabase

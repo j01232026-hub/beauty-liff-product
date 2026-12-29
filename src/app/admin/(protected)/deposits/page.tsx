@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { normalizeDepositStatus } from "@/lib/deposit";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import DepositsClient, { type DepositCardItem } from "./deposits-client";
 import styles from "./deposits.module.css";
@@ -38,7 +38,7 @@ export default async function AdminDepositsPage() {
   await requireAdmin();
 
   const supabase = getSupabaseAdmin();
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
 
   if (!supabase || !shop) {
     return (

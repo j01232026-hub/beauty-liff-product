@@ -17,7 +17,7 @@ import {
   type WorkingHourRow,
 } from "@/lib/calendar";
 import { formatServicePrice } from "@/lib/price-format";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import CalendarView from "./calendar-view";
 import styles from "./calendar.module.css";
@@ -54,7 +54,7 @@ export default async function AdminCalendarPage({
     );
   }
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   if (!shop) {
     return (
       <div className={styles.page}>

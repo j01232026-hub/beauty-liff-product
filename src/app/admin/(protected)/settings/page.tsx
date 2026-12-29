@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { loadLineConnectionPublic } from "@/lib/line-connection-server";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import SettingsForm from "./settings-form";
 import styles from "./settings.module.css";
@@ -25,7 +25,7 @@ export default async function AdminSettingsPage({
   const noticeType = params.type === "success" ? "success" : "error";
 
   const supabase = getSupabaseAdmin();
-  const settings = await getCurrentShopSettings();
+  const settings = await getAdminShopSettings();
   const loadedLineConnection =
     supabase && settings
       ? await loadLineConnectionPublic(supabase, settings.id)

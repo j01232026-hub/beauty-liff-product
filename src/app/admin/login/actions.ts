@@ -8,6 +8,10 @@ import {
   ADMIN_SESSION_MAX_AGE,
   createSessionToken,
 } from "@/lib/admin-session";
+import {
+  ADMIN_CONTEXT_COOKIE,
+  ADMIN_CONTEXT_PATH,
+} from "@/lib/admin-context";
 
 export type LoginState = {
   error: string | null;
@@ -47,6 +51,8 @@ export async function loginAction(
     path: "/",
     maxAge: ADMIN_SESSION_MAX_AGE,
   });
+  // 清除殘留的平台檢視別店 context，單店管理員一律回到自己的店家
+  cookieStore.delete({ name: ADMIN_CONTEXT_COOKIE, path: ADMIN_CONTEXT_PATH });
 
   redirect("/admin");
 }

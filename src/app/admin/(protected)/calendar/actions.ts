@@ -13,6 +13,7 @@ import {
   computeCancelDepositUpdate,
   waiveAppointmentDeposit,
 } from "@/lib/deposit-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { offerNextWaitlistForReleasedSlot } from "@/lib/waitlist-server";
 import {
@@ -34,17 +35,9 @@ async function requireAdminOrRedirect() {
   }
 }
 
-async function getCurrentShopId(
-  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
-): Promise<string | null> {
-  const { data } = await supabase
-    .from("shops")
-    .select("id")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  return data?.id ?? null;
+async function getCurrentShopId(): Promise<string | null> {
+  const settings = await getAdminShopSettings();
+  return settings?.id ?? null;
 }
 
 function conflictTimeRange(startsAt: string, endsAt: string): string {
@@ -65,7 +58,7 @@ export async function createAppointmentAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getCurrentShopId(supabase);
+  const shopId = await getCurrentShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   if (!parseDateString(input.date)) {
@@ -194,7 +187,7 @@ export async function cancelAppointmentAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getCurrentShopId(supabase);
+  const shopId = await getCurrentShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const { data: appointment } = await supabase
@@ -287,7 +280,7 @@ export async function rescheduleAppointmentAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getCurrentShopId(supabase);
+  const shopId = await getCurrentShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   if (!parseDateString(input.date)) {
@@ -430,7 +423,7 @@ export async function waiveAppointmentDepositAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getCurrentShopId(supabase);
+  const shopId = await getCurrentShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const appointmentId =
@@ -462,7 +455,7 @@ export async function createBlockAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getCurrentShopId(supabase);
+  const shopId = await getCurrentShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   if (!parseDateString(input.date)) {
@@ -557,7 +550,7 @@ export async function deleteBlockAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getCurrentShopId(supabase);
+  const shopId = await getCurrentShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
   const { data: block } = await supabase

@@ -5,7 +5,7 @@ import {
   loadAdminNavBadgeCounts,
 } from "@/lib/admin-overview";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import BusyButton from "@/components/busy-button";
 import { logoutAction } from "../actions";
 import AdminNav from "./admin-nav";
@@ -19,9 +19,11 @@ export default async function AdminProtectedLayout({
   children: React.ReactNode;
 }) {
   await connection();
-  await requireAdmin();
+  const access = await requireAdmin();
+  const isPlatformView = access.mode === "platform";
+  const readOnly = isPlatformView && !access.editable;
 
-  const shop = await getCurrentShopSettings();
+  const shop = await getAdminShopSettings();
   const badgeCounts = shop
     ? await loadAdminNavBadgeCounts(shop.id)
     : EMPTY_ADMIN_NAV_BADGE_COUNTS;
@@ -62,13 +64,59 @@ export default async function AdminProtectedLayout({
               <p className={styles.brandSub}>管理後台</p>
             </div>
           </div>
-          <form action={logoutAction}>
-            <BusyButton type="submit" className={styles.logoutButton}>
-              登出
-            </BusyButton>
-          </form>
+          {isPlatformView ? (
+            <form action="/api/platform/admin-view/exit" method="post">
+              <button type="submit" className={styles.logoutButton}>
+                返回平台
+              </button>
+            </form>
+          ) : (
+            <form action={logoutAction}>
+              <BusyButton type="submit" className={styles.logoutButton}>
+                登出
+              </BusyButton>
+            </form>
+          )}
         </div>
       </header>
+
+      {isPlatformView && (
+        <div
+          className={`${styles.platformBanner} ${
+            access.editable ? styles.platformBannerEditable : ""
+          }`}
+          role="status"
+        >
+          <div className={styles.platformBannerText}>
+            <strong>平台最高管理員檢視</strong>
+            <span>
+              {readOnly
+                ? "目前為唯讀模式，需啟用編輯才能修改此店家資料。"
+                : "已為此店家啟用編輯，離開或返回平台後自動失效。"}
+            </span>
+          </div>
+          <div className={styles.platformBannerActions}>
+            {readOnly ? (
+              <form action="/api/platform/admin-view/edit" method="post">
+                <button type="submit" className={styles.platformEnableButton}>
+                  啟用編輯
+                </button>
+              </form>
+            ) : (
+              <form action="/api/platform/admin-view/readonly" method="post">
+                <button type="submit" className={styles.platformSecondaryButton}>
+                  切回唯讀
+                </button>
+              </form>
+            )}
+            <form action="/api/platform/admin-view/exit" method="post">
+              <button type="submit" className={styles.platformSecondaryButton}>
+                返回平台
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       <div className={styles.shell}>
         <AdminNav
@@ -77,7 +125,15 @@ export default async function AdminProtectedLayout({
           returnReminderCount={badgeCounts.returnReminder}
           pendingNotificationCount={badgeCounts.pendingNotifications}
         />
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content}>
+          {readOnly ? (
+            <fieldset disabled className={styles.readOnlyFieldset}>
+              {children}
+            </fieldset>
+          ) : (
+            children
+          )}
+        </div>
       </div>
     </main>
   );
