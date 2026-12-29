@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -16,6 +17,12 @@ import styles from "./onboard.module.css";
 
 export const instant = false;
 
+// 開通連結含一次性金鑰：禁止搜尋引擎索引，也不透過 Referer 外洩給第三方
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
+
 type OnboardShop = {
   id: string;
   name: string;
@@ -30,11 +37,16 @@ type OnboardShop = {
 export default async function OnboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string }>;
+  searchParams: Promise<{ shop?: string; key?: string }>;
 }) {
   await connection();
   const params = await searchParams;
   const shopId = typeof params.shop === "string" ? params.shop.trim() : "";
+  const rawKey = typeof params.key === "string" ? params.key.trim() : "";
+  // 連結只帶 shop 與一次性金鑰（不含 token）；格式不合就忽略，使用者仍可手動輸入
+  const initialKey = /^[A-Za-z0-9-]{4,40}$/.test(rawKey)
+    ? rawKey.toUpperCase()
+    : "";
 
   const supabase = getSupabaseAdmin();
   if (!shopId || !supabase) {
@@ -160,6 +172,7 @@ export default async function OnboardPage({
           friendStatus={friendStatus}
           setupCompleted={setupCompleted}
           isOwner={isOwner}
+          initialKey={initialKey}
         />
       </div>
     </main>

@@ -368,7 +368,7 @@ export default function PlatformShopCard({
               <>
                 <p className={styles.modalHint}>
                   將作廢「{shop.name}」目前所有未使用的一次性金鑰，產生新的一次性金鑰（7
-                  天有效）並寄到 {shop.recipientEmail || "目前收件 Email"}；郵件只含金鑰與登入連結，不含
+                  天有效）並寄到 {shop.recipientEmail || "目前收件 Email"}；郵件只含金鑰與登入連結（點連結會自動帶入金鑰），不含
                   token。
                 </p>
                 {modalError && (
@@ -400,11 +400,11 @@ export default function PlatformShopCard({
               <>
                 <div className={styles.keyCard} role="status">
                   <p className={styles.keyLabel}>
-                    新的一次性開通金鑰（只顯示此次，僅寄金鑰與登入連結）
+                    新的一次性開通金鑰（只顯示此次，僅寄金鑰與登入連結；點連結會自動帶入金鑰）
                   </p>
                   <p className={styles.keyValue}>{regenResult.key}</p>
                   <p className={styles.keyMeta}>
-                    登入連結：
+                    登入連結（已自動帶入金鑰）：
                     <a
                       href={regenResult.loginUrl}
                       target="_blank"

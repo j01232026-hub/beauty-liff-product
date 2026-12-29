@@ -58,9 +58,17 @@ export function hashActivationKey(value: string): string {
     .digest("hex");
 }
 
-export function buildOnboardUrl(baseUrl: string, shopId: string): string {
+export function buildOnboardUrl(
+  baseUrl: string,
+  shopId: string,
+  activationKey?: string,
+): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
-  return `${base}/onboard?shop=${encodeURIComponent(shopId)}`;
+  const params = new URLSearchParams({ shop: shopId });
+  const key = activationKey?.trim();
+  // 只帶 shop 與一次性金鑰，不放任何 LINE token / secret
+  if (key) params.set("key", key);
+  return `${base}/onboard?${params.toString()}`;
 }
 
 export function buildActivationEmail(input: {
@@ -73,24 +81,24 @@ export function buildActivationEmail(input: {
     `${input.shopName} 的管理後台已由平台建立。`,
     "",
     "一次性開通金鑰：",
-    input.key,
+    `${input.key}（點連結自動帶入金鑰）`,
     "",
     "登入連結：",
     input.loginUrl,
     "",
-    "請先使用 LINE 登入並加入官方帳號好友，完成後輸入金鑰，再填寫店家資料。",
-    "此金鑰僅可使用一次，請勿轉傳。",
+    "請點擊上方登入連結（會自動帶入金鑰，不需複製貼上），先使用 LINE 登入並加入官方帳號好友，完成後直接送出驗證，再填寫店家資料。",
+    "此金鑰僅可使用一次、7 天內有效，請勿轉傳。",
   ].join("\n");
   const html = `
     <div style="font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;color:#4a372f;line-height:1.7;font-size:15px;">
       <h2 style="margin:0 0 12px;font-size:18px;color:#7b5b52;">${escapeHtml(input.shopName)} 管理後台開通</h2>
       <p style="margin:0 0 16px;">${escapeHtml(input.shopName)} 的管理後台已由平台建立，請依下列步驟完成開通：</p>
-      <p style="margin:0 0 8px;color:#8a6f66;">一次性開通金鑰</p>
-      <div style="margin:0 0 18px;padding:14px 16px;border-radius:12px;background:#fff8f3;border:1px solid #e8d8cf;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:0.12em;font-weight:600;color:#4a372f;">${escapeHtml(input.key)}</div>
-      <p style="margin:0 0 8px;color:#8a6f66;">登入連結</p>
+      <p style="margin:0 0 8px;color:#8a6f66;">一次性開通金鑰（點連結自動帶入金鑰）</p>
+      <div style="margin:0 0 8px;padding:14px 16px;border-radius:12px;background:#fff8f3;border:1px solid #e8d8cf;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:0.12em;font-weight:600;color:#4a372f;">${escapeHtml(input.key)}<span style="font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;font-size:14px;letter-spacing:0;font-weight:400;color:#8a6f66;">（點連結自動帶入金鑰）</span></div>
+      <p style="margin:0 0 8px;color:#8a6f66;">登入連結（點擊會自動帶入金鑰，不需複製貼上）</p>
       <p style="margin:0 0 18px;"><a href="${escapeHtml(input.loginUrl)}" style="color:#7b5b52;word-break:break-all;">${escapeHtml(input.loginUrl)}</a></p>
-      <p style="margin:0 0 8px;">請先使用 LINE 登入並加入官方帳號好友，完成後輸入金鑰，再填寫店家資料。</p>
-      <p style="margin:0;color:#8a6f66;font-size:13px;">此金鑰僅可使用一次，請勿轉傳。</p>
+      <p style="margin:0 0 8px;">請先使用 LINE 登入並加入官方帳號好友，完成後直接按驗證金鑰（連結已自動帶入金鑰），再填寫店家資料。</p>
+      <p style="margin:0;color:#8a6f66;font-size:13px;">此金鑰僅可使用一次、7 天內有效，請勿轉傳。</p>
     </div>
   `.trim();
   return { subject, html, text };

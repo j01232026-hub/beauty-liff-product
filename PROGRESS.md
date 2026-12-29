@@ -938,6 +938,26 @@
   - 截圖 `.screenshots/m69/01-platform-card-webhook.png`、`02-platform-copy-feedback.png`、`03-line-page-webhook.png`。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M70 開通金鑰信改自動帶入連結（`/onboard?shop={shopId}&key={key}`）
+- **Email 與連結**：
+  - `buildOnboardUrl(baseUrl, shopId, activationKey?)` 產生 `/onboard?shop={shopId}&key={key}`；`createShopOnboardingAction` 與 `regenerateShopKeyAction` 兩條寄信路徑都帶入一次性金鑰（只帶 shop 與 key，**不帶任何 LINE token / secret**）。
+  - 開通信文字與 HTML 都在金鑰後標註「（點連結自動帶入金鑰）」：文字 `金鑰（點連結自動帶入金鑰）`，HTML 金鑰框旁同字樣，並說明點連結會自動帶入、不需複製貼上；仍為一次性、7 天有效（沿用原 key 產生與寄信流程）。
+  - 平台開通結果區與重新產生金鑰彈窗同步標示「登入連結（已自動帶入金鑰）」。
+- **開通頁自動填寫**：
+  - `/onboard` `searchParams` 讀 `key`，格式合法（英數與 `-`、4–40 字）轉大寫後傳 `initialKey`；`OnboardFlow` 金鑰欄位 `defaultValue={initialKey}` 自動填好，不需複製貼上。
+  - 金鑰自動帶入時第 3 步標題改「金鑰已自動帶入」、提示改「已從 Email 連結自動帶入一次性金鑰，不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通。」；第 1 步 footer 也提示點 Email 連結會自動帶入。
+  - 安全：`/onboard` 加 `metadata.robots = { index:false, follow:false }`、`referrer: "no-referrer"`，避免含金鑰的 URL 被索引或透過 Referer 外洩；URL 參數只有 `shop` 與 `key`，不含 token。
+- **驗證（本機 production + 實際建立測試店，測後刪除）**：
+  - Email 模板（compile `platform-onboarding.ts` 實際呼叫 `buildActivationEmail`）：`SUBJECT=【美業通mini】M70 收信測試店 後台開通金鑰`；`TEXT_HAS_NOTE=true`、`HTML_HAS_NOTE=true`；連結 `https://beauty-liff-product.vercel.app/onboard?shop=11111111-...&key=ABCD-EFGH-IJKL-MNOP`；`NO_TOKEN_IN_URL=true`、`EMAIL_TEMPLATE_ASSERTIONS_PASSED`。
+  - 端到端（LINE API 以 mock 好友狀態、注入合法 `nuna_onboard_session` 模擬已 LINE 登入；本機無 RESEND_API_KEY/EMAIL_FROM，寄信狀態為 skipped，但平台結果/Email 模板/連結皆同一組金鑰與 loginUrl）：
+    1. 平台頁展開「開通新用戶」建立測試店「M70 測試店」（收件 `m70-test@example.com`、LINE OA `@m70test`、LIFF `1234567890-m70test`）；UI 發出的連結為 `http://127.0.0.1:3413/onboard?shop=f6820cb1-...&key=NN9F-EDNU-KQLF-QQV5`，key 與顯示金鑰一致、`hasToken:false`；截圖 `.screenshots/m70/01-platform-key-issued.png`。
+    2. 點該連結進入開通頁：`heading=金鑰已自動帶入`、`input[name="key"].value=NN9F-EDNU-KQLF-QQV5`，與 Email 金鑰相同，畫面顯示「已從 Email 連結自動帶入…不需複製貼上」；截圖 `.screenshots/m70/02-onboard-autofill.png`。
+    3. 不修改金鑰直接送出 → `ACTIVATED /admin/setup`（成功進入該店首次開通頁）；DB 驗證：`shop_activation_keys.status=used, used_by_line_user_id=U_m70_test`、`shops.owner_line_user_id=U_m70_test, onboarding_status=key_verified, setup_completed=false`、`shop_admins` 新增 owner；截圖 `.screenshots/m70/03-onboard-completed-admin-setup.png`。
+    4. 重新產生金鑰：平台卡片操作後產生新 key `SW48-84MK-4RMV-ZNYS`，登入連結 `...?shop={shopId}&key=SW48-84MK-4RMV-ZNYS` 一致且說明含「點連結會自動帶入金鑰」；截圖 `.screenshots/m70/04-regenerate-key-link.png`。
+    5. 測試店最後以 REST DELETE 清理（204），DB 僅保留正式店家；console logs `[]`。
+  - 筆記：本機 `.env.local` 沒有 `RESEND_API_KEY` 或 `EMAIL_FROM`，所以實際寄信走 skipped（畫面與 PROGRESS 已如實記錄），但 Email 模板內容與登入連結已用實際函式驗證，正式環境若已設定寄信金鑰即可直接收到同內容信件。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -959,6 +979,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M70 開通金鑰信改自動帶入：開通信／重新產生金鑰信登入連結帶 `/onboard?shop={shopId}&key={key}`，金鑰後註明「（點連結自動帶入金鑰）」；開通頁自動填入金鑰、不需複製貼上，直接送出即可完成開通（一次性 7 天有效、URL 不含 token）；端到端建立測試店→點連結→自動填寫→完成開通與重新產生金鑰皆通過，測試店已清理，截圖與 build+lint+tsc 皆完成，詳見 M70 段落。
 - M69 平台開通補 Webhook：每店 URL `https://beauty-liff-product.vercel.app/api/line/webhook?shop={shopId}`，平台卡片與 LINE 連線頁顯示網址＋複製按鈕＋LINE Developers Console 設定說明；`POST /api/line/webhook` 驗 `x-line-signature`（HMAC-SHA256/decrypt channel secret）、記錄事件摘要並回 200（不做客服回覆）；簽章/404/400 測試與複製剪貼簿、截圖、build+lint+tsc 全通過，詳見 M69 段落。
 - M68 平台頁 `/platform` 改版完成：標題「美業通mini平台管理」、已開通帳號卡片（共 N 間・待綁定 M 間＋按鈕才展開開通表單）、每店卡片完整欄位與操作、毛玻璃奶茶色、字體 ≥15px／點擊區 ≥44px；截圖自檢與 build+lint+tsc 通過，詳見 M68 段落。
 - M67 `/admin/setup` 存檔改穩定 API Route（`POST /api/admin/setup`）：修正真因「Server Action ID 綁定建置，M66 推了第二次 PROGRESS commit 部署正好落在使用者 10:07 操作窗口」；DB 未更新、錯誤邊界接住即為證據；改 fetch API route 後跨部署 BUILD_ID A→B 舊頁面送出仍 HTTP 200 成功（requestId `6f7b42f0-9496-4039-986f-66b7a9962672`，server log 三步驟）；保留舊 action 過渡相容；細節與 log 見 M67 段落。

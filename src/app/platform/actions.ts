@@ -195,7 +195,7 @@ export async function createShopOnboardingAction(
   }
 
   const baseUrl = await resolveBaseUrl();
-  const loginUrl = buildOnboardUrl(baseUrl, shopId);
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
   const emailResult = await sendActivationEmail({
     to: recipientEmail,
     shopName,
@@ -393,7 +393,7 @@ export async function regenerateShopKeyAction(
   }
 
   const baseUrl = await resolveBaseUrl();
-  const loginUrl = buildOnboardUrl(baseUrl, shopId);
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
   const emailResult = await sendActivationEmail({
     to: recipientEmail,
     shopName,

@@ -168,11 +168,11 @@ export default function PlatformOnboardingForm({
             {state.ok && state.result && (
               <div className={styles.keyCard} role="status">
                 <p className={styles.keyLabel}>
-                  一次性開通金鑰（只顯示此次，僅寄金鑰與登入連結）
+                  一次性開通金鑰（只顯示此次，郵件僅寄金鑰與登入連結；點連結會自動帶入金鑰）
                 </p>
                 <p className={styles.keyValue}>{state.result.key}</p>
                 <p className={styles.keyMeta}>
-                  登入連結：
+                  登入連結（已自動帶入金鑰）：
                   <a
                     href={state.result.loginUrl}
                     target="_blank"

@@ -40,6 +40,7 @@ type Props = {
   friendStatus: FriendStatus;
   setupCompleted: boolean;
   isOwner: boolean;
+  initialKey: string;
 };
 
 const INITIAL_KEY_STATE: ActivateKeyState = { error: null };
@@ -73,6 +74,7 @@ export default function OnboardFlow({
   friendStatus,
   setupCompleted,
   isOwner,
+  initialKey,
 }: Props) {
   const router = useRouter();
   const [loginBusy, setLoginBusy] = useState(false);
@@ -184,7 +186,8 @@ export default function OnboardFlow({
               </BusyButton>
             </div>
             <p className={styles.footerNote}>
-              一次性金鑰會寄到 {ownerEmail || "平台登記的收件信箱"}，郵件只含金鑰與登入連結。
+              一次性金鑰會寄到 {ownerEmail || "平台登記的收件信箱"}，點擊 Email
+              中的登入連結會自動帶入金鑰，不需複製貼上。
             </p>
           </>
         )}
@@ -292,10 +295,12 @@ export default function OnboardFlow({
             ) : (
               <>
                 <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-                  輸入一次性開通金鑰
+                  {initialKey ? "金鑰已自動帶入" : "輸入一次性開通金鑰"}
                 </h2>
                 <p className={styles.hint}>
-                  請輸入 Email 中的金鑰。驗證成功後會進入全新後台，先填寫店家資料（不需再填官方帳號欄位）。
+                  {initialKey
+                    ? "已從 Email 連結自動帶入一次性金鑰，不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通。"
+                    : "請輸入 Email 中的金鑰。驗證成功後會進入全新後台，先填寫店家資料（不需再填官方帳號欄位）。"}
                 </p>
                 {friendStatus && !friendStatus.ok && (
                   <p className={styles.error} role="alert">
@@ -314,6 +319,7 @@ export default function OnboardFlow({
                     required
                     autoComplete="off"
                     spellCheck={false}
+                    defaultValue={initialKey}
                     placeholder="XXXX-XXXX-XXXX-XXXX"
                     className={styles.keyInput}
                   />
