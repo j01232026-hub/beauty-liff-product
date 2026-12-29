@@ -14,7 +14,6 @@ import type {
   OnboardingResult,
   PlatformShopWebhookStatus,
 } from "@/lib/platform-types";
-import WebhookUrlBox from "./webhook-url-box";
 import styles from "../platform.module.css";
 
 export type PlatformShopCardData = {
@@ -28,7 +27,6 @@ export type PlatformShopCardData = {
   keyLabel: string | null;
   bound: boolean;
   boundInfo: string;
-  webhookUrl: string;
   webhookStatus: PlatformShopWebhookStatus;
 };
 
@@ -240,8 +238,6 @@ export default function PlatformShopCard({
         )}
       </dl>
 
-      <WebhookUrlBox url={shop.webhookUrl} />
-
       <div
         className={`${styles.webhookStatusBox} ${
           webhookActive
@@ -261,12 +257,17 @@ export default function PlatformShopCard({
         </div>
         <p className={styles.webhookStatusText}>
           {webhookActive
-            ? "已透過 LINE API 設定本店 Webhook URL，並啟用 Use webhook。"
+            ? "系統已自動透過 LINE API 設定本店 Webhook URL 並啟用 Use webhook，不需手動貼到 LINE Developers Console。"
             : shop.webhookStatus.reason || "尚未設定 Webhook。"}
         </p>
+        {!webhookActive && (
+          <p className={styles.webhookStatusHint}>
+            Webhook 由系統自動設定，不需手動貼到 LINE Developers Console；請按下方按鈕重試。
+          </p>
+        )}
         {!webhookActive &&
           shop.webhookStatus.endpoint &&
-          shop.webhookStatus.endpoint !== shop.webhookUrl && (
+          shop.webhookStatus.endpoint !== shop.webhookStatus.expectedUrl && (
             <p className={styles.webhookStatusEndpoint}>
               目前 LINE 指向：{shop.webhookStatus.endpoint}
             </p>

@@ -1028,6 +1028,16 @@
   - 兩間測試店已 DELETE 清理（204）；DB 僅保留正式店家「歐妮美業」（保留使用者既有 pending 驗證碼狀態）與「生活美學」active；`NO_LEGACY_BOT_PROFILE=true`。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M74 平台卡片移除 LINE Webhook URL 複製區塊，只留自動設定狀態與補設／重試
+- `shop-card.tsx` 移除 `<WebhookUrlBox />` 與 `webhookUrl` 資料欄位，平台卡片不再顯示「LINE Webhook URL」網址與「複製 URL」按鈕（LINE 連線頁 `/platform/shops/[shopId]/line` 的手動複製區仍保留）。
+- 保留「Webhook 自動設定狀態」毛玻璃區塊與狀態標籤（已啟用／未生效）、失敗原因與「一鍵補設 Webhook」／「重新設定 Webhook」按鈕。
+- 文案改為：已啟用「系統已自動透過 LINE API 設定本店 Webhook URL 並啟用 Use webhook，不需手動貼到 LINE Developers Console。」；未生效時補充「Webhook 由系統自動設定，不需手動貼到 LINE Developers Console；請按下方按鈕重試。」；mismatch 比對改用 `webhookStatus.expectedUrl`。
+- 驗證（本機 production + mock LINE API 回傳既有店家 active；390px 手機視窗平台頁登入）：
+  - `hasLineWebhookUrlBlock=false`、`hasCopyUrl=false`、`hasStatusBlock=true`、`hasAutoText=true`、按鈕 `重新設定 Webhook`。
+  - 卡片文字：「Webhook 自動設定狀態／已啟用／系統已自動透過 LINE API 設定本店 Webhook URL 並啟用 Use webhook，不需手動貼到 LINE Developers Console。／重新設定 Webhook」。
+  - 卡片內小字（<15px）數 0、按鈕高度 <44px 數 0、console logs `[]`；截圖 `.screenshots/m74/01-platform-webhook-card.png`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1049,6 +1059,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M74 平台卡片精簡：移除 LINE Webhook URL 複製區塊，只留毛玻璃「Webhook 自動設定狀態」、失敗原因與「一鍵補設／重新設定 Webhook」按鈕，文案改為系統自動設定不用手動貼；截圖自檢與 build+lint+tsc 通過，詳見 M74 段落。
 - M73 平台開通自動設 Webhook：`createShopOnboardingAction` 建立店家後以該店 Channel Access Token 呼叫 LINE `PUT /v2/bot/channel/webhook/endpoint` 設定本店 URL 並以 `GET` 驗證 `active=true`；平台卡片即時顯示 Webhook 狀態（已啟用／未生效／原因），失敗可看原因並按「一鍵補設 Webhook」重試，已開通店家也適用；已用平台 UI 建測試店驗證自動設定、簽章 webhook 驗證碼解鎖進 `/admin/setup`、失敗重試成功，詳見 M73 段落。
 - M72 開通好友檢查修正：有 linked bot 用 LINE Login access token 打 `friendship/v1/status`；無 linked bot／無 token 轉驗證碼流程（頁面顯示 15 分鐘驗證碼、傳到官方帳號聊天室，webhook 依 OA uid 記錄後自動／手動解鎖），不再用 LINE Login uid 查 `/v2/bot/profile`；已用雙分支本機 E2E、簽章 webhook、DB 驗證與截圖確認，詳見 M72 段落。
 - M71 開通連結金鑰改存 sessionStorage：進頁即保存 `key`（以 shopId 隔離），LINE 登入或跳去加好友回來即使 query 參數遺失也能還原；加好友通過解鎖後自動填入並顯示「金鑰已自動帶入」，手動輸入仍可；端到端測試（點連結→加好友→回來自動填好→送出進 `/admin/setup`）與清理測試店完成，截圖與 build+lint+tsc 通過，詳見 M71 段落。

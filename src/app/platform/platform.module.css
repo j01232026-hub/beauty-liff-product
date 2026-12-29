@@ -432,6 +432,14 @@
   word-break: break-word;
 }
 
+.webhookStatusHint {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+  word-break: break-word;
+}
+
 .webhookStatusEndpoint {
   margin: 0;
   font-size: 14px;
