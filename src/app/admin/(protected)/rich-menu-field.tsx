@@ -172,7 +172,7 @@ export default function RichMenuField({
     } catch {
       setMessage({
         ok: false,
-        text: "恢復內建圖文選單失敗，請檢查網路後再試。",
+        text: "套用內建圖文選單失敗，請檢查網路後再試。",
       });
     } finally {
       setBusy(null);
@@ -185,7 +185,9 @@ export default function RichMenuField({
         LINE 官方帳號選單使用 2500×1686 圖文選單，七區固定座標（
         {RICH_MENU_TARGETS.map((target) => target.label).join("／")}
         ）。系統會自動使用已儲存的 LINE 連線資料上傳，店家不需填寫
-        Token；改主題配色並儲存後，內建圖文選單會自動換成對應配色。
+        Token；改主題配色並儲存後，內建圖文選單會自動換成對應配色。官帳
+        目前沒有選單或想重新套用時，直接按「套用內建圖文選單」即可依目前
+        配色上傳。
       </p>
 
       <div className={styles.previewCard}>
@@ -208,7 +210,7 @@ export default function RichMenuField({
           <span>{RICH_MENU_IMAGE_HINT}</span>
           <span>
             {source === "custom"
-              ? "目前使用自訂圖片；改配色不會覆蓋，按「恢復內建圖」才換回內建。"
+              ? "目前使用自訂圖片；改配色不會覆蓋，按「套用內建圖文選單」才換回內建。"
               : "目前使用內建圖；會跟隨主題配色（奶茶可可／鼠尾草綠／乾燥玫瑰／霧藍灰）。"}
           </span>
         </div>
@@ -253,10 +255,10 @@ export default function RichMenuField({
           type="button"
           className={styles.restoreButton}
           busy={busy === "restore"}
-          disabled={busy !== null || source !== "custom" || !lineConfigured}
+          disabled={busy !== null}
           onClick={handleRestore}
         >
-          恢復內建圖
+          套用內建圖文選單
         </BusyButton>
       </div>
 

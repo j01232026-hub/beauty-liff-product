@@ -1181,6 +1181,17 @@
   - **圖文選單連結帶 shop 參數**：以 mock LINE 在平台 LINE 連線頁上傳後，收到 `POST /v2/bot/richmenu` 七區固定座標，作品牆 `https://liff.line.me/2013477883-tRrVnRA8?shop=0d5e4bbc-99a0-4277-aef0-8d2e0e5b97d4`、線上預約 `.../services?shop=…`、好物推薦 `.../products?shop=…`、我的預約 `.../my-bookings?shop=…`、會員中心 `.../me?shop=…`、優惠活動 `...?shop=…`，先諮詢維持 OA 訊息連結；測試後已清除 Storage 自訂圖。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M82 後台圖文選單按鈕改為「套用內建圖文選單」並可隨時套用
+- **問題**：後台圖文選單區塊的「恢復內建圖」按鈕原本只有店家已上傳自訂圖（`source === "custom"`）才可按；歐妮官帳目前沒有圖文選單、後台來源顯示內建，按鈕被停用無法上傳。
+- **修法**：
+  - `src/app/admin/(protected)/rich-menu-field.tsx`：「恢復內建圖」改名「套用內建圖文選單」；移除 `source !== "custom"` 與 `!lineConfigured` 的停用條件，只保留操作中（`busy`）時停用，內建狀態或官帳沒有選單時都能直接按；若 LINE 尚未連線按下也會由 Server Action 回傳錯誤訊息顯示。補上提示文案（官帳目前沒有選單或想重新套用時直接按）與自訂圖提示文字同步改名。
+  - `src/app/admin/(protected)/rich-menu-actions.ts`：成功訊息改為「已套用內建圖文選單「色系」（七區固定座標）。」，失敗回傳錯誤並由卡片紅字顯示。
+- **驗證（production build + 真實 DB，LINE API 指向 mock；截圖 `.screenshots/m82/`）**：
+  - **按鈕可按**：歐妮後台 `/admin/settings` 初始來源「目前：內建・鼠尾草綠」，按鈕文字「套用內建圖文選單」且 `disabled=false`（截圖 `01-button-enabled-builtin.png`、`02-apply-builtin-success.png`）。
+  - **按了上傳成功**：按下後 mock LINE 收到 `DELETE 舊預設（404 視為沒有）→ GET list → POST richmenu（名稱「歐妮美學 圖文選單」、七區固定座標、LIFF 連結皆帶 `?shop=0d5e...`）→ POST content（415,160 bytes、image/jpeg、JPEG magic ffd8ffe0，即 `rich-menu-sage.jpg`）→ POST default`；畫面顯示「已套用內建圖文選單「鼠尾草綠」（七區固定座標）。」，log `[rich-menu-auto] {"event":"applied","reason":"admin_restore","shopId":"0d5e...","palette":"sage","paletteLabel":"鼠尾草綠","source":"builtin","richMenuId":"richmenu-m80-1","image":"rich-menu-sage.jpg","zones":[七區座標]}`。
+  - **失敗顯示**：停止 mock LINE 後再按，畫面紅字顯示「取消舊預設圖文選單失敗：無法連線到 LINE API，請檢查網路後再試。」（截圖 `03-apply-builtin-failure.png`），log `{"event":"failed","reason":"admin_restore",...,"error":"取消舊預設圖文選單失敗：無法連線到 LINE API，請檢查網路後再試。"}`，按鈕回復可按。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1202,6 +1213,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M82 後台圖文選單按鈕：按鈕改名「套用內建圖文選單」，不再限制只有自訂圖狀態才能按，官帳沒有選單時也能隨時按目前配色上傳內建圖；成功／失敗都有明確結果訊息與 `[rich-menu-auto]` log（已用 mock LINE 驗證成功上傳鼠尾草綠 415,160 bytes 七區固定座標含 `?shop=`，及斷線失敗紅字提示；截圖 `.screenshots/m82/`），build／lint／tsc 通過。
 - M81 客人端多店分辨：採「圖文選單連結帶 `?shop=<shopId>` + `nuna_shop` cookie」而非伺服器端靠 LIFF ID（`?shop=` 在第一次文件請求即可由 proxy 注入，根 layout／載入頁／metadata／所有頁面與 API 同一請求就拿到正確店家；LIFF ID 初始請求看不到且各店 Provider 不同會先閃錯店）。四色內建與平台／後台所有圖文選單產生器已自動附 `?shop=`；proxy header＋cookie 延續同店，`getCurrentShopSettings`／`getShopSettingsCached` 改為 request-aware 並輸出 `[shop-resolve]` log；client 快取依 `data-shop-id` 隔離、會員 session 驗證 `sid`、LINE 登入與通知／候補／ICS 改抓目前或對應店家。已驗證歐妮鼠尾草綠蝴蝶 Logo／載入頁首幀、生活美學奶茶色 58 服務 7 作品、同瀏覽器切換不互串、mock 上傳選單連結均帶 `?shop=`（截圖 `.screenshots/m81/`），build／lint／tsc 通過；無新增 migration。**既有已上傳 LINE 圖文選單需重新上傳／按後台「恢復內建圖」一次，才會帶上 `?shop=` 參數。**
 - M80 圖文選單內建四色自動套用：`public/rich-menu/` 改英文檔名（rich-menu-milk-tea／sage／rose／mist.jpg，2500×1686 ≤1MB）；平台開通完成與後台改配色儲存時，用店家已存 LINE Token 自動上傳對應配色內建圖（七區固定座標），並輸出 `[rich-menu-auto]` 結構化 log（已用 mock LINE 驗證乾燥玫瑰／鼠尾草綠／開通預設奶茶可可皆正確上傳）。後台設定頁新增毛玻璃「圖文選單」區塊，可預覽目前圖、上傳自訂圖覆蓋（存 `shop-assets/{shopId}/rich-menu-custom`，改配色不覆蓋）、恢復內建圖；店家不需 Token。平台 LINE 連線頁上傳保留。無新增 DB migration，截圖 `.screenshots/m80/`，build／lint／tsc 通過，詳見 M80 段落。
 - M79 後台首屏與平台圖文選單：以 path=`/admin` 的 `nuna_admin_shell` cookie 由 proxy 注入目前管理店家外殼資料，根 layout 首屏 inline script 同步套用鼠尾草綠主題、蝴蝶 Logo、店名與標題，重新整理不再先閃奶茶色；公開前台維持原樣。平台 LINE 連線頁恢復「上傳圖文選單」毛玻璃卡片，顯示七區固定座標示意圖與座標清單，已用 mock LINE 驗證選圖預覽與上傳成功（截圖 `.screenshots/m79/`），build／lint／tsc 通過，詳見 M79 段落。

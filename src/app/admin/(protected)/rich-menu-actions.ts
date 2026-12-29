@@ -109,6 +109,6 @@ export async function restoreBuiltinRichMenuAction(): Promise<AdminRichMenuActio
     ok: true,
     source: "builtin",
     imageUrl: result.imageUrl,
-    message: `已恢復內建圖文選單「${result.paletteLabel}」（七區固定座標）。`,
+    message: `已套用內建圖文選單「${result.paletteLabel}」（七區固定座標）。`,
   };
 }
