@@ -8,8 +8,10 @@ import {
   addDays,
   findWorkingHour,
   formatMinutes,
+  isPastSlot,
   parseDateString,
   taipeiLocalToIso,
+  taipeiNowParts,
   timeToMinutes,
 } from "@/lib/calendar";
 import { isPeakDate, peakDepositNotice } from "@/lib/deposit";
@@ -144,7 +146,7 @@ export default function BookingFlow(props: BookingFlowProps) {
       taipeiLocalToIso(dateStr, formatMinutes(startMinutes)),
     ).getTime();
     const endMs = startMs + member.durationMinutes * 60_000;
-    if (startMs <= Date.now()) return false;
+    if (isPastSlot(dateStr, startMinutes, renderNowParts)) return false;
     if (startMs < shift.startMs || endMs > shift.endMs) return false;
     const shopCloseMs = new Date(
       taipeiLocalToIso(dateStr, formatMinutes(shopCloseMinutes)),
@@ -180,6 +182,7 @@ export default function BookingFlow(props: BookingFlowProps) {
     );
 
   const [renderNowMs] = useState<number>(() => Date.now());
+  const renderNowParts = taipeiNowParts(new Date(renderNowMs));
   const [staffKey, setStaffKey] = useState("any");
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     for (const date of dates) {
@@ -312,8 +315,7 @@ export default function BookingFlow(props: BookingFlowProps) {
   };
 
   const slotIsPast = (dateStr: string, minutes: number): boolean =>
-    new Date(taipeiLocalToIso(dateStr, formatMinutes(minutes))).getTime() <=
-    renderNowMs;
+    isPastSlot(dateStr, minutes, renderNowParts);
   const peakApplies = isPeakDate(
     {
       peakMode: props.shop.peakMode,
@@ -536,6 +538,7 @@ export default function BookingFlow(props: BookingFlowProps) {
                       ? styles.timeSlotConnected
                       : "",
                   !available ? styles.timeSlotDisabled : "",
+                  slotPast ? styles.timeSlotPast : "",
                 ]
                   .filter(Boolean)
                   .join(" ");
@@ -547,9 +550,11 @@ export default function BookingFlow(props: BookingFlowProps) {
                     disabled={!available}
                     aria-pressed={isStart}
                     aria-label={
-                      isConnected
-                        ? `${formatMinutes(minutes)}（連帶時段，點此改從此時段開始）`
-                        : undefined
+                      slotPast
+                        ? `${formatMinutes(minutes)} 已過，不可預約`
+                        : isConnected
+                          ? `${formatMinutes(minutes)}（連帶時段，點此改從此時段開始）`
+                          : undefined
                     }
                     onClick={() => {
                       // 再點已選開始格：維持選取，不取消
@@ -559,16 +564,20 @@ export default function BookingFlow(props: BookingFlowProps) {
                     }}
                   >
                     <span>{formatMinutes(minutes)}</span>
-                    {isStart && (
+                    {isStart ? (
                       <span className={styles.startBadge}>開始</span>
-                    )}
+                    ) : slotPast ? (
+                      <span className={styles.pastBadge}>已過</span>
+                    ) : null}
                   </button>
                 );
               })}
             </div>
             {!dateHasSlotsForList(selectedDate, currentStaffList) && (
               <p className={styles.emptyText}>
-                這天已無可用時段，請選擇其他日期。
+                {selectedDate <= props.today
+                  ? "今日已無可預約時段，請選擇其他日期。"
+                  : "這天已無可用時段，請選擇其他日期。"}
               </p>
             )}
           </>
@@ -651,6 +660,7 @@ export default function BookingFlow(props: BookingFlowProps) {
             type="submit"
             className={styles.submitButton}
             busy={pending}
+            disabled={!dateHasSlotsForList(selectedDate, currentStaffList)}
           >
             送出預約
           </BusyButton>

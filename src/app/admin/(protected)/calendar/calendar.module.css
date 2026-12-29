@@ -538,6 +538,47 @@
   font-variant-numeric: tabular-nums;
 }
 
+.agendaRowPast {
+  opacity: 0.72;
+}
+
+.agendaTimePast {
+  color: color-mix(in srgb, var(--color-cocoa-soft) 72%, transparent);
+}
+
+.pastCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  padding: 14px;
+  color: var(--color-cocoa-soft);
+  background: color-mix(in srgb, var(--ink-soft) 5%, var(--surface));
+  border: 1.5px dashed color-mix(in srgb, var(--line-soft) 78%, transparent);
+  border-radius: 14px;
+  box-sizing: border-box;
+  cursor: not-allowed;
+  user-select: none;
+}
+
+.pastTitle {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--color-cocoa-soft);
+}
+
+.pastMeta {
+  font-size: 13px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--color-cocoa-soft) 82%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
 .agendaCardMain {
   flex: 1 1 auto;
   min-width: 0;
@@ -689,6 +730,14 @@
   background: var(--brand-hover);
 }
 
+.fabButton:disabled,
+.fabButton:disabled:hover {
+  color: var(--color-cocoa-soft);
+  background: color-mix(in srgb, var(--ink-soft) 14%, var(--surface));
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 /* 日檢視時間軸（桌機） */
 .timelineCard {
   background: var(--glass-bg);
@@ -805,7 +854,8 @@
 }
 
 .slot,
-.slotOff {
+.slotOff,
+.slotPast {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -842,6 +892,18 @@
 
 .slotOff:hover {
   background: color-mix(in srgb, var(--ink-soft) 11%, var(--surface));
+}
+
+.slotPast {
+  background: color-mix(in srgb, var(--ink-soft) 7%, var(--surface));
+  cursor: not-allowed;
+}
+
+.slotPastLabel {
+  font-size: 10px;
+  line-height: 1;
+  color: color-mix(in srgb, var(--color-cocoa-soft) 72%, transparent);
+  letter-spacing: 0.02em;
 }
 
 /* 桌機占用卡片 */

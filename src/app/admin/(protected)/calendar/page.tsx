@@ -4,12 +4,15 @@ import {
   WEEKDAY_LABELS,
   addDays,
   addMonths,
+  formatMinutes,
   getWeekDays,
   monthStartDate,
+  nextSlotBoundary,
   parseDateString,
   resolveShopWorkingRange,
   startOfWeekMonday,
   taipeiLocalToIso,
+  taipeiNowParts,
   todayInTaipei,
   withDefaultWorkingHours,
   type AppointmentItem,
@@ -178,12 +181,21 @@ export default async function AdminCalendarPage({
       ).length
     : 0;
   const defaultShift = resolveShopWorkingRange(shop.openTime, shop.closeTime);
+  const nowParts = taipeiNowParts();
+  const nextAddableSlot =
+    selectedDate < nowParts.date
+      ? "past_date"
+      : selectedDate === nowParts.date
+        ? formatMinutes(nextSlotBoundary(nowParts.minutes))
+        : "future";
   console.info(
     "[admin-calendar-weekday]",
     JSON.stringify({
       shopId: shop.id,
       today,
+      nowTaipei: nowParts.time,
       selectedDate,
+      nextAddableSlot,
       selectedWeekday: selectedDay?.weekday ?? null,
       selectedWeekdayLabel: selectedDay
         ? WEEKDAY_LABELS[selectedDay.weekday]
@@ -389,6 +401,7 @@ export default async function AdminCalendarPage({
       assignedServices={assignedServices}
       appointments={appointments}
       blocks={blocks}
+      nowMs={nowParts.nowMs}
     />
   );
 }

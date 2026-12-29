@@ -191,6 +191,42 @@ export function isoToTaipeiParts(iso: string): {
   };
 }
 
+export type TaipeiNowParts = {
+  date: string;
+  minutes: number;
+  time: string;
+  nowMs: number;
+};
+
+export function taipeiNowParts(now: Date = new Date()): TaipeiNowParts {
+  const parts = taipeiDateTimeFormatter.formatToParts(now);
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "00";
+  const rawHour = get("hour");
+  const hour = rawHour === "24" ? "00" : rawHour;
+  const minute = get("minute");
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    minutes: Number(hour) * 60 + Number(minute),
+    time: `${hour}:${minute}`,
+    nowMs: now.getTime(),
+  };
+}
+
+export function isPastSlot(
+  date: string,
+  startMinutes: number,
+  nowParts: TaipeiNowParts = taipeiNowParts(),
+): boolean {
+  if (date < nowParts.date) return true;
+  if (date > nowParts.date) return false;
+  return startMinutes < nowParts.minutes;
+}
+
+export function nextSlotBoundary(minutes: number): number {
+  return Math.ceil(minutes / SLOT_MINUTES) * SLOT_MINUTES;
+}
+
 export function formatMinutes(total: number): string {
   const normalized = ((total % 1440) + 1440) % 1440;
   return `${pad2(Math.floor(normalized / 60))}:${pad2(normalized % 60)}`;

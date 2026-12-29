@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import {
   addDays,
+  isPastSlot,
   parseDateString,
   taipeiLocalToIso,
   timeToMinutes,
@@ -288,7 +289,7 @@ export async function createBookingAction(input: {
 
   const startsAt = taipeiLocalToIso(input.date, input.startTime);
   const startMs = new Date(startsAt).getTime();
-  if (startMs <= Date.now()) {
+  if (isPastSlot(input.date, startMinutes)) {
     return { ok: false, error: "此時段已無法預約，請選其他時間。" };
   }
 

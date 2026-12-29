@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import {
+  isPastSlot,
   isoToTaipeiParts,
   parseDateString,
   taipeiLocalToIso,
@@ -67,6 +68,9 @@ export async function createAppointmentAction(input: {
   const startMinutes = timeToMinutes(input.startTime);
   if (startMinutes === null) {
     return { ok: false, error: "開始時間格式不正確。" };
+  }
+  if (isPastSlot(input.date, startMinutes)) {
+    return { ok: false, error: "此時段已過，請選擇其他時間。" };
   }
   const customerName = input.customerName.trim();
   if (!customerName) return { ok: false, error: "請填寫客人姓名。" };
@@ -290,6 +294,9 @@ export async function rescheduleAppointmentAction(input: {
   if (startMinutes === null || startMinutes % 30 !== 0) {
     return { ok: false, error: "時間格式不正確。" };
   }
+  if (isPastSlot(input.date, startMinutes)) {
+    return { ok: false, error: "此時段已過，請選擇其他時間。" };
+  }
 
   const { data: appointment } = await supabase
     .from("appointments")
@@ -321,9 +328,6 @@ export async function rescheduleAppointmentAction(input: {
 
   const startsAt = taipeiLocalToIso(input.date, input.startTime);
   const startMs = new Date(startsAt).getTime();
-  if (startMs <= Date.now()) {
-    return { ok: false, error: "此時段無法改期，請選擇其他時間。" };
-  }
   const fallbackDuration =
     Math.round(
       (new Date(row.ends_at).getTime() - new Date(row.starts_at).getTime()) /
@@ -471,6 +475,9 @@ export async function createBlockAction(input: {
   }
   if (endMinutes <= startMinutes) {
     return { ok: false, error: "結束時間需晚於開始時間。" };
+  }
+  if (isPastSlot(input.date, startMinutes)) {
+    return { ok: false, error: "此時段已過，請選擇其他時間。" };
   }
 
   if (input.staffId) {

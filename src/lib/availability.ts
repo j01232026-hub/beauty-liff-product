@@ -1,7 +1,9 @@
 import {
   formatMinutes,
+  isPastSlot,
   parseDateString,
   taipeiLocalToIso,
+  taipeiNowParts,
   timeToMinutes,
 } from "./calendar";
 
@@ -114,7 +116,9 @@ export function isSlotAvailableForStaff(params: {
   ).getTime();
   const endMs = startMs + params.durationMinutes * 60_000;
   const nowMs = params.nowMs ?? Date.now();
-  if (startMs <= nowMs) return false;
+  if (isPastSlot(params.dateStr, params.startMinutes, taipeiNowParts(new Date(nowMs)))) {
+    return false;
+  }
   if (startMs < shift.startMs || endMs > shift.endMs) return false;
   const shopCloseMs = new Date(
     taipeiLocalToIso(params.dateStr, formatMinutes(params.shopCloseMinutes)),

@@ -1293,6 +1293,26 @@
   - **log 證據（`m88-server.log`）**：週一 `[admin-calendar-weekday]` → `selectedDate:"2026-12-28","selectedWeekday":1,"selectedWeekdayLabel":"一","closedWeekdays":[1],"closedByWeekday":true,"closedByAllStaffOff":false,"workingStaffCount":1,"filledDefaultStaffIds":["c7d0b168-..."],"defaultShift":"10:00–20:00","hoursSource":"shop_default"`；週二 → `selectedDate:"2026-12-29","selectedWeekday":2,"selectedWeekdayLabel":"二","closedByWeekday":false,"closedByAllStaffOff":false,"workingStaffCount":1`；總覽 `[admin-overview-hours-fallback]` → `todayWeekday:2`、`filledStaffIds:["c7d0b168-..."]`。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M89 過去時段不可新增：今天已過時段灰掉標已過、全過停用新增、客人端同步
+- **根源**：
+  - 行事曆手機議程把整段空檔（例：10:00–20:00）直接畫成可點 `空檔 · 點此新增`，桌機時間軸與空檔按鈕也沒有和台北現在時間比較；20:40 營業已結束仍能點 10:00 新增。
+  - 手機空檔未依現在時間切段，無法呈現「10:00–19:00 已過、19:00–20:00 可新增」。
+  - 後台 `createAppointmentAction`、`rescheduleAppointmentAction`、`createBlockAction` 沒有過去時間守門，僅靠前端。
+  - 客人端雖有 `startMs <= Date.now()` 判斷，但以毫秒精確時間比較（19:00:00.1 會把 19:00 判成已過）、過去格只有刪除線沒有「已過」標示，且今日無可用時段時送出按鈕仍可按。
+- **修法**：
+  - `src/lib/calendar.ts`：新增 `taipeiNowParts()`（回台北日期／分鐘／HH:mm／`nowMs`）、`isPastSlot(date, startMinutes, nowParts)`（過去日期一律已過；今天 `startMinutes < nowMinutes` 才算已過，19:00 當分鐘仍可選）、`nextSlotBoundary()`（往上取 30 分界，今天 19:00→19:00、20:41→21:00）。
+  - `src/app/admin/(protected)/calendar/page.tsx`：以 `nowParts.nowMs` 傳給 client（避免 render 直接呼叫 `Date.now()` 被 lint 判 impure）；`[admin-calendar-weekday]` log 新增 `nowTaipei`、`nextAddableSlot`（今天為下一個 30 分界、過去日期 `past_date`、未來 `future`）。
+  - `src/app/admin/(protected)/calendar/calendar-view.tsx`：每 30 秒同步現在時間；計算 `addableFromMinutes`（今天=下一個 30 分界、過去=Infinity、未來=-Infinity）與 `hasAddableTime`；手機 `AgendaSection` 將空檔依 cutoff 切成 `past` 與 `free`：已過卡片為灰底虛線 `div`（非按鈕、`aria-disabled`、標「已過」+ 時段），剩餘空檔才可按；全過時員工狀態顯示「已結束」、空狀態文案改「今日已結束／今日營業時間已結束，無法新增預約或卡時段。」、底部新增按鈕 disabled 並顯示「今日已結束」（過去日期顯示「已過日期，無法新增」）；桌機時間軸過去格加 `.slotPast` disabled + 「已過」；新增預約／卡時段彈窗的開始時間選項將過去時段 disabled 並附「（已過）」。`calendar.module.css` 新增 `.pastCard`／`.pastTitle`／`.pastMeta`／`.agendaRowPast`／`.agendaTimePast`／`.slotPast`／`.slotPastLabel`／`.fabButton:disabled`。
+  - `src/app/admin/(protected)/calendar/actions.ts`：`createAppointmentAction`、`rescheduleAppointmentAction`、`createBlockAction` 一律以 `isPastSlot` 擋過去時段，回「此時段已過，請選擇其他時間。」。
+  - 客人端：`src/lib/availability.ts` 的 `isSlotAvailableForStaff` 改用 `isPastSlot` + `taipeiNowParts(new Date(nowMs))`（與後台同一分鐘級規則）；`src/app/book/[serviceId]/booking-flow.tsx` 過去格灰掉並顯示「已過」badge、`aria-label` 標「已過，不可預約」、停用；今日無可用時段顯示「今日已無可預約時段，請選擇其他日期。」並停用「送出預約」；`src/app/book/[serviceId]/actions.ts` 建單與 `src/app/my-bookings/actions.ts` 改期送出皆用 `isPastSlot` 擋下；`booking.module.css` 新增 `.timeSlotPast`／`.pastBadge`。
+- **驗證（本機 production build + 真實 Supabase，唯讀未改 DB；截圖 `.screenshots/m89/`）**：
+  - **今天已過（實際時間 20:41，歐妮 10:00–20:00）**：`/admin/calendar?date=2026-12-29` 顯示「今日已結束／今日營業時間已結束，無法新增預約或卡時段。」、思容狀態「已結束」、議程「10:00 已過 10:00–20:00」（div、非按鈕、`aria-label="10:00–20:00 已過，不可新增"`）、無「空檔 · 點此新增」；底部按鈕 disabled 文字「今日已結束」；桌機 09:00–20:30 全數 disabled 且 aria 標「已過」；截圖 `admin-today-ended.png`。
+  - **模擬 19:00**：以 test-only Node preload 固定伺服器與瀏覽器時鐘為 `2026-12-29T19:00:00+08:00`（preload 在 Temp，不在 repo，正式程式碼仍用真實時鐘）；`/admin/calendar?date=2026-12-29` 顯示「10:00 已過 10:00–19:00」與「19:00 空檔 · 點此新增 19:00–20:00」，狀態「接客中」，底部新增按鈕可用；截圖 `admin-1900-split.png`。
+  - **明天正常**：`/admin/calendar?date=2026-12-30`（12月30日 星期三）無任何「已過」，顯示「10:00 空檔 · 點此新增 10:00–20:00」與可點「＋ 新增預約或卡時段」；截圖 `admin-tomorrow-open.png`。
+  - **客人端（生活美學 19:00 打烊，前手臂 30 分鐘）**：實際 20:41 與模擬 19:00 選 12/29，今日 18 個時段（10:00–18:30）全部灰掉附「已過」、`aria-label="10:00 已過，不可預約"`、全部 disabled，頁面顯示「今日已無可預約時段，請選擇其他日期。」、「送出預約」disabled；截圖 `customer-today-past.png`、`customer-1900-past.png`。
+  - **log 證據**：實際 `[admin-calendar-weekday]` → `"nowTaipei":"20:41","selectedDate":"2026-12-29","nextAddableSlot":"21:00","defaultShift":"10:00–20:00"`（cutoff 已超過班表結束 → 全過）；明天 → `"selectedDate":"2026-12-30","nextAddableSlot":"future"`；模擬 19:00 → `"nowTaipei":"19:00","selectedDate":"2026-12-29","nextAddableSlot":"19:00","defaultShift":"10:00–20:00"`（19:00 邊界，10:00–19:00 已過、19:00–20:00 可新增）。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1314,6 +1334,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M89 過去時段可新增：新增台北現在時間 `taipeiNowParts`／`isPastSlot`／`nextSlotBoundary`，後台行事曆今天已過時段灰掉標「已過」不可點（手機議程切段：19:00 時 10:00–19:00 已過、19:00–20:00 可新增；桌機時間軸與彈窗選項同步 disabled），今天全過顯示「今日已結束」且底部新增按鈕停用；後台建單／改期／卡時段 server action 一律擋過去時間；客人端預約與改期同用台北分鐘規則，過去格灰掉標「已過」不可預約、今日無時段時送出停用；已用實際 20:41、模擬 19:00、明天 12/30 截圖 `.screenshots/m89/` 與 log `[admin-calendar-weekday]`（`nowTaipei`／`nextAddableSlot`）驗證，build／lint／tsc 通過。
 - M88 公休日星期錯位：查證星期索引與台北時區計算正確（DB `closed_weekdays=[1]`、週二 `weekday=2`）；真因是新增人員沒有預設班表，行事曆把「無任何班表列」誤判全週公休。已新增 `withDefaultWorkingHours`／`resolveShopWorkingRange`，建立人員時寫入 7 天店家營業時間預設班表，並在行事曆、總覽、人員編輯、客人預約／改期、候補對既有無班表人員做不覆蓋的預設班表回填；歐妮週一截圖公休、週二截圖顯示思容 10:00–20:00 與空檔正常時段，log `[admin-calendar-weekday]` 逐日驗證 weekday 1／2 與 closedByWeekday true／false，截圖 `.screenshots/m88/`，build／lint／tsc 通過。
 - M87 全站多店隔離（緊急）：移除 `getAdminShopSettings` 回退公開最早店家 Life；admin 店別只取已驗證平台/owner context 或 session `shopId`；admin context 升級為 `nuna_admin_context_v2` path `/`（舊 path `/admin` 自動遷移），`/api/admin/*` 與 `/admin` 共用同一店家並清外部偽造 header；平台檢視優先於殘留 owner session；抽成／營收 API、nav badge、admin login（新增店家選單並寫入 session shopId）、admin 首屏 layout（直接依 header 店家產生 title/theme/載入畫面，不閃 Life）全部修正；客人端無效 shop 回 invalid 不再 fallback Life，並補齊多處子查詢 `shop_id`。已用 16 功能×歐妮（平台唯讀＋舊 session/舊 cookie）全空狀態、16 功能×生活美學原資料、跨店 ID、客人端三情境、登入流程與 log `[admin-shop-resolve]`／`[admin-api/commission]`／`[shop-resolve]` 驗證，截圖 `.screenshots/m87/`，build／lint／tsc 通過。
 - M86 後台圖文選單上傳預覽：選圖後以自製圖為底疊七區 2px 虛線外框、每區標名稱與座標，附七區比例說明文字；確認才按「確認上傳並套用」，可「取消重選」或重新選圖（取消後虛線與確認按鈕消失、回到目前圖）；已用 production build + mock LINE 驗證並截圖 `.screenshots/m86/01-upload-preview-overlay.png`，build／lint／tsc 通過。

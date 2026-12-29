@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import BusyButton from "@/components/busy-button";
 import {
   DAY_END_MINUTES,
@@ -16,12 +16,15 @@ import {
   formatMonthLabel,
   getDayStatus,
   getMonthGrid,
+  isPastSlot,
   isWithinShift,
   isoToTaipeiParts,
+  nextSlotBoundary,
   parseDateString,
   shiftLabel,
   shiftSlotIsWorking,
   taipeiDayRange,
+  taipeiNowParts,
   timeToMinutes,
   type AppointmentItem,
   type AssignedServicesMap,
@@ -52,6 +55,7 @@ type CalendarViewProps = {
   assignedServices: AssignedServicesMap;
   appointments: AppointmentItem[];
   blocks: BlockItem[];
+  nowMs: number;
 };
 
 type ModalState =
@@ -102,6 +106,14 @@ export default function CalendarView(props: CalendarViewProps) {
   const [selectedDate, setSelectedDate] = useState(props.selectedDate);
   const [modal, setModal] = useState<ModalState>(null);
   const [selectedStaffId, setSelectedStaffId] = useState<string>("all");
+  const [nowMs, setNowMs] = useState(props.nowMs);
+
+  useEffect(() => {
+    const syncNow = () => setNowMs(Date.now());
+    syncNow();
+    const timer = window.setInterval(syncNow, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const weekStart = props.weekDays[0] ?? props.selectedDate;
 
@@ -155,15 +167,41 @@ export default function CalendarView(props: CalendarViewProps) {
         (member) =>
           !findWorkingHour(props.hours, member.id, selectedWeekday)?.isWorking,
       ));
-
-  const defaultStaff = filteredStaff[0] ?? props.staff[0] ?? null;
+  const nowParts = taipeiNowParts(new Date(nowMs));
+  const selectedDateIsPast = selectedDate < nowParts.date;
+  const selectedDateIsToday = selectedDate === nowParts.date;
+  const addableFromMinutes = selectedDateIsPast
+    ? Number.POSITIVE_INFINITY
+    : selectedDateIsToday
+      ? nextSlotBoundary(nowParts.minutes)
+      : Number.NEGATIVE_INFINITY;
+  const staffHasAddableTime = (member: StaffOption): boolean => {
+    const row = findWorkingHour(props.hours, member.id, selectedWeekday);
+    if (!row?.isWorking) return false;
+    const start = timeToMinutes(row.start);
+    const end = timeToMinutes(row.end);
+    if (start === null || end === null || end <= start) return false;
+    if (addableFromMinutes === Number.NEGATIVE_INFINITY) return true;
+    return addableFromMinutes < end;
+  };
+  const addableStaff = filteredStaff.filter(staffHasAddableTime);
+  const hasAddableTime = addableStaff.length > 0;
+  const defaultStaff = addableStaff[0] ?? filteredStaff[0] ?? props.staff[0] ?? null;
   const defaultHourRow = defaultStaff
     ? findWorkingHour(props.hours, defaultStaff.id, selectedWeekday)
     : null;
-  const defaultStartMinutes =
+  const defaultBaseStart =
     defaultHourRow && defaultHourRow.isWorking
       ? (timeToMinutes(defaultHourRow.start) ?? 600)
       : 600;
+  const defaultStartMinutes = selectedDateIsPast
+    ? DAY_END_MINUTES
+    : selectedDateIsToday
+      ? Math.max(
+          defaultBaseStart,
+          Math.min(addableFromMinutes, DAY_END_MINUTES),
+        )
+      : defaultBaseStart;
 
   const timelineHeight = SLOT_COUNT * SLOT_HEIGHT;
 
@@ -315,9 +353,19 @@ export default function CalendarView(props: CalendarViewProps) {
         <>
           {dayAppointments.length === 0 && !isClosedDay && (
             <div className={styles.emptyState}>
-              <p className={styles.emptyStateTitle}>今天還沒有預約</p>
+              <p className={styles.emptyStateTitle}>
+                {selectedDateIsPast
+                  ? "已過日期"
+                  : !hasAddableTime
+                    ? "今日已結束"
+                    : "今天還沒有預約"}
+              </p>
               <p className={styles.emptyStateText}>
-                點下方「新增預約或卡時段」即可開始安排。
+                {selectedDateIsPast
+                  ? "此日期已過，無法新增時段。"
+                  : !hasAddableTime
+                    ? "今日營業時間已結束，無法新增預約或卡時段。"
+                    : "點下方「新增預約或卡時段」即可開始安排。"}
               </p>
             </div>
           )}
@@ -327,6 +375,8 @@ export default function CalendarView(props: CalendarViewProps) {
                 key={member.id}
                 member={member}
                 date={selectedDate}
+                todayDate={nowParts.date}
+                nowMinutes={nowParts.minutes}
                 weekday={selectedWeekday}
                 hours={props.hours}
                 appointments={dayAppointments}
@@ -412,8 +462,14 @@ export default function CalendarView(props: CalendarViewProps) {
                     style={{ height: timelineHeight }}
                   >
                     {START_SLOTS.map((minutes) => {
+                      const slotPast = isPastSlot(
+                        selectedDate,
+                        minutes,
+                        nowParts,
+                      );
                       const working =
                         !isClosedDay &&
+                        !slotPast &&
                         shiftSlotIsWorking(
                           props.hours,
                           member.id,
@@ -424,22 +480,34 @@ export default function CalendarView(props: CalendarViewProps) {
                         <button
                           key={minutes}
                           type="button"
-                          className={working ? styles.slot : styles.slotOff}
+                          className={
+                            slotPast
+                              ? styles.slotPast
+                              : working
+                                ? styles.slot
+                                : styles.slotOff
+                          }
                           style={{ height: SLOT_HEIGHT }}
-                          aria-label={`${member.name} ${formatMinutes(minutes)} 新增`}
-                          onClick={() =>
+                          disabled={slotPast}
+                          aria-label={`${member.name} ${formatMinutes(minutes)} ${slotPast ? "已過" : "新增"}`}
+                          onClick={() => {
+                            if (slotPast) return;
                             setModal({
                               type: "menu",
                               staffId: member.id,
                               date: selectedDate,
                               startMinutes: minutes,
-                            })
-                          }
+                            });
+                          }}
                         >
-                          {working && (
-                            <span className={styles.slotHint} aria-hidden="true">
-                              ＋
-                            </span>
+                          {slotPast ? (
+                            <span className={styles.slotPastLabel}>已過</span>
+                          ) : (
+                            working && (
+                              <span className={styles.slotHint} aria-hidden="true">
+                                ＋
+                              </span>
+                            )
                           )}
                         </button>
                       );
@@ -553,16 +621,22 @@ export default function CalendarView(props: CalendarViewProps) {
         <button
           type="button"
           className={styles.fabButton}
-          onClick={() =>
+          disabled={!hasAddableTime}
+          onClick={() => {
+            if (!hasAddableTime) return;
             setModal({
               type: "menu",
               staffId: defaultStaff.id,
               date: selectedDate,
               startMinutes: defaultStartMinutes,
-            })
-          }
+            });
+          }}
         >
-          ＋ 新增預約或卡時段
+          {hasAddableTime
+            ? "＋ 新增預約或卡時段"
+            : selectedDateIsPast
+              ? "已過日期，無法新增"
+              : "今日已結束"}
         </button>
       )}
 
@@ -652,12 +726,15 @@ export default function CalendarView(props: CalendarViewProps) {
 
 type AgendaEntry =
   | { kind: "free"; start: number; end: number }
+  | { kind: "past"; start: number; end: number }
   | { kind: "appointment"; start: number; end: number; item: AppointmentItem }
   | { kind: "block"; start: number; end: number; block: BlockItem };
 
 function AgendaSection({
   member,
   date,
+  todayDate,
+  nowMinutes,
   weekday,
   hours,
   appointments,
@@ -669,6 +746,8 @@ function AgendaSection({
 }: {
   member: StaffOption;
   date: string;
+  todayDate: string;
+  nowMinutes: number;
   weekday: number;
   hours: WorkingHourRow[];
   appointments: AppointmentItem[];
@@ -688,7 +767,27 @@ function AgendaSection({
       ? { start: shiftStart, end: shiftEnd }
       : null;
 
+  const isPastDate = date < todayDate;
+  const isToday = date === todayDate;
+  const availableFrom = isPastDate
+    ? Number.POSITIVE_INFINITY
+    : isToday
+      ? nextSlotBoundary(nowMinutes)
+      : Number.NEGATIVE_INFINITY;
   const entries: AgendaEntry[] = [];
+  const pushFree = (start: number, end: number) => {
+    if (end <= start) return;
+    if (availableFrom <= start) {
+      entries.push({ kind: "free", start, end });
+      return;
+    }
+    if (availableFrom >= end) {
+      entries.push({ kind: "past", start, end });
+      return;
+    }
+    entries.push({ kind: "past", start, end: availableFrom });
+    entries.push({ kind: "free", start: availableFrom, end });
+  };
   if (shift) {
     type Occupancy =
       | { type: "appointment"; start: number; end: number; item: AppointmentItem }
@@ -743,7 +842,7 @@ function AgendaSection({
       if (entry.end <= cursor) continue;
       const start = Math.max(entry.start, cursor);
       if (start > cursor && !closed) {
-        entries.push({ kind: "free", start: cursor, end: start });
+        pushFree(cursor, start);
       }
       entries.push(
         entry.type === "appointment"
@@ -758,14 +857,16 @@ function AgendaSection({
       cursor = entry.end;
     }
     if (cursor < shift.end && !closed) {
-      entries.push({ kind: "free", start: cursor, end: shift.end });
+      pushFree(cursor, shift.end);
     }
   }
 
   const memberCount = appointments.filter(
     (item) => item.staffId === member.id,
   ).length;
-  const isWorking = !closed && Boolean(shift);
+  const hasFutureShift = Boolean(shift) && shift!.end > availableFrom;
+  const isWorking = !closed && hasFutureShift;
+  const isEnded = !closed && Boolean(shift) && !hasFutureShift;
 
   return (
     <section className={styles.agendaSection}>
@@ -781,7 +882,7 @@ function AgendaSection({
           </span>
         </div>
         <span className={isWorking ? styles.statusOn : styles.statusOff}>
-          {isWorking ? "接客中" : "休假"}
+          {isWorking ? "接客中" : isEnded ? "已結束" : "休假"}
         </span>
       </div>
 
@@ -795,6 +896,31 @@ function AgendaSection({
       {shift && entries.length > 0 ? (
         <div className={styles.agendaList}>
           {entries.map((entry) => {
+            if (entry.kind === "past") {
+              return (
+                <div
+                  key={`past-${entry.start}`}
+                  className={`${styles.agendaRow} ${styles.agendaRowPast}`}
+                >
+                  <span
+                    className={`${styles.agendaTime} ${styles.agendaTimePast}`}
+                  >
+                    {formatMinutes(entry.start)}
+                  </span>
+                  <div
+                    className={styles.pastCard}
+                    aria-disabled="true"
+                    aria-label={`${formatMinutes(entry.start)}–${formatMinutes(entry.end)} 已過，不可新增`}
+                  >
+                    <span className={styles.pastTitle}>已過</span>
+                    <span className={styles.pastMeta}>
+                      {formatMinutes(entry.start)}–{formatMinutes(entry.end)}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
             if (entry.kind === "free") {
               return (
                 <div
@@ -1129,6 +1255,7 @@ function AppointmentModal({
 
   const parsedDate = parseDateString(date);
   const weekday = parsedDate?.weekday ?? 0;
+  const nowParts = taipeiNowParts();
   const outsideShift =
     selectedService !== null &&
     parsedDate !== null &&
@@ -1209,11 +1336,19 @@ function AppointmentModal({
               value={formatMinutes(startMinutes)}
               onChange={(event) => setStartTime(event.target.value)}
             >
-              {START_SLOTS.map((minutes) => (
-                <option key={minutes} value={formatMinutes(minutes)}>
-                  {formatMinutes(minutes)}
-                </option>
-              ))}
+              {START_SLOTS.map((minutes) => {
+                const past = isPastSlot(date, minutes, nowParts);
+                return (
+                  <option
+                    key={minutes}
+                    value={formatMinutes(minutes)}
+                    disabled={past}
+                  >
+                    {formatMinutes(minutes)}
+                    {past ? "（已過）" : ""}
+                  </option>
+                );
+              })}
             </select>
           </label>
 
@@ -1319,6 +1454,7 @@ function BlockModal({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<string[]>([]);
+  const nowParts = taipeiNowParts();
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1375,11 +1511,19 @@ function BlockModal({
               value={startTime}
               onChange={(event) => setStartTime(event.target.value)}
             >
-              {START_SLOTS.map((minutes) => (
-                <option key={minutes} value={formatMinutes(minutes)}>
-                  {formatMinutes(minutes)}
-                </option>
-              ))}
+              {START_SLOTS.map((minutes) => {
+                const past = isPastSlot(date, minutes, nowParts);
+                return (
+                  <option
+                    key={minutes}
+                    value={formatMinutes(minutes)}
+                    disabled={past}
+                  >
+                    {formatMinutes(minutes)}
+                    {past ? "（已過）" : ""}
+                  </option>
+                );
+              })}
             </select>
           </label>
           <label className={styles.field}>
