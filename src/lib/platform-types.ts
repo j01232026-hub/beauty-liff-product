@@ -13,6 +13,14 @@ export type PlatformShopWebhookStatus = {
   reason: string | null;
 };
 
+export type PlatformRichMenuAutoStatus = {
+  ok: boolean;
+  palette: string;
+  paletteLabel: string;
+  richMenuId: string | null;
+  error: string | null;
+};
+
 export type OnboardingResult = {
   shopId: string;
   shopName: string;
@@ -22,6 +30,7 @@ export type OnboardingResult = {
   emailStatus: "sent" | "skipped" | "failed";
   emailDetail: string;
   webhookStatus?: PlatformShopWebhookStatus;
+  richMenuStatus?: PlatformRichMenuAutoStatus;
 };
 
 export type OnboardingFormState = {

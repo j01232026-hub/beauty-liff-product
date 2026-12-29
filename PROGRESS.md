@@ -1141,6 +1141,30 @@
   - **實際上傳流程（mock LINE）**：選 2500×1686 PNG（189KB）→ 預覽圖載入且七區 overlay 疊上（`onImageZones=7`）截圖 `04-platform-line-richmenu-preview.png` → 按上傳送出 `DELETE 舊預設 → GET list → POST richmenu（body areas 為固定七區座標）→ POST content → POST default`，畫面顯示「圖文選單上傳成功｜richMenuId：richmenu-mock-m79」截圖 `05-platform-line-richmenu-uploaded.png`。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M80 圖文選單內建四色自動套用、店家後台圖文選單區塊
+- **需求**：四張內建圖文選單改英文檔名；平台開通完成與店家後台改配色儲存時，用已存好的 LINE Token 自動上傳對應配色內建圖，七區座標固定；店家後台新增圖文選單區塊（預覽目前圖、自訂圖覆蓋、恢復內建圖，不需知道 Token）；平台 LINE 連線頁上傳保留。
+- **素材**：`public/rich-menu/rich-menu-milk-tea.jpg`（奶茶可可，417,534 bytes）、`rich-menu-sage.jpg`（鼠尾草綠，415,160 bytes）、`rich-menu-rose.jpg`（乾燥玫瑰，464,416 bytes）、`rich-menu-mist.jpg`（霧藍灰，433,310 bytes），皆為 2500×1686、≤1MB，舊中文檔名已移除。
+- **新程式**：
+  - `src/lib/rich-menu-builtin.ts`：四色內建清單（id、label、英文檔名、public src）與 `resolveRichMenuBuiltinId(colors)`，沿用表頭背景／內建 Logo 的配色對應（自訂色取最接近預設色系）。
+  - `src/lib/shop-rich-menu.ts`：集中處理圖文選單自動套用與狀態：
+    - `applyBuiltinRichMenuToShop`：讀店家設定／Token／官方帳號 ID／LIFF ID（優先店家加密 LIFF，退回環境變數）、讀對應內建英文 JPG、呼叫既有 `createDefaultRichMenu`（`buildRichMenuBody` 固定七區座標：作品牆 x0 y0 730×1686、線上預約 x730 y0 590×843、好物推薦 x1320 y0、我的預約 x1910 y0、會員中心 x730 y843、優惠活動 x1320 y843、先諮詢 x1910 y843）；成功／略過／失敗都輸出 `[rich-menu-auto] {json}` log（含 reason、shopId、palette、paletteLabel、richMenuId、image、zones）。支援 `respectCustom`：改配色時若店家已有自訂圖則略過不覆蓋；平台開通與恢復內建傳 `false`。
+    - `applyCustomRichMenuToShop`：伺服器端驗證 2500×1686 JPG／PNG、1MB 內，用店家已存 Token 上傳 LINE，成功後把自訂圖 upsert 到既有 `shop-assets` bucket 的 `{shopId}/rich-menu-custom` 以持久化預覽（免新增 DB 欄位／migration）。
+    - `loadShopRichMenuState`：Storage 有 `rich-menu-custom` 即目前來源為自訂圖，否則依店家配色顯示對應內建圖（含 version 參數避免快取）。
+    - `saveShopCustomRichMenu`／`deleteShopCustomRichMenu`、`resolveShopRichMenuLiffId`。
+  - `src/app/admin/(protected)/rich-menu-actions.ts`：後台 Server Actions `uploadAdminRichMenuAction`（自訂圖覆蓋）、`restoreBuiltinRichMenuAction`（上傳目前配色內建圖並刪除自訂圖物件），皆用登入後台 session＋目前店家，店家不需填 Token。
+  - `src/app/admin/(protected)/rich-menu-field.tsx` + `rich-menu-field.module.css`：後台毛玻璃圖文選單區塊，預覽目前圖與來源徽章（內建・色系／自訂圖片）、七區固定座標說明、選圖即時尺寸驗證與本地預覽、「選擇自己的圖」→「上傳並套用」、「恢復內建圖」（已是內建時停用）、成功／錯誤訊息；未完成 LINE 連線時提示洽平台。
+  - 設定頁 `settings/page.tsx`、`settings-form.tsx`：新增 `#settings-rich-menu`「圖文選單」卡片與快速導覽項目，Server 端載入目前圖文選單狀態與 LINE 連線狀態傳入。
+  - `settings/actions.ts`：儲存時比對前後主題配色是否有變，有變且目前為內建圖即呼叫 `applyBuiltinRichMenuToShop({reason:"settings_theme_changed", respectCustom:true})`，成功導回提示「已儲存店鋪設定，圖文選單已自動更新。」；失敗提示到圖文選單區塊確認（不影響設定已儲存）。
+  - 平台開通 `platform/actions.ts`：建立店家並存好加密 Token 後，緊接呼叫 `applyBuiltinRichMenuToShop({reason:"platform_onboarding", tokenOverride, oaIdOverride, liffIdOverride, shopNameOverride, respectCustom:false})`，結果寫入 `OnboardingResult.richMenuStatus`，開通金鑰卡片顯示「已依店家配色自動上傳「○○」內建圖文選單（七區固定座標）。」或失敗原因；不阻擋開通。
+  - 平台 LINE 連線頁 API `api/platform/line-connection/rich-menu/route.ts`：上傳保留，改用店家自己的 LIFF ID（優先加密欄位，退回環境變數），成功後同步存成店家自訂圖（預覽一致、可恢復內建）並寫 `[rich-menu-auto]` log。
+- **驗證（本機 production build `next start` + 真實 Supabase，LINE API 指向 mock；歐妮配色快照測試後還原 `diffs=[]`，測試店家已刪除、Storage 無殘留自訂圖）**：
+  - **後台圖文選單區塊**：歐妮美學 `/admin/settings#settings-rich-menu` 初始顯示「目前：內建・鼠尾草綠」、預覽 `/rich-menu/rich-menu-sage.jpg`、`恢復內建圖` disabled、卡片 `backdrop-filter: blur(12px) saturate(1.45)`；截圖 `.screenshots/m80/01-admin-rich-menu-builtin-sage.png`。
+  - **改配色自動換圖 log**：選「乾燥玫瑰」儲存後，server log `[rich-menu-auto] {"event":"applied","reason":"settings_theme_changed","shopId":"0d5e4bbc-99a0-4277-aef0-8d2e0e5b97d4","palette":"rose","paletteLabel":"乾燥玫瑰","source":"builtin","richMenuId":"richmenu-m80-1","image":"rich-menu-rose.jpg","zones":[七區固定座標]}`；mock LINE 實際收到 `DELETE 舊預設 → GET list → POST richmenu（名稱「歐妮美學 圖文選單」、areas 7 區固定座標）→ POST content（464,416 bytes、image/jpeg、JPEG magic ffd8ffe0，即 rich-menu-rose.jpg）→ POST default`；頁面提示與預覽更新為乾燥玫瑰（截圖 `02-admin-rich-menu-auto-rose.png`）。再選回「鼠尾草綠」儲存也自動上傳 `rich-menu-sage.jpg` 並記錄 `palette":"sage"`，配色還原。
+  - **自訂圖覆蓋與恢復內建**：選 2500×1686 PNG（189KB）按「上傳並套用」，成功顯示「已用自訂圖片更新 LINE 圖文選單」、來源「目前：自訂圖片」、預覽為 `shop-assets/{shopId}/rich-menu-custom` 且 public URL HTTP 200 `image/png`（截圖 `03-admin-rich-menu-custom.png`）；按「恢復內建圖」後 log `reason":"admin_restore","palette":"sage","image":"rich-menu-sage.jpg"`，預覽回 `/rich-menu/rich-menu-sage.jpg`、Storage 自訂圖清除（截圖 `04-admin-rich-menu-restored-builtin.png`）。
+  - **平台 LINE 連線頁保留**：`/platform/shops/{歐妮}/line` 仍有「上傳圖文選單」、file input 與 7 區座標清單。
+  - **平台開通自動上傳**：平台 UI 開通測試店（預設奶茶可可）成功，卡片顯示「已依店家配色自動上傳「奶茶可可」內建圖文選單（七區固定座標）。」，log `reason":"platform_onboarding","palette":"milk-tea","image":"rich-menu-milk-tea.jpg","richMenuId":"richmenu-m80-5"`，mock 收到 7 區固定座標與 417,534 bytes（rich-menu-milk-tea.jpg）截圖 `05-platform-onboarding-auto-richmenu.png`；測試店已清除。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1162,6 +1186,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M80 圖文選單內建四色自動套用：`public/rich-menu/` 改英文檔名（rich-menu-milk-tea／sage／rose／mist.jpg，2500×1686 ≤1MB）；平台開通完成與後台改配色儲存時，用店家已存 LINE Token 自動上傳對應配色內建圖（七區固定座標），並輸出 `[rich-menu-auto]` 結構化 log（已用 mock LINE 驗證乾燥玫瑰／鼠尾草綠／開通預設奶茶可可皆正確上傳）。後台設定頁新增毛玻璃「圖文選單」區塊，可預覽目前圖、上傳自訂圖覆蓋（存 `shop-assets/{shopId}/rich-menu-custom`，改配色不覆蓋）、恢復內建圖；店家不需 Token。平台 LINE 連線頁上傳保留。無新增 DB migration，截圖 `.screenshots/m80/`，build／lint／tsc 通過，詳見 M80 段落。
 - M79 後台首屏與平台圖文選單：以 path=`/admin` 的 `nuna_admin_shell` cookie 由 proxy 注入目前管理店家外殼資料，根 layout 首屏 inline script 同步套用鼠尾草綠主題、蝴蝶 Logo、店名與標題，重新整理不再先閃奶茶色；公開前台維持原樣。平台 LINE 連線頁恢復「上傳圖文選單」毛玻璃卡片，顯示七區固定座標示意圖與座標清單，已用 mock LINE 驗證選圖預覽與上傳成功（截圖 `.screenshots/m79/`），build／lint／tsc 通過，詳見 M79 段落。
 - M78 儲值方案設定：移除固定三檔，預設無方案且空白可儲存；「新增儲值方案」依序產生方案 1／2…可刪除，每檔填儲值金額、下拉選贈送現金或贈送商品券、再填贈送金額；舊三檔格式自動補 `bonusType: "voucher"` 相容轉新格式，錢包銷售依類型入帳 stored_value／product_voucher；毛玻璃樣式維持，新增 migration 0032（待遠端套用）；已用 production build + 暫存測試店驗證空白儲存、動態新增刪除與新格式持久化（截圖 5 張），詳見 M78 段落。
 - M77 後台主題跟隨店家配色：後台 layout 以 `getAdminShopSettings()` 的店家配色覆寫 `html[data-admin-route="1"]` 的 theme 變數與背景，解決根 layout 主題固定取自公開店家（生活美學奶茶可可）導致後台寫死奶茶色；毛玻璃變數維持由主題推導。已用 production build + 真實 DB 驗證：歐妮美學後台顯示鼠尾草綠、生活美學後台儲存霧藍灰後後台與客人端同步 `#3c4c5c`、還原奶茶可可同步 `#4a372f`（截圖 6 張），DB 快照還原 `diffs=[]`，詳見 M77 段落。

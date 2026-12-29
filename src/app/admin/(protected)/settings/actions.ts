@@ -21,6 +21,10 @@ import {
   type ShopLogoSource,
 } from "@/lib/shop-logo";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
+import {
+  applyBuiltinRichMenuToShop,
+  normalizeShopThemeColors,
+} from "@/lib/shop-rich-menu";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   DEFAULT_THEME,
@@ -462,15 +466,51 @@ export async function updateShopSettingsAction(
     await deleteShopLogoByUrl(supabase, previousLogoUrl).catch(() => {});
   }
 
+  // 改配色儲存：若店家目前使用內建圖文選單，依新配色自動上傳對應的
+  // 內建圖文選單到 LINE（七區固定座標）；若店家已自訂圖片則保留不覆蓋。
+  const previousThemeColors = normalizeShopThemeColors({
+    primary: existingShop.theme_color ?? "",
+    secondary: existingShop.accent_color ?? "",
+    background: existingShop.background_color ?? "",
+    categoryColors: existingShop.category_colors ?? [],
+  });
+  const themeColorsChanged =
+    previousThemeColors.primary !== nextThemeColors.primary ||
+    previousThemeColors.secondary !== nextThemeColors.secondary ||
+    previousThemeColors.background !== nextThemeColors.background ||
+    previousThemeColors.categoryColors.some(
+      (color, index) =>
+        color !== (nextThemeColors.categoryColors[index] ?? ""),
+    );
+  let autoRichMenuStatus: "applied" | "failed" | null = null;
+  if (themeColorsChanged) {
+    const richMenuResult = await applyBuiltinRichMenuToShop(supabase, shop.id, {
+      reason: "settings_theme_changed",
+      colors: nextThemeColors,
+      respectCustom: true,
+    });
+    if (!richMenuResult.ok) {
+      autoRichMenuStatus = "failed";
+    } else if (!richMenuResult.skipped) {
+      autoRichMenuStatus = "applied";
+    }
+  }
+
   updateTag("shop-settings");
   revalidatePath("/admin/settings");
   revalidatePath("/admin");
   revalidatePath("/");
   revalidatePath("/", "layout");
 
+  const noticeText =
+    autoRichMenuStatus === "applied"
+      ? "已儲存店鋪設定，圖文選單已自動更新。"
+      : autoRichMenuStatus === "failed"
+        ? "已儲存店鋪設定（圖文選單自動更新失敗，請到圖文選單區塊確認）。"
+        : "已儲存店鋪設定。";
   const query = new URLSearchParams({
     type: "success",
-    notice: "已儲存店鋪設定。",
+    notice: noticeText,
     t: String(Date.now()),
   });
   redirect(`/admin/settings?${query.toString()}`);

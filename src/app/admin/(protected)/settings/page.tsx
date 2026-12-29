@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
+import { loadLineConnectionPublic } from "@/lib/line-connection-server";
+import { loadShopRichMenuState } from "@/lib/shop-rich-menu";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import SettingsForm from "./settings-form";
 import styles from "./settings.module.css";
@@ -25,6 +27,27 @@ export default async function AdminSettingsPage({
 
   const supabase = getSupabaseAdmin();
   const settings = await getAdminShopSettings();
+  let richMenuInitial: {
+    source: "builtin" | "custom";
+    customImageUrl: string | null;
+    lineConfigured: boolean;
+  } | null = null;
+  if (supabase && settings) {
+    const [richMenuState, lineConnection] = await Promise.all([
+      loadShopRichMenuState(supabase, settings.id, {
+        primary: settings.themeColor,
+        secondary: settings.accentColor,
+        background: settings.backgroundColor,
+        categoryColors: settings.categoryColors,
+      }),
+      loadLineConnectionPublic(supabase, settings.id),
+    ]);
+    richMenuInitial = {
+      source: richMenuState.source,
+      customImageUrl: richMenuState.customImageUrl,
+      lineConfigured: lineConnection.configured,
+    };
+  }
 
   return (
     <div className={styles.content}>
@@ -74,6 +97,7 @@ export default async function AdminSettingsPage({
           key={notice ? `${noticeType}:${params.t ?? ""}` : "settings-form"}
           initial={settings}
           savedNotice={noticeType === "success" ? notice : null}
+          richMenuInitial={richMenuInitial}
         />
       )}
     </div>

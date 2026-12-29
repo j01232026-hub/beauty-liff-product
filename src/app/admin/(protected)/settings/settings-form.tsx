@@ -29,12 +29,14 @@ import type { TopupBonusType } from "@/lib/wallet";
 import { updateShopSettingsAction } from "./actions";
 import BusyButton from "@/components/busy-button";
 import HeaderBackgroundField from "../header-background-field";
+import RichMenuField from "../rich-menu-field";
 import ShopLogoField from "../shop-logo-field";
 import styles from "./settings.module.css";
 
 type SectionId =
   | "settings-products"
   | "settings-appearance"
+  | "settings-rich-menu"
   | "settings-peak"
   | "settings-waitlist-deposit"
   | "settings-topup"
@@ -45,6 +47,7 @@ type SectionId =
 const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
   { id: "settings-products", label: "商品" },
   { id: "settings-appearance", label: "外觀" },
+  { id: "settings-rich-menu", label: "圖文選單" },
   { id: "settings-peak", label: "旺季" },
   { id: "settings-waitlist-deposit", label: "候補與訂金" },
   { id: "settings-topup", label: "儲值方案" },
@@ -89,9 +92,15 @@ function ChevronIcon({ open }: { open: boolean }) {
 export default function SettingsForm({
   initial,
   savedNotice = null,
+  richMenuInitial = null,
 }: {
   initial: ShopSettings;
   savedNotice?: string | null;
+  richMenuInitial?: {
+    source: "builtin" | "custom";
+    customImageUrl: string | null;
+    lineConfigured: boolean;
+  } | null;
 }) {
   const [state, formAction, pending] = useActionState(
     updateShopSettingsAction,
@@ -908,6 +917,25 @@ export default function SettingsForm({
             )}
           </div>
         </div>
+      </section>
+
+      <section id="settings-rich-menu" className={styles.card}>
+        <div className={styles.cardHeaderRow}>
+          <h2 className={styles.sectionTitleInline}>圖文選單</h2>
+          <span className={styles.cardHint}>LINE 官方帳號圖文選單</span>
+        </div>
+        {richMenuInitial ? (
+          <RichMenuField
+            colors={currentColors}
+            initialSource={richMenuInitial.source}
+            initialCustomImageUrl={richMenuInitial.customImageUrl}
+            lineConfigured={richMenuInitial.lineConfigured}
+          />
+        ) : (
+          <p className={styles.sectionHintTight}>
+            目前無法讀取圖文選單設定，請確認資料庫連線後重新整理。
+          </p>
+        )}
       </section>
 
       <section id="settings-peak" className={styles.card}>

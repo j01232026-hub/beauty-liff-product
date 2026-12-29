@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { isPlatformAuthenticated } from "@/lib/platform-auth";
-import { getLineLiffId } from "@/lib/line-config";
 import { loadLineConnectionRow } from "@/lib/line-connection-server";
+import {
+  resolveShopRichMenuLiffId,
+  saveShopCustomRichMenu,
+} from "@/lib/shop-rich-menu";
 import { normalizeLineOaId } from "@/lib/line-consult";
 import {
   createDefaultRichMenu,
@@ -82,7 +85,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const liffId = getLineLiffId();
+  const liffId = await resolveShopRichMenuLiffId(supabase, shopId);
   if (!liffId) {
     return NextResponse.json(
       {
@@ -129,6 +132,38 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: uploadResult.error },
       { status: 400, headers: NO_STORE },
+    );
+  }
+
+  // 平台手動上傳也存成店家自訂圖，讓店家後台「目前圖文選單」預覽一致、可恢復內建圖
+  const saved = await saveShopCustomRichMenu(
+    supabase,
+    shopId,
+    buffer,
+    imageCheck.mime,
+  );
+  if (!saved.ok) {
+    console.warn(
+      "[rich-menu-auto]",
+      JSON.stringify({
+        event: "preview_save_failed",
+        reason: "platform_manual_upload",
+        shopId,
+        richMenuId: uploadResult.richMenuId,
+        error: saved.error,
+      }),
+    );
+  } else {
+    console.info(
+      "[rich-menu-auto]",
+      JSON.stringify({
+        event: "custom_applied",
+        reason: "platform_manual_upload",
+        shopId,
+        source: "custom",
+        richMenuId: uploadResult.richMenuId,
+        image: "平台手動上傳",
+      }),
     );
   }
 

@@ -12,6 +12,7 @@ import { ADMIN_CONTEXT_COOKIE, ADMIN_CONTEXT_PATH } from "@/lib/admin-context";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { encryptSecret } from "@/lib/secret-crypto";
 import { applyShopWebhook } from "@/lib/line-webhook-setup";
+import { applyBuiltinRichMenuToShop } from "@/lib/shop-rich-menu";
 import {
   ACTIVATION_KEY_TTL_DAYS,
   buildOnboardUrl,
@@ -201,6 +202,17 @@ export async function createShopOnboardingAction(
   // 失敗不阻擋開通，平台卡片會顯示原因並提供一鍵補設／重試。
   const webhookSetup = await applyShopWebhook(shopId, tokenEnc);
 
+  // 平台開通完成：依店家配色自動上傳對應內建圖文選單（用剛存好的 Token，
+  // 七區座標固定）；失敗不阻擋開通，平台 LINE 連線頁仍可手動上傳。
+  const richMenuSetup = await applyBuiltinRichMenuToShop(supabase, shopId, {
+    reason: "platform_onboarding",
+    tokenOverride: accessToken,
+    oaIdOverride: lineOaId,
+    liffIdOverride: liffId,
+    shopNameOverride: shopName,
+    respectCustom: false,
+  });
+
   const baseUrl = await resolveBaseUrl();
   const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
   const emailResult = await sendActivationEmail({
@@ -229,6 +241,21 @@ export async function createShopOnboardingAction(
             ? emailResult.error
             : "",
       webhookStatus: webhookSetup.status,
+      richMenuStatus: richMenuSetup.ok
+        ? {
+            ok: true,
+            palette: richMenuSetup.palette,
+            paletteLabel: richMenuSetup.paletteLabel,
+            richMenuId: richMenuSetup.richMenuId,
+            error: null,
+          }
+        : {
+            ok: false,
+            palette: richMenuSetup.palette,
+            paletteLabel: richMenuSetup.paletteLabel,
+            richMenuId: null,
+            error: richMenuSetup.error,
+          },
     },
   };
 }

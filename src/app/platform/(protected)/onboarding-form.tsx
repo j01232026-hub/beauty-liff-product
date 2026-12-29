@@ -194,6 +194,19 @@ export default function PlatformOnboardingForm({
                       ? `寄信服務未設定（${state.result.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`
                       : `寄信失敗（${state.result.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`}
                 </p>
+                {state.result.richMenuStatus && (
+                  <p
+                    className={
+                      state.result.richMenuStatus.ok
+                        ? styles.success
+                        : styles.error
+                    }
+                  >
+                    {state.result.richMenuStatus.ok
+                      ? `已依店家配色自動上傳「${state.result.richMenuStatus.paletteLabel}」內建圖文選單（七區固定座標）。`
+                      : `圖文選單自動上傳失敗：${state.result.richMenuStatus.error || "未知原因"}。可到商店的 LINE 連線頁手動上傳。`}
+                  </p>
+                )}
                 {state.result.webhookStatus && (
                   <p
                     className={
