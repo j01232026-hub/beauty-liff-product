@@ -838,6 +838,15 @@
 - **刪除商店（二次確認＋資料處理明確）**：第一次彈窗列出資料處理方式，按「下一步：二次確認」才到第二次最終確認並按「確認永久刪除」；server action `deleteShopAction` 驗平台登入後刪除 `shops` 該列，因 FK `on delete cascade` 一併清理 `shop_activation_keys`（所有一次性金鑰）與 `shop_admins`（所有管理員綁定）。**其他營業資料（服務、分類、人員、商品、預約、客人、錢包、通知、作品等）不刪除**：這些表對 `shops` 為 `on delete restrict`，若商店已有任一營業資料，刪除會被資料庫阻止，action 回傳明確錯誤請改用「停用」（停用保留全部資料，只關閉前台）；不會默默刪除營業資料。刪除成功 revalidate 並 refresh 列表。
 - **驗證**：`npm run build`、`npm run lint`、`npx tsc --noEmit` 全數通過；以遠端 Supabase 建立臨時測試商店（含舊 issued 金鑰與 shop_admins owner）跑完整 UI 流程＋截圖自檢 `.screenshots/m64/01-platform-shop-card.png`～`08-after-delete.png`：卡片新按鈕、編輯商店彈窗、重新產生金鑰確認與結果彈窗、刪除第一次與二次確認彈窗；實測編輯後 DB `name`／`owner_email`／`is_active` 正確更新、重新產生後舊金鑰變 `revoked` 且新金鑰 `issued` 寄到新收件 Email、二次確認刪除後測試商店／金鑰／管理員綁定三表皆 0 筆，測試資料已清理，原「帑娜美學」未受影響。刪除遭營業資料 FK 阻止的錯誤路徑已依 schema `on delete restrict` 實作並於 UI 明示，未對正式店家的營業資料做破壞性測試。
 
+### M65 修 `/admin/setup` 店鋪開通頁載入／儲存失敗
+- **錯誤根源**：
+  1. 單店管理員用密碼登入時 `/api/admin/login` 發的 `nuna_admin_session` token 沒有帶 `shopId`；`completeShopSetupAction` 直接取 `access.shopId` 得到 `null`，按儲存會回「找不到要設定的店家，請由開通連結重新登入。」無法存檔（dev 實測重現：POST `/admin/setup` 後頁面仍留原頁並顯示錯誤）。平台開通／LINE 開通發的 owner token 有 `shopId` 才正常。
+  2. `/admin/setup` 頁面原本直接 `await getAdminShopSettings()` 沒有任何錯誤保護，舊資料或快取異常時整頁會掉到 Next 錯誤邊界（出現 This page couldn't load）；另外 `closedWeekdays` 若非陣列、`openTime`/`closeTime` 若格式非 `HH:MM` 會讓 client 表單渲染出錯。
+- **修法**：
+  - `completeShopSetupAction` 取 `shopId` 改為 `access.shopId ?? (await getAdminShopSettings())?.id`，單店密碼登入（無 shopId token）也能 fallback 目前後台店家（主店家）儲存，平台檢視／LINE 開通店家仍用各自 shopId，不影響多店範圍。
+  - `/admin/setup` 頁面把 `getAdminShopSettings()` 包 try/catch，讀取失敗時回顯式錯誤卡片而不整個頁面崩潰；`closedWeekdays` 正規化為陣列、`openTime`/`closeTime` 正規化為有效 `HH:MM` 才傳給表單。
+- **驗證**：production build 以實際管理密碼登入 → 開 `/admin/setup` 正常載入（不再 This page couldn't load）→ 填寫必填欄位按「儲存開通資料」→ 303 導回 `/admin/setup?type=success&notice=...` 顯示「已儲存店鋪開通資料。」且 DB `name`／`phone`／`address`／`open_time`／`close_time` 正確更新；`npm run build`、`npm run lint`、`npx tsc --noEmit` 全數通過；截圖自檢 `.screenshots/m65/01-setup-open.png`、`02-setup-saved.png`；測試後已把正式店家電話／時間／updated_at 還原為原始值，無殘留測試資料。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -859,6 +868,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M65 修 `/admin/setup`：修正單店密碼登入 session 無 `shopId` 造成無法儲存（fallback `getAdminShopSettings()`），頁面加入店家讀取 try/catch 與公休日／營業時間格式正規化，實際密碼登入可開可存並顯示成功提示；build／lint／tsc 與 2 張截圖自檢通過，詳見 M65 段落。
 - M64 平台商店管理：平台商店卡片可編輯店名／收件 Email／啟用停用狀態、重新產生一次性金鑰（作廢舊未使用金鑰並只寄新金鑰＋登入連結）、二次確認刪除商店（永久刪商店＋金鑰＋管理員綁定；其他營業資料不刪，若已有營業資料會被 FK 阻止並提示改用停用）；全部毛玻璃彈窗；build／lint／tsc 與臨時測試店完整流程＋8 張截圖自檢通過，詳見 M64 段落。
 - M63 店家設定拆分：`/admin/setup` 改為店鋪開通（店名／電話／地址／營業時間等基本資料，開通必填，已開通可回來編輯），`/admin/settings` 改為店鋪設定（外觀、訂金、通知、付款、回客等其他設定），兩頁以毛玻璃分頁切換；LINE 連線與圖文選單管理從單店後台移到平台 `/platform/shops/[shopId]/line`，舊單店 LINE API 已移除；build／lint／tsc 與 5 張截圖自檢通過，詳細見 M63 段落。
 - M62 平台開通層：新增平台最高管理員專用 `/platform`（獨立 session、與單店後台分離）、加密 LINE 憑證開通表單與一次性金鑰（只寄金鑰＋登入連結）、客戶 `/onboard` LINE 登入＋加好友檢查＋輸入金鑰、新店家 `/admin/setup` 首次填店家資料（無官帳欄位）完成後進完整 `/admin`；平台檢視別店後台預設唯讀、可啟用編輯，自己店主可直接編輯；全頁毛玻璃；migration `20261229_0031_platform_onboarding.sql` 附 SQL 且待套用（清理與重跑步驟見 M62 段落）；tsc／lint／build 與 7 張截圖自檢通過，完整端到端待套用 migration 後補驗。

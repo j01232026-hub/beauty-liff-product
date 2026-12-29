@@ -20,7 +20,12 @@ export default async function AdminSetupPage({ searchParams }: SetupPageProps) {
     typeof params.notice === "string" && params.notice ? params.notice : null;
   const noticeType = params.type === "success" ? "success" : "error";
 
-  const shop = await getAdminShopSettings();
+  let shop = null;
+  try {
+    shop = await getAdminShopSettings();
+  } catch {
+    shop = null;
+  }
   if (!shop) {
     return (
       <div className={styles.wrap}>
@@ -31,6 +36,13 @@ export default async function AdminSetupPage({ searchParams }: SetupPageProps) {
     );
   }
   const onboarding = !shop.setupCompleted;
+  const closedWeekdays = Array.isArray(shop.closedWeekdays)
+    ? shop.closedWeekdays
+    : [];
+  const openTime = /^\d{2}:\d{2}$/.test(shop.openTime) ? shop.openTime : "10:00";
+  const closeTime = /^\d{2}:\d{2}$/.test(shop.closeTime)
+    ? shop.closeTime
+    : "20:00";
 
   return (
     <div className={styles.wrap}>
@@ -87,9 +99,9 @@ export default async function AdminSetupPage({ searchParams }: SetupPageProps) {
             nameEn: shop.nameEn,
             phone: shop.phone,
             address: shop.address,
-            openTime: shop.openTime || "10:00",
-            closeTime: shop.closeTime || "20:00",
-            closedWeekdays: shop.closedWeekdays,
+            openTime,
+            closeTime,
+            closedWeekdays,
             contactEmail: shop.contactEmail,
           }}
         />

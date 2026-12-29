@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAdminAccess } from "@/lib/admin-auth";
+import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { ShopSetupState } from "@/lib/platform-types";
 
@@ -24,7 +25,9 @@ export async function completeShopSetupAction(
   if (access.mode !== "owner" && !access.editable) {
     return { error: "目前為平台唯讀檢視，無法修改店鋪開通資料。" };
   }
-  const shopId = access.shopId;
+  // 單店密碼登入的舊 session 沒有 shopId，fallback 目前後台店家（主店家）
+  const settings = access.shopId ? null : await getAdminShopSettings();
+  const shopId = access.shopId ?? settings?.id ?? null;
   if (!shopId) {
     return { error: "找不到要設定的店家，請由開通連結重新登入。" };
   }
