@@ -10,7 +10,9 @@ import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import {
   RICH_MENU_HEIGHT,
+  RICH_MENU_IMAGE_HINT,
   RICH_MENU_MAX_BYTES,
+  RICH_MENU_TARGETS,
   RICH_MENU_WIDTH,
 } from "@/lib/line-rich-menu";
 import {
@@ -371,7 +373,7 @@ export default function PlatformLineForm({
 
       <div className={styles.lineDivider} />
 
-      <div className={styles.richMenuBlock}>
+      <section className={styles.richMenuCard} aria-label="上傳圖文選單">
         <div className={styles.lineHead}>
           <h3 className={`${styles.formTitle} ${styles.serif}`}>
             上傳圖文選單
@@ -383,9 +385,56 @@ export default function PlatformLineForm({
           先刪除舊選單，再建立新選單、上傳圖片並設為預設。若剛修改官方帳號 ID 或
           Token，請先按「儲存 LINE 連線」。
         </p>
-        <p className={styles.formHint}>
-          固定七個點擊區：作品牆、線上預約、好物推薦、我的預約、會員中心、優惠活動、先諮詢。
-        </p>
+        <div className={styles.richMenuGuideWrap}>
+          {richMenuPreview && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={richMenuPreview}
+              alt="圖文選單預覽"
+              className={styles.richMenuGuideImage}
+            />
+          )}
+          <div className={styles.richMenuZones}>
+            {RICH_MENU_TARGETS.map((target) => (
+              <div
+                key={target.key}
+                className={`${styles.richMenuZone} ${
+                  richMenuPreview ? styles.richMenuZoneOnImage : ""
+                }`}
+                style={{
+                  left: `${(target.bounds.x / RICH_MENU_WIDTH) * 100}%`,
+                  top: `${(target.bounds.y / RICH_MENU_HEIGHT) * 100}%`,
+                  width: `${(target.bounds.width / RICH_MENU_WIDTH) * 100}%`,
+                  height: `${(target.bounds.height / RICH_MENU_HEIGHT) * 100}%`,
+                }}
+              >
+                <span className={styles.richMenuZoneLabel}>
+                  {target.label}
+                </span>
+                <span className={styles.richMenuZoneCoord}>
+                  {target.bounds.x},{target.bounds.y}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className={styles.richMenuCoordHeader}>
+          <span className={styles.richMenuCoordTitle}>七區固定座標</span>
+          <span className={styles.richMenuCoordHint}>
+            以 2500×1686 原圖左上角為原點
+          </span>
+        </div>
+        <ul className={styles.richMenuCoordList}>
+          {RICH_MENU_TARGETS.map((target) => (
+            <li key={target.key} className={styles.richMenuCoordItem}>
+              <span className={styles.richMenuCoordName}>{target.label}</span>
+              <code className={styles.richMenuCoordValue}>
+                x {target.bounds.x} · y {target.bounds.y} · w{" "}
+                {target.bounds.width} · h {target.bounds.height}
+              </code>
+            </li>
+          ))}
+        </ul>
         <label className={styles.richMenuPick}>
           <input
             type="file"
@@ -399,19 +448,9 @@ export default function PlatformLineForm({
           <span className={styles.richMenuPickName}>
             {richMenuFile
               ? `${richMenuFile.name}（${Math.round(richMenuFile.size / 1024)} KB）`
-              : "JPG／PNG、2500×1686、≤1MB"}
+              : RICH_MENU_IMAGE_HINT}
           </span>
         </label>
-        {richMenuPreview && (
-          <div className={styles.richMenuPreviewWrap}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={richMenuPreview}
-              alt="圖文選單預覽"
-              className={styles.richMenuPreview}
-            />
-          </div>
-        )}
         <div className={styles.lineActions}>
           <BusyButton
             type="button"
@@ -433,7 +472,7 @@ export default function PlatformLineForm({
             {richMenuResult.message}
           </p>
         )}
-      </div>
+      </section>
     </form>
   );
 }

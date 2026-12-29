@@ -1120,6 +1120,27 @@
   - **動態新增／刪除＋新格式**：按「新增儲值方案」產生方案 1（1000／贈送現金／100）、再新增方案 2（5000／贈送商品券／500）、方案 3（20000／贈送現金／1000）後刪除方案 3 → 剩 2 列；儲存後 DB `[{"amount":1000,"bonusType":"cash","bonus":100},{"amount":5000,"bonusType":"voucher","bonus":500}]`，摘要「1000送現金100・5000送商品券500」；重新載入仍保留；截圖 `04-multi-plans-filled.png`、`05-saved-new-format.png`。
   - 頁面無 JS error；`npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M79 後台載入頁 Logo／底色跟隨店家、首屏不閃奶茶色、平台 LINE 圖文選單上傳與七區固定座標
+- **問題**：
+  1. 歐妮美學已改鼠尾草綠蝴蝶 Logo，但管理後台重新整理時載入畫面仍顯示公開店家（生活美學）奶茶可可舊 Logo／店名與底色，等後台 layout hydration 後才換色換圖。
+  2. 重新整理先閃奶茶色底再變鼠尾草綠。
+  3. 平台 `/platform/shops/[shopId]/line` 的圖文選單上傳區找不到上傳按鈕與七區座標。
+- **根因**：根 layout 是靜態殼，`getCurrentShopSettings()` 永遠取公開店家（最早建立 active 的生活美學），`<style id="system-loading-critical">` 與 `#system-loading` 靜態 HTML 都是奶茶色／舊 Logo；後台 layout 雖以 `html[data-admin-route="1"]` 覆寫主題，但要等 dynamic layout 串流／hydration 才生效，因此首屏必然先閃公開店家。
+- **修法**：
+  - 新增 `src/lib/admin-shell-cookie.ts`（`nuna_admin_shell`，path 限 `/admin`，可讀 cookie，payload 含 shopId／name／title／logoUrl／firstChar／bg／brand／accent／themeVars）與 `src/lib/admin-shell.ts`（`buildAdminShellPayload` 以店家設定＋`resolveShopLogoUrl`＋`buildThemeCssVars` 產生首屏外殼資料）。
+  - `src/proxy.ts` 改為 async；已登入的 `/admin` 文件 GET／HEAD（非 `rsc: 1`）請求中，以 service role REST 查目前管理店家（owner 取自 session／platform 檢視取自 admin context；無 shopId 才退回公開店），`NextResponse.cookies.set` 注入 shell cookie（由 Next 單次 URL 編碼）；失敗靜默不影響後台。
+  - `src/app/layout.tsx`：新增 `ROOT_BOOT_SCRIPT` 於 `<head>` 第一時間讀 shell cookie，設定 `data-admin-route="1"`、同步套用所有 `--*` 主題變數到 `<html>`、注入 `html[data-admin-route="1"], body { background-color: <bg> !important }`、設定 `document.title`；新增 `SYSTEM_LOADING_SCRIPT` 於 `<body>` 同步替換 `#system-loading` 的店名、aria-label 與 Logo `<img>`（先顯示首字 fallback，載入完成淡入，失敗退回首字），保留原 600ms 最短顯示／8 秒逾時 fallback。
+  - `src/app/admin/(protected)/admin-shell-sync.tsx` + `layout.tsx`：後台掛載後以目前店家資料同步 shell cookie（換 Logo／配色後立即更新，下次重新整理首屏即為新值），並在 hydration 後把標題同步回管理店家名稱。
+  - 公開前台流程維持不變（不注入 adminRoute／shell cookie），避免影響客人端靜態快取。
+  - 平台 LINE 連線頁 `src/app/platform/(protected)/shops/[shopId]/line/line-form.tsx`：恢復並強化「上傳圖文選單」毛玻璃卡片，加入 2500×1686 七區固定座標示意圖（`RICH_MENU_TARGETS` 固定 bounds 依比例疊圖，選圖後直接疊在預覽圖上顯示白字虛線區塊）與「七區固定座標」清單（作品牆 x0 y0 w730 h1686、線上預約 x730 y0 w590 h843、好物推薦 x1320 y0 w590 h843、我的預約 x1910 y0 w590 h843、會員中心 x730 y843 w590 h843、優惠活動 x1320 y843 w590 h843、先諮詢 x1910 y843 w590 h843），保留檔案選擇／尺寸格式驗證／上傳按鈕／結果訊息。
+  - `src/app/platform/platform.module.css`：新增 `.richMenuCard`／`.richMenuGuideWrap`／`.richMenuGuideImage`／`.richMenuZones`／`.richMenuZone`／`.richMenuZoneOnImage`／`.richMenuZoneLabel`／`.richMenuZoneCoord`／`.richMenuCoordHeader`／`.richMenuCoordTitle`／`.richMenuCoordHint`／`.richMenuCoordList`／`.richMenuCoordItem`／`.richMenuCoordName`／`.richMenuCoordValue` 毛玻璃樣式（`--glass-bg-soft`＋`backdrop-filter: var(--glass-blur-soft)`）與手機單欄座標清單。
+- **驗證（本機 production build `next start` + 真實 Supabase；平台頁以 mock LINE API 驗證上傳流程不改真實 LINE；截圖 `.screenshots/m79/`）**：
+  - **首屏無閃爍＋載入頁正確 Logo**：以歐妮美學 owner cookie 首次進 `/admin/settings`，`requestAnimationFrame` 首幀（含重載）即為 `html/body background = rgb(245, 248, 244)`（鼠尾草綠）、`--brand=#3f5646`、`data-admin-route="1"`、載入店名「歐妮美學」、Logo `/logos/sage/logo5-butterfly.png`、標題「歐妮美學 ONNI」，全程無奶茶色 `rgb(250, 246, 242)` 中間態；停用 hydration 讓載入畫面停留截圖 `00-admin-loading-sage.png`（綠色蝴蝶 Logo＋歐妮美學＋鼠尾草綠底）；後台正常畫面 `01-admin-sage-theme.png`。
+  - **公開前台不受影響**：未帶後台 cookie 開 `/`，首幀維持公開店家 `rgb(250, 246, 242)`、`--brand=#4a372f`、Logo `/logos/milk-tea/logo2-profile.png`、`adminRoute=null`。
+  - **平台 LINE 圖文選單**：`/platform/shops/0d5e4bbc-99a0-4277-aef0-8d2e0e5b97d4/line` 顯示「上傳圖文選單」卡片（毛玻璃 `blur(9px) saturate(1.4)`、圓角 18px）、七區示意圖與七行座標清單、檔案選擇與上傳按鈕；截圖 `02-platform-line-richmenu.png`、手機版 `03-platform-line-richmenu-mobile.png`。
+  - **實際上傳流程（mock LINE）**：選 2500×1686 PNG（189KB）→ 預覽圖載入且七區 overlay 疊上（`onImageZones=7`）截圖 `04-platform-line-richmenu-preview.png` → 按上傳送出 `DELETE 舊預設 → GET list → POST richmenu（body areas 為固定七區座標）→ POST content → POST default`，畫面顯示「圖文選單上傳成功｜richMenuId：richmenu-mock-m79」截圖 `05-platform-line-richmenu-uploaded.png`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1141,6 +1162,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M79 後台首屏與平台圖文選單：以 path=`/admin` 的 `nuna_admin_shell` cookie 由 proxy 注入目前管理店家外殼資料，根 layout 首屏 inline script 同步套用鼠尾草綠主題、蝴蝶 Logo、店名與標題，重新整理不再先閃奶茶色；公開前台維持原樣。平台 LINE 連線頁恢復「上傳圖文選單」毛玻璃卡片，顯示七區固定座標示意圖與座標清單，已用 mock LINE 驗證選圖預覽與上傳成功（截圖 `.screenshots/m79/`），build／lint／tsc 通過，詳見 M79 段落。
 - M78 儲值方案設定：移除固定三檔，預設無方案且空白可儲存；「新增儲值方案」依序產生方案 1／2…可刪除，每檔填儲值金額、下拉選贈送現金或贈送商品券、再填贈送金額；舊三檔格式自動補 `bonusType: "voucher"` 相容轉新格式，錢包銷售依類型入帳 stored_value／product_voucher；毛玻璃樣式維持，新增 migration 0032（待遠端套用）；已用 production build + 暫存測試店驗證空白儲存、動態新增刪除與新格式持久化（截圖 5 張），詳見 M78 段落。
 - M77 後台主題跟隨店家配色：後台 layout 以 `getAdminShopSettings()` 的店家配色覆寫 `html[data-admin-route="1"]` 的 theme 變數與背景，解決根 layout 主題固定取自公開店家（生活美學奶茶可可）導致後台寫死奶茶色；毛玻璃變數維持由主題推導。已用 production build + 真實 DB 驗證：歐妮美學後台顯示鼠尾草綠、生活美學後台儲存霧藍灰後後台與客人端同步 `#3c4c5c`、還原奶茶可可同步 `#4a372f`（截圖 6 張），DB 快照還原 `diffs=[]`，詳見 M77 段落。
 - M76 開通 LINE 登入跳轉修正：外部瀏覽器殘留過期 LIFF ID token（access token 30 天、ID token 1 小時）導致 `isLoggedIn()` 為 true 不跳 LINE、直接送過期 token 被 LINE verify 400 拒絕；改為登入前檢查 `exp`、過期先 `logout` 再跳 LINE 授權、callback／正式 LIFF `liff.state` 回根目錄導回後都自動續登進第 2 步並清除網址參數，全站會員登入 Provider 不再攔截 `/onboard`；已用 production build + mock LINE/LIFF（含 `liff.state`）重現舊錯誤並驗證修復後進第 2 步、正式站確認跳轉 LINE 授權頁與過期 token 自動重新導向（截圖 6 張），詳見 M76 段落。

@@ -13,6 +13,13 @@ import LineAuthProvider from "@/components/line-auth-provider";
 import RouteFeedback from "./route-feedback";
 import "./globals.css";
 
+// 後台首屏：在第一次繪製前同步套用目前管理店家的 shell cookie（主題底色、標題），
+// 避免重新整理時先閃公開店家的奶茶色底。
+const ROOT_BOOT_SCRIPT = String.raw`(function(){try{var r=document.documentElement;if(location.pathname.indexOf('/admin')===0){r.setAttribute('data-admin-route','1');var m=document.cookie.match(/(?:^|;\s*)nuna_admin_shell=([^;]+)/);if(m){var s=JSON.parse(decodeURIComponent(m[1]));if(s&&s.themeVars){for(var k in s.themeVars){if(Object.prototype.hasOwnProperty.call(s.themeVars,k)&&/^#[0-9a-fA-F]{6}$/.test(s.themeVars[k])){r.style.setProperty(k,s.themeVars[k]);}}}if(s&&typeof s.bg==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.bg)){r.style.backgroundColor=s.bg;var st=document.createElement('style');st.id='admin-shell-theme';st.textContent='html[data-admin-route="1"],html[data-admin-route="1"] body{background-color:'+s.bg+'!important}';document.head.appendChild(st);}if(s&&typeof s.title==='string'&&s.title){document.title=s.title;}window.__adminShell=s;}}if(sessionStorage.getItem('route_progress_pending')){r.classList.add('route-enter');r.setAttribute('data-skip-initial-loading','1')}}catch(e){}})();`;
+
+// 後台首屏：同步把載入畫面的 Logo／店名換成目前管理店家（頭像載入完成才淡入，失敗退回字首）。
+const SYSTEM_LOADING_SCRIPT = String.raw`(function(){var el=document.getElementById('system-loading');if(!el)return;if(document.documentElement.getAttribute('data-skip-initial-loading')==='1')return;var sh=window.__adminShell;if(sh){try{if(typeof sh.name==='string'&&sh.name){el.setAttribute('aria-label',sh.name+' 載入中');var se=el.querySelector('.system-loading__shop');if(se)se.textContent=sh.name;}if(typeof sh.title==='string'&&sh.title){document.title=sh.title;}var logo=el.querySelector('[data-system-loading-logo]');if(logo){logo.setAttribute('data-loaded','0');logo.setAttribute('data-failed',sh.logoUrl?'0':'1');logo.textContent='';var fb=document.createElement('span');fb.className='system-loading__logo-fallback system-loading__serif';fb.setAttribute('aria-hidden','true');fb.textContent=sh.firstChar||'店';if(sh.logoUrl){var img=document.createElement('img');img.className='system-loading__logo-image';img.alt='';img.decoding='async';img.onload=function(){logo.setAttribute('data-loaded','1');};img.onerror=function(){logo.setAttribute('data-failed','1');logo.setAttribute('data-loaded','0');};img.src=sh.logoUrl;logo.appendChild(img);}logo.appendChild(fb);}}catch(e){}}if(!window.__systemLoadingShownAt)window.__systemLoadingShownAt=Date.now();window.setTimeout(function(){var node=document.getElementById('system-loading');if(!node)return;if(node.getAttribute('data-react-managed')==='1')return;if(node.getAttribute('data-visible')==='0')return;node.classList.add('system-loading-fallback-hidden');node.setAttribute('data-visible','0');node.setAttribute('aria-hidden','true');if(!document.getElementById('system-loading-fallback-error')){var err=document.createElement('div');err.id='system-loading-fallback-error';err.className='system-loading-fallback-error';err.setAttribute('role','alert');err.textContent='載入時間較長，請檢查網路後重新整理。';document.body.appendChild(err);}},8000);})();`;
+
 function displayName(shop: { name: string; nameEn: string } | null): string {
   if (!shop) return "線上服務";
   return [shop.name, shop.nameEn].filter(Boolean).join(" ");
@@ -135,10 +142,7 @@ export default async function RootLayout({
     >
       <head>
         <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "(function(){try{var r=document.documentElement;if(location.pathname.indexOf('/admin')===0)r.setAttribute('data-admin-route','1');if(sessionStorage.getItem('route_progress_pending')){r.classList.add('route-enter');r.setAttribute('data-skip-initial-loading','1')}}catch(e){}})();",
-          }}
+          dangerouslySetInnerHTML={{ __html: ROOT_BOOT_SCRIPT }}
         />
         <style
           id="system-loading-critical"
@@ -158,10 +162,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: loadingInnerHtml }}
         />
         <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "(function(){var el=document.getElementById('system-loading');if(!el)return;if(document.documentElement.getAttribute('data-skip-initial-loading')==='1')return;if(!window.__systemLoadingShownAt)window.__systemLoadingShownAt=Date.now();window.setTimeout(function(){var node=document.getElementById('system-loading');if(!node)return;if(node.getAttribute('data-react-managed')==='1')return;if(node.getAttribute('data-visible')==='0')return;node.classList.add('system-loading-fallback-hidden');node.setAttribute('data-visible','0');node.setAttribute('aria-hidden','true');if(!document.getElementById('system-loading-fallback-error')){var err=document.createElement('div');err.id='system-loading-fallback-error';err.className='system-loading-fallback-error';err.setAttribute('role','alert');err.textContent='載入時間較長，請檢查網路後重新整理。';document.body.appendChild(err);}},8000);})();",
-          }}
+          dangerouslySetInnerHTML={{ __html: SYSTEM_LOADING_SCRIPT }}
         />
         <Suspense fallback={null}>
           <AppShell>{children}</AppShell>

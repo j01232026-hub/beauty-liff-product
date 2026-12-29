@@ -1,9 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ADMIN_SESSION_COOKIE, verifySessionToken } from "@/lib/admin-session";
+import {
+  ADMIN_SESSION_COOKIE,
+  readSessionTokenPayload,
+} from "@/lib/admin-session";
 import {
   ADMIN_CONTEXT_COOKIE,
   verifyAdminContextToken,
 } from "@/lib/admin-context";
+import {
+  ADMIN_SHELL_COOKIE,
+  ADMIN_SHELL_MAX_AGE,
+  ADMIN_SHELL_PATH,
+  serializeAdminShellCookie,
+} from "@/lib/admin-shell-cookie";
+import { buildAdminShellPayload } from "@/lib/admin-shell";
 import {
   PLATFORM_LOGIN_PATH,
   PLATFORM_SESSION_COOKIE,
@@ -11,7 +21,7 @@ import {
   verifyPlatformSessionToken,
 } from "@/lib/platform-session";
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();
   const isRead = method === "GET" || method === "HEAD" || method === "OPTIONS";
@@ -44,12 +54,13 @@ export function proxy(request: NextRequest) {
 
   // 單店後台 /admin
   const adminSecret = process.env.ADMIN_SESSION_SECRET;
-  const adminAuthed =
-    !!adminSecret &&
-    verifySessionToken(
-      request.cookies.get(ADMIN_SESSION_COOKIE)?.value,
-      adminSecret,
-    );
+  const adminSession = adminSecret
+    ? readSessionTokenPayload(
+        request.cookies.get(ADMIN_SESSION_COOKIE)?.value,
+        adminSecret,
+      )
+    : null;
+  const adminAuthed = !!adminSession;
   const adminContext = adminSecret
     ? verifyAdminContextToken(
         request.cookies.get(ADMIN_CONTEXT_COOKIE)?.value,
@@ -86,7 +97,88 @@ export function proxy(request: NextRequest) {
     );
   }
 
+  // 後台首次 HTML 載入時，以實際管理店家更新 shell cookie，讓根 layout 的
+  // 載入畫面（Logo／店名／底色）在首屏就套用正確店家，不先閃公開店家配色。
+  if ((method === "GET" || method === "HEAD") && request.headers.get("rsc") !== "1") {
+    const response = NextResponse.next();
+    const targetShopId =
+      adminContext?.shopId ?? adminSession?.shopId ?? null;
+    await attachAdminShellCookie(response, targetShopId);
+    return response;
+  }
+
   return NextResponse.next();
+}
+
+type ShopShellRow = {
+  id?: unknown;
+  name?: unknown;
+  name_en?: unknown;
+  logo_source?: unknown;
+  logo_url?: unknown;
+  logo_builtin?: unknown;
+  theme_color?: unknown;
+  accent_color?: unknown;
+  background_color?: unknown;
+  category_colors?: unknown;
+};
+
+async function attachAdminShellCookie(
+  response: NextResponse,
+  shopId: string | null,
+): Promise<void> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!supabaseUrl || !serviceKey) return;
+  const restBase = `${supabaseUrl.replace(/\/+$/, "")}/rest/v1`;
+  const headers = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    Accept: "application/json",
+  };
+  try {
+    let targetShopId = shopId;
+    if (!targetShopId) {
+      const publicRes = await fetch(
+        `${restBase}/shops?select=id&is_active=eq.true&order=created_at.asc&limit=1`,
+        { headers, cache: "no-store" },
+      );
+      if (!publicRes.ok) return;
+      const publicRows = (await publicRes.json()) as { id?: unknown }[];
+      const publicId = publicRows?.[0]?.id;
+      targetShopId = typeof publicId === "string" ? publicId : null;
+    }
+    if (!targetShopId) return;
+    const shopRes = await fetch(
+      `${restBase}/shops?id=eq.${encodeURIComponent(targetShopId)}&select=id,name,name_en,logo_source,logo_url,logo_builtin,theme_color,accent_color,background_color,category_colors&limit=1`,
+      { headers, cache: "no-store" },
+    );
+    if (!shopRes.ok) return;
+    const shopRows = (await shopRes.json()) as ShopShellRow[];
+    const row = shopRows?.[0];
+    if (!row) return;
+    const payload = buildAdminShellPayload({
+      shopId: targetShopId,
+      name: row.name,
+      nameEn: row.name_en,
+      logoSource: row.logo_source,
+      logoUrl: row.logo_url,
+      logoBuiltin: row.logo_builtin,
+      themeColor: row.theme_color,
+      accentColor: row.accent_color,
+      backgroundColor: row.background_color,
+      categoryColors: row.category_colors,
+    });
+    response.cookies.set(ADMIN_SHELL_COOKIE, serializeAdminShellCookie(payload), {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: ADMIN_SHELL_PATH,
+      maxAge: ADMIN_SHELL_MAX_AGE,
+    });
+  } catch {
+    // shell cookie 失敗不影響後台功能，admin layout 仍會覆寫主題
+  }
 }
 
 export const config = {

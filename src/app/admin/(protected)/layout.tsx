@@ -8,8 +8,11 @@ import {
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { buildThemeCssVars } from "@/lib/theme";
+import { encodeAdminShellCookie } from "@/lib/admin-shell-cookie";
+import { buildAdminShellPayload } from "@/lib/admin-shell";
 import BusyButton from "@/components/busy-button";
 import { logoutAction } from "../actions";
+import AdminShellSync from "./admin-shell-sync";
 import AdminNav from "./admin-nav";
 import styles from "./admin.module.css";
 
@@ -58,6 +61,22 @@ export default async function AdminProtectedLayout({
       .join(";")};background-color:${themeBackground}!important}`,
     `html[data-admin-route="1"] body{background-color:${themeBackground}!important}`,
   ].join("");
+  const shellCookieValue = shop
+    ? encodeAdminShellCookie(
+        buildAdminShellPayload({
+          shopId: shop.id,
+          name: shop.name,
+          nameEn: shop.nameEn,
+          logoSource: shop.logoSource,
+          logoUrl: shop.logoUrl,
+          logoBuiltin: shop.logoBuiltin,
+          themeColor: shop.themeColor,
+          accentColor: shop.accentColor,
+          backgroundColor: shop.backgroundColor,
+          categoryColors: shop.categoryColors,
+        }),
+      )
+    : "";
 
   return (
     <main
@@ -65,6 +84,7 @@ export default async function AdminProtectedLayout({
       style={themeVars as CSSProperties}
     >
       <style dangerouslySetInnerHTML={{ __html: adminThemeCss }} />
+      <AdminShellSync value={shellCookieValue} />
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <div className={styles.brand}>
