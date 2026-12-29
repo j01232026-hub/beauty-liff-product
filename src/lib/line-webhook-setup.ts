@@ -113,7 +113,7 @@ export async function getShopWebhookStatus(
         expectedUrl,
         active: false,
         reason:
-          "Webhook URL 已指向本店，但 LINE 的 Use webhook 尚未啟用；請按下方按鈕重試，或到 LINE Developers Console 開啟 Use webhook。",
+          "Webhook URL 已指向本店，但 LINE 的 Use webhook 尚未啟用（LINE 官方 Messaging API 只能設定 URL，沒有可用 Token 開啟 Use webhook 的 API）。請依下方步驟手動開啟後，再按「重新檢查 Webhook」。",
       };
     }
     if (!endpoint) {
@@ -148,7 +148,9 @@ export async function getShopWebhookStatus(
 
 /**
  * 用店家自己的 Channel Access Token 呼叫 LINE API：
- * PUT /v2/bot/channel/webhook/endpoint 設定本店 URL，再 GET 確認 endpoint 一致且 active=true（Use webhook 已啟用）。
+ * PUT /v2/bot/channel/webhook/endpoint 設定本店 URL（官方 API 只接受 endpoint 欄位），
+ * 再 GET 確認 endpoint 一致且 active=true（Use webhook 已啟用）。
+ * LINE 官方 Messaging API 沒有開啟 Use webhook 的端點；若 active 仍為 false，回傳 inactive 狀態與手動開啟指引。
  */
 export async function applyShopWebhook(
   shopId: string,
@@ -211,7 +213,43 @@ export async function applyShopWebhook(
       return { ok: false, error: reason, message: null, status };
     }
 
+    console.info(
+      "[platform/webhook-setup]",
+      JSON.stringify({
+        shopId,
+        step: "set_endpoint",
+        endpoint: expectedUrl,
+        ok: true,
+        status: putResponse.status,
+      }),
+    );
+
     const status = await getShopWebhookStatus(shopId, tokenEnc);
+    if (status.state === "inactive") {
+      console.warn(
+        "[platform/webhook-setup]",
+        JSON.stringify({
+          shopId,
+          step: "enable_required",
+          endpoint: status.endpoint ?? expectedUrl,
+          expectedUrl,
+          urlSet: true,
+          ok: false,
+          state: status.state,
+          active: status.active,
+          lineApiSupportsUseWebhook: false,
+          evidence:
+            "PUT /v2/bot/channel/webhook/endpoint only accepts endpoint; GET still returns active=false",
+          reason: status.reason,
+        }),
+      );
+      return {
+        ok: false,
+        error: status.reason,
+        message: null,
+        status,
+      };
+    }
     if (status.state !== "active") {
       console.warn(
         "[platform/webhook-setup]",
@@ -247,7 +285,7 @@ export async function applyShopWebhook(
     return {
       ok: true,
       error: null,
-      message: "Webhook 已自動設定並啟用 Use webhook。",
+      message: "Webhook 已設定完成，LINE 的 Use webhook 已啟用。",
       status,
     };
   } catch {

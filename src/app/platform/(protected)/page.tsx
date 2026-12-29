@@ -225,6 +225,7 @@ export default async function PlatformDashboardPage() {
                   keyLabel,
                   bound: bound.bound,
                   boundInfo: bound.text,
+                  lineOaId: shop.line_oa_id,
                   webhookStatus: webhookByShop.get(shop.id) ?? {
                     state: "error",
                     endpoint: null,

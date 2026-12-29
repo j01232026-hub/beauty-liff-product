@@ -102,6 +102,17 @@
   line-height: 1.5;
 }
 
+.warning {
+  margin-top: 12px;
+  font-size: 15px;
+  color: #8a5a22;
+  background: color-mix(in srgb, #fff7e8 86%, transparent);
+  border: 1px solid #ecd5b0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+
 .primaryButton {
   margin-top: 18px;
   min-height: 46px;
@@ -468,6 +479,54 @@
   color: #3f6b4b;
   background: rgba(236, 246, 239, 0.82);
   border: 1px solid #cfe3d3;
+}
+
+.webhookWarning {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #8a5a22;
+  background: rgba(255, 247, 232, 0.88);
+  border: 1px solid #ecd5b0;
+}
+
+.webhookGuide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(255, 250, 240, 0.82);
+  border: 1px solid #ecd5b0;
+}
+
+.webhookGuideTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #8a5a22;
+}
+
+.webhookSteps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+  word-break: break-word;
+}
+
+.webhookSteps a {
+  color: var(--color-cocoa);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .webhookSetupButton {

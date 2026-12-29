@@ -1192,6 +1192,25 @@
   - **失敗顯示**：停止 mock LINE 後再按，畫面紅字顯示「取消舊預設圖文選單失敗：無法連線到 LINE API，請檢查網路後再試。」（截圖 `03-apply-builtin-failure.png`），log `{"event":"failed","reason":"admin_restore",...,"error":"取消舊預設圖文選單失敗：無法連線到 LINE API，請檢查網路後再試。"}`，按鈕回復可按。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M83 一鍵補設 Webhook：查證 LINE API、未啟用 Use webhook 的明確引導與重檢
+- **查證結果（LINE 官方 API 無法用 Token 開啟 Use webhook）**：
+  - 官方 Messaging API OpenAPI 與文件：`PUT /v2/bot/channel/webhook/endpoint` 請求 body **只有 `endpoint`** 一個欄位（HTTPS、≤500 字），不提供 `active`；`GET /v2/bot/channel/webhook/endpoint` 回 `{endpoint, active}`；另有 `POST /v2/bot/channel/webhook/test` 只測試可達性、不切換 active。
+  - 以歐妮美學真實 Token 實測：
+    - `GET /v2/bot/channel/webhook/endpoint` → `200 {"endpoint":"https://beauty-liff-product.vercel.app/api/line/webhook?shop=0d5e4bbc-99a0-4277-aef0-8d2e0e5b97d4","active":false}`。
+    - `PUT` body `{endpoint:"...", "active":true}` → `200 {}`，再 GET 仍 `active:false`（LINE 忽略 `active` 欄位）；清空 endpoint 被 400 `May not be empty` 拒絕；改設其他 URL 再設回，仍 `active:false`。
+  - 結論：LINE 官方沒有可用 Channel Access Token 切換 Use webhook 的 API；`active` 只能由 LINE Developers Console（Messaging API → Use webhook）或 LINE Official Account Manager（設定 → 回應設定 → Webhook）人工開啟。因此不能偽造成功，改為誠實引導＋重檢。
+- **修法**：
+  - `src/lib/line-webhook-setup.ts`：一鍵補設仍以官方正確做法 `PUT /v2/bot/channel/webhook/endpoint` 只送 `{ endpoint }` 設定本店 URL，再 `GET` 驗證；新增成功 log `step:"set_endpoint"`；若 PUT 成功但 GET `active:false`（state `inactive`），輸出 `step:"enable_required"` log（含 `urlSet:true`、`active:false`、`lineApiSupportsUseWebhook:false`、evidence、reason），回傳 `inactive` 狀態與手動開啟指引；真正 `active:true` 才輸出 `step:"webhook_ready", active:true` 並回成功訊息「Webhook 已設定完成，LINE 的 Use webhook 已啟用。」。
+  - `src/app/platform/(protected)/shop-card.tsx`＋`page.tsx`：卡片帶入 `lineOaId`；`inactive` 狀態顯示毛玻璃引導區塊（步驟 1 到 LINE Developers Console → Messaging API → 開啟「Use webhook」；步驟 2 到 LINE Official Account Manager 回應設定（依 OA ID 直達 `/account/{oaId}/setting/response`）→ 開啟「Webhook」；步驟 3 回卡片按「重新檢查 Webhook」），按鈕文字 inactive 時改「重新檢查 Webhook」；成功後徽章顯示「已啟用」、綠色狀態框與成功提示。
+  - `src/app/platform/(protected)/onboarding-form.tsx`：開通完成若 Webhook 為 `inactive`，改用琥珀色提示「Webhook URL 已設定完成，但 LINE 的 Use webhook 尚未啟用（LINE 官方 API 無法代開）…」引導至商店卡片。
+  - `src/app/platform/platform.module.css`：新增 `.warning`、`.webhookWarning`、`.webhookGuide`、`.webhookGuideTitle`、`.webhookSteps` 樣式（沿用毛玻璃、字體 ≥15px）。
+- **驗證（本機 production build `next start` + 真實 Supabase，LINE API 指向模擬真實行為的 mock；截圖 `.screenshots/m83/`）**：
+  - 初始未啟用：平台歐妮卡片徽章「未生效」、按鈕「重新檢查 Webhook」，顯示手動開啟指引與兩個連結（Console、OAM `@180yaglc` 回應設定）；截圖 `01-inactive-manual-guide.png`。
+  - 按下重檢：mock 收到 `PUT` body 只有 `endpoint`、`GET` 回 `active:false`；卡片顯示琥珀色提示與引導；log `step:"set_endpoint", status:200`、`step:"enable_required", state:"inactive", active:false, lineApiSupportsUseWebhook:false, evidence:"PUT ... only accepts endpoint; GET still returns active=false"`；截圖 `02-recheck-still-inactive.png`。
+  - 模擬 Console 手動開啟後再按重檢：mock 設 `active:true`，`PUT`＋`GET` 通過；卡片徽章「已啟用」、綠色狀態框、文案「Webhook URL 已設定為本店網址，且 LINE 的 Use webhook 已啟用。」/「Webhook 已設定完成，LINE 的 Use webhook 已啟用。」；log `step:"webhook_ready", ok:true, active:true`；截圖 `03-enabled-after-manual-toggle.png`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+- **部署後提醒**：歐妮目前 Use webhook 仍為關閉（LINE 端 `active:false`），需到 LINE Developers Console 將「Use webhook」打開（並確認 OAM 回應設定 Webhook 開啟），再回平台卡片按「重新檢查 Webhook」，即會顯示「已啟用」。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1213,6 +1232,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M83 Webhook 一鍵補設：查證 LINE 官方 Messaging API 只有 `PUT /v2/bot/channel/webhook/endpoint`（body 僅 `endpoint`）與 `GET`，沒有可用 Token 開啟 Use webhook 的 API（真實歐妮實測 PUT `{endpoint, active:true}` 仍 `active:false`）。改為誠實引導＋重檢：一鍵補設仍自動設定 URL；未啟用時卡片顯示 Console／OAM 開啟步驟與直達連結、按鈕改「重新檢查 Webhook」，log 輸出 `enable_required` 證據；手動開啟後按重檢即驗證 `active:true` 顯示「已啟用」與 `webhook_ready` log（已用 mock LINE 驗證，截圖 `.screenshots/m83/`，build／lint／tsc 通過）。**歐妮需先到 LINE Developers Console 開啟 Use webhook（並確認 OAM 回應設定 Webhook 開啟）一次，再按平台卡片「重新檢查 Webhook」。**
 - M82 後台圖文選單按鈕：按鈕改名「套用內建圖文選單」，不再限制只有自訂圖狀態才能按，官帳沒有選單時也能隨時按目前配色上傳內建圖；成功／失敗都有明確結果訊息與 `[rich-menu-auto]` log（已用 mock LINE 驗證成功上傳鼠尾草綠 415,160 bytes 七區固定座標含 `?shop=`，及斷線失敗紅字提示；截圖 `.screenshots/m82/`），build／lint／tsc 通過。
 - M81 客人端多店分辨：採「圖文選單連結帶 `?shop=<shopId>` + `nuna_shop` cookie」而非伺服器端靠 LIFF ID（`?shop=` 在第一次文件請求即可由 proxy 注入，根 layout／載入頁／metadata／所有頁面與 API 同一請求就拿到正確店家；LIFF ID 初始請求看不到且各店 Provider 不同會先閃錯店）。四色內建與平台／後台所有圖文選單產生器已自動附 `?shop=`；proxy header＋cookie 延續同店，`getCurrentShopSettings`／`getShopSettingsCached` 改為 request-aware 並輸出 `[shop-resolve]` log；client 快取依 `data-shop-id` 隔離、會員 session 驗證 `sid`、LINE 登入與通知／候補／ICS 改抓目前或對應店家。已驗證歐妮鼠尾草綠蝴蝶 Logo／載入頁首幀、生活美學奶茶色 58 服務 7 作品、同瀏覽器切換不互串、mock 上傳選單連結均帶 `?shop=`（截圖 `.screenshots/m81/`），build／lint／tsc 通過；無新增 migration。**既有已上傳 LINE 圖文選單需重新上傳／按後台「恢復內建圖」一次，才會帶上 `?shop=` 參數。**
 - M80 圖文選單內建四色自動套用：`public/rich-menu/` 改英文檔名（rich-menu-milk-tea／sage／rose／mist.jpg，2500×1686 ≤1MB）；平台開通完成與後台改配色儲存時，用店家已存 LINE Token 自動上傳對應配色內建圖（七區固定座標），並輸出 `[rich-menu-auto]` 結構化 log（已用 mock LINE 驗證乾燥玫瑰／鼠尾草綠／開通預設奶茶可可皆正確上傳）。後台設定頁新增毛玻璃「圖文選單」區塊，可預覽目前圖、上傳自訂圖覆蓋（存 `shop-assets/{shopId}/rich-menu-custom`，改配色不覆蓋）、恢復內建圖；店家不需 Token。平台 LINE 連線頁上傳保留。無新增 DB migration，截圖 `.screenshots/m80/`，build／lint／tsc 通過，詳見 M80 段落。

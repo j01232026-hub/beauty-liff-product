@@ -27,6 +27,7 @@ export type PlatformShopCardData = {
   keyLabel: string | null;
   bound: boolean;
   boundInfo: string;
+  lineOaId: string | null;
   webhookStatus: PlatformShopWebhookStatus;
 };
 
@@ -49,7 +50,18 @@ export default function PlatformShopCard({
   const [webhookPending, setWebhookPending] = useState(false);
   const [webhookError, setWebhookError] = useState<string | null>(null);
   const [webhookNotice, setWebhookNotice] = useState<string | null>(null);
+  const [webhookWarning, setWebhookWarning] = useState<string | null>(null);
   const webhookActive = shop.webhookStatus.state === "active";
+  const webhookInactive = shop.webhookStatus.state === "inactive";
+  const lineOaId = shop.lineOaId?.trim() || "";
+  const oamAccountPath = lineOaId
+    ? lineOaId.startsWith("@")
+      ? lineOaId
+      : `@${lineOaId}`
+    : "";
+  const oamResponseSettingsUrl = oamAccountPath
+    ? `https://manager.line.biz/account/${oamAccountPath}/setting/response`
+    : "https://manager.line.biz/";
 
   useEffect(() => {
     if (!modal) return;
@@ -135,14 +147,21 @@ export default function PlatformShopCard({
     setWebhookPending(true);
     setWebhookError(null);
     setWebhookNotice(null);
+    setWebhookWarning(null);
     try {
       const formData = new FormData();
       formData.set("shopId", shop.id);
       const result = await setupShopWebhookAction(formData);
       if (!result.ok) {
-        setWebhookError(
-          `Webhook 設定失敗：${result.error || "請稍後重試。"}`,
-        );
+        if (result.status.state === "inactive") {
+          setWebhookWarning(
+            "Webhook URL 已設定為本店網址，但 LINE 的 Use webhook 尚未啟用；請依下方步驟手動開啟後，再按「重新檢查 Webhook」。",
+          );
+        } else {
+          setWebhookError(
+            `Webhook 設定失敗：${result.error || "請稍後重試。"}`,
+          );
+        }
       } else {
         setWebhookNotice(result.message || "Webhook 已設定並啟用 Use webhook。");
       }
@@ -257,12 +276,45 @@ export default function PlatformShopCard({
         </div>
         <p className={styles.webhookStatusText}>
           {webhookActive
-            ? "系統已自動透過 LINE API 設定本店 Webhook URL 並啟用 Use webhook，不需手動貼到 LINE Developers Console。"
+            ? "Webhook URL 已設定為本店網址，且 LINE 的 Use webhook 已啟用。"
             : shop.webhookStatus.reason || "尚未設定 Webhook。"}
         </p>
-        {!webhookActive && (
+        {webhookInactive && (
+          <div className={styles.webhookGuide}>
+            <p className={styles.webhookGuideTitle}>
+              請手動開啟 Use webhook（LINE 官方 API 只能設定 URL）：
+            </p>
+            <ol className={styles.webhookSteps}>
+              <li>
+                到{" "}
+                <a
+                  href="https://developers.line.biz/console/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  LINE Developers Console
+                </a>{" "}
+                選擇本店 Messaging API channel →「Messaging API」分頁 → 開啟「Use
+                webhook」。
+              </li>
+              <li>
+                到{" "}
+                <a
+                  href={oamResponseSettingsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  LINE Official Account Manager 回應設定
+                </a>{" "}
+                → 開啟「Webhook」。
+              </li>
+              <li>回到本卡片按「重新檢查 Webhook」，狀態就會變成「已啟用」。</li>
+            </ol>
+          </div>
+        )}
+        {!webhookActive && !webhookInactive && (
           <p className={styles.webhookStatusHint}>
-            Webhook 由系統自動設定，不需手動貼到 LINE Developers Console；請按下方按鈕重試。
+            按下方「一鍵補設 Webhook」會自動用 LINE API 設定本店 URL。
           </p>
         )}
         {!webhookActive &&
@@ -275,6 +327,11 @@ export default function PlatformShopCard({
         {webhookError && (
           <p className={styles.webhookError} role="alert">
             {webhookError}
+          </p>
+        )}
+        {webhookWarning && (
+          <p className={styles.webhookWarning} role="status">
+            {webhookWarning}
           </p>
         )}
         {webhookNotice && (
@@ -292,7 +349,9 @@ export default function PlatformShopCard({
             ? "設定中…"
             : webhookActive
               ? "重新設定 Webhook"
-              : "一鍵補設 Webhook"}
+              : webhookInactive
+                ? "重新檢查 Webhook"
+                : "一鍵補設 Webhook"}
         </button>
       </div>
 

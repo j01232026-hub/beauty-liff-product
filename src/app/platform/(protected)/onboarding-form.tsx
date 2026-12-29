@@ -212,12 +212,16 @@ export default function PlatformOnboardingForm({
                     className={
                       state.result.webhookStatus.state === "active"
                         ? styles.success
-                        : styles.error
+                        : state.result.webhookStatus.state === "inactive"
+                          ? styles.warning
+                          : styles.error
                     }
                   >
                     {state.result.webhookStatus.state === "active"
-                      ? "Webhook 已透過 LINE API 自動設定本店 URL，並啟用 Use webhook。"
-                      : `Webhook 自動設定失敗：${state.result.webhookStatus.reason || "未知原因"}。請到下方商店卡片按「一鍵補設 Webhook」重試。`}
+                      ? "Webhook 已透過 LINE API 設定本店 URL，且 LINE 的 Use webhook 已啟用。"
+                      : state.result.webhookStatus.state === "inactive"
+                        ? "Webhook URL 已設定完成，但 LINE 的 Use webhook 尚未啟用（LINE 官方 API 無法代開）。請到下方商店卡片查看開啟步驟，開啟後按「重新檢查 Webhook」。"
+                        : `Webhook 自動設定失敗：${state.result.webhookStatus.reason || "未知原因"}。請到下方商店卡片按「一鍵補設 Webhook」重試。`}
                   </p>
                 )}
               </div>
