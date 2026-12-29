@@ -1224,6 +1224,16 @@
   - 測試後已透過後台切回測試前的「乾燥玫瑰」並確認 DB 欄位還原（`theme_color=#5c3640`、`accent_color=#c98c96`、`background_color=#faf3f4`、`category_colors` 與測試前一致），後台 `--brand` 回到 `#5c3640`。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M85 平台 LINE 連線頁清理（移除 Webhook URL 複製與圖文選單上傳區塊）
+- **修法**：
+  - `src/app/platform/(protected)/shops/[shopId]/line/page.tsx`：不再組裝／傳入 `webhookUrl`。
+  - `src/app/platform/(protected)/shops/[shopId]/line/line-form.tsx`：刪除 `WebhookUrlBox` 區塊、圖文選單上傳區塊（選圖、尺寸驗證、上傳 API 呼叫、七區座標示意與結果顯示）及相關 state／handler／import；保留官方帳號 ID、Messaging API Access Token、儲存 LINE 連線、測試連線。
+  - 刪除已無使用的 `src/app/platform/(protected)/webhook-url-box.tsx` 與 `src/app/api/platform/line-connection/rich-menu/route.ts`；清理 `src/app/platform/platform.module.css` 對應的 Webhook URL／複製按鈕／上傳圖文選單／座標與預覽樣式。
+- **驗證（本機 production build + 真實 Supabase，LINE API 指向 mock；截圖 `.screenshots/m85/`）**：
+  - 平台歐妮 LINE 連線頁 `/platform/shops/0d5e.../line`：頁面只剩「LINE 連線」標題、歐妮美學官方帳號說明、Token 狀態、官方帳號 ID（值 `@180yaglc`）、Messaging API Access Token（password 欄位）、「儲存 LINE 連線」與「測試連線」按鈕；DOM 檢查 `LINE Webhook URL`／`複製 URL`／`上傳圖文選單`／`七區固定座標` 皆不存在，file input 數量為 0；截圖 `01-platform-line-clean.png`。
+  - 按「測試連線」成功顯示「測試連線成功：Mock OA（@mock）」（status），功能保留正常。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1245,6 +1255,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M85 平台 LINE 連線頁清理：移除 Webhook URL 複製區塊與圖文選單上傳區塊（含已無使用的 `webhook-url-box.tsx`、`/api/platform/line-connection/rich-menu` 與對應 CSS）；保留官方帳號 ID、Token（password）、儲存 LINE 連線、測試連線，已用 production build + mock LINE 驗證頁面乾淨且測試連線成功（截圖 `.screenshots/m85/01-platform-line-clean.png`），build／lint／tsc 通過。
 - M84 平台頁／平台登入固定品牌色：新增 `x-nuna-platform-route`（proxy 注入並清除外部偽造 header）；根 layout 偵測平台路由後不讀店家設定，固定套用美業通 mini 奶茶可可 `#4a372f`／`#c48f88`／`#faf6f2`，標題與載入畫面固定「美業通mini平台管理」，`data-shop-id=""`；店家後台與客人端仍跟隨各店配色（已驗證歐妮後台切鼠尾草綠 `#3f5646` 截圖、客人端 `/?shop=` 同色，並已把歐妮後台還原為測試前乾燥玫瑰 `#5c3640`；平台帶 `nuna_shop=歐妮` cookie 仍奶茶可可），截圖 `.screenshots/m84/`，build／lint／tsc 通過。
 - M83 Webhook 一鍵補設：查證 LINE 官方 Messaging API 只有 `PUT /v2/bot/channel/webhook/endpoint`（body 僅 `endpoint`）與 `GET`，沒有可用 Token 開啟 Use webhook 的 API（真實歐妮實測 PUT `{endpoint, active:true}` 仍 `active:false`）。改為誠實引導＋重檢：一鍵補設仍自動設定 URL；未啟用時卡片顯示 Console／OAM 開啟步驟與直達連結、按鈕改「重新檢查 Webhook」，log 輸出 `enable_required` 證據；手動開啟後按重檢即驗證 `active:true` 顯示「已啟用」與 `webhook_ready` log（已用 mock LINE 驗證，截圖 `.screenshots/m83/`，build／lint／tsc 通過）。**歐妮需先到 LINE Developers Console 開啟 Use webhook（並確認 OAM 回應設定 Webhook 開啟）一次，再按平台卡片「重新檢查 Webhook」。**
 - M82 後台圖文選單按鈕：按鈕改名「套用內建圖文選單」，不再限制只有自訂圖狀態才能按，官帳沒有選單時也能隨時按目前配色上傳內建圖；成功／失敗都有明確結果訊息與 `[rich-menu-auto]` log（已用 mock LINE 驗證成功上傳鼠尾草綠 415,160 bytes 七區固定座標含 `?shop=`，及斷線失敗紅字提示；截圖 `.screenshots/m82/`），build／lint／tsc 通過。
