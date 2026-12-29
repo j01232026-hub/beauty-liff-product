@@ -386,6 +386,110 @@
   border-color: color-mix(in srgb, #ffffff 26%, transparent);
 }
 
+.webhookStatusBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
+}
+
+.webhookStatusActive {
+  background: color-mix(in srgb, #edf5ef 76%, var(--glass-bg));
+  border-color: #cfe3d3;
+}
+
+.webhookStatusPending {
+  background: color-mix(in srgb, var(--brand-soft) 20%, var(--glass-bg));
+}
+
+.webhookStatusHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.webhookStatusLabel {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+}
+
+.webhookStatusText {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+  word-break: break-word;
+}
+
+.webhookStatusEndpoint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-cocoa-soft);
+  word-break: break-all;
+}
+
+.webhookError {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #9b3b32;
+  background: rgba(255, 236, 233, 0.78);
+  border: 1px solid #e9c4be;
+}
+
+.webhookNotice {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #3f6b4b;
+  background: rgba(236, 246, 239, 0.82);
+  border: 1px solid #cfe3d3;
+}
+
+.webhookSetupButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  background: var(--glass-bg-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  color: var(--color-cocoa);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.webhookSetupButton:hover:not(:disabled) {
+  background: var(--glass-bg-strong, var(--glass-bg));
+}
+
+.webhookSetupButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .webhookHint {
   margin: 0;
   font-size: 15px;

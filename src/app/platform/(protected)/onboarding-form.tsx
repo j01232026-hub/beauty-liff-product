@@ -194,6 +194,19 @@ export default function PlatformOnboardingForm({
                       ? `寄信服務未設定（${state.result.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`
                       : `寄信失敗（${state.result.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`}
                 </p>
+                {state.result.webhookStatus && (
+                  <p
+                    className={
+                      state.result.webhookStatus.state === "active"
+                        ? styles.success
+                        : styles.error
+                    }
+                  >
+                    {state.result.webhookStatus.state === "active"
+                      ? "Webhook 已透過 LINE API 自動設定本店 URL，並啟用 Use webhook。"
+                      : `Webhook 自動設定失敗：${state.result.webhookStatus.reason || "未知原因"}。請到下方商店卡片按「一鍵補設 Webhook」重試。`}
+                  </p>
+                )}
               </div>
             )}
 

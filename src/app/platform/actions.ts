@@ -11,6 +11,7 @@ import {
 import { ADMIN_CONTEXT_COOKIE, ADMIN_CONTEXT_PATH } from "@/lib/admin-context";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { encryptSecret } from "@/lib/secret-crypto";
+import { applyShopWebhook } from "@/lib/line-webhook-setup";
 import {
   ACTIVATION_KEY_TTL_DAYS,
   buildOnboardUrl,
@@ -26,6 +27,7 @@ import type {
   OnboardingFormState,
   PlatformRegenerateKeyState,
   PlatformShopResult,
+  PlatformWebhookSetupResult,
 } from "@/lib/platform-types";
 
 const INITIAL_STATE: OnboardingFormState = {
@@ -194,6 +196,10 @@ export async function createShopOnboardingAction(
     };
   }
 
+  // 自動用該店 Channel Access Token 呼叫 LINE API 設定 Webhook URL 並啟用 Use webhook；
+  // 失敗不阻擋開通，平台卡片會顯示原因並提供一鍵補設／重試。
+  const webhookSetup = await applyShopWebhook(shopId, tokenEnc);
+
   const baseUrl = await resolveBaseUrl();
   const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
   const emailResult = await sendActivationEmail({
@@ -221,8 +227,86 @@ export async function createShopOnboardingAction(
           : emailResult.status === "failed"
             ? emailResult.error
             : "",
+      webhookStatus: webhookSetup.status,
     },
   };
+}
+
+export async function setupShopWebhookAction(
+  formData: FormData,
+): Promise<PlatformWebhookSetupResult> {
+  if (!(await isPlatformAuthenticated())) {
+    return {
+      ok: false,
+      error: "平台登入已失效，請重新登入平台。",
+      message: null,
+      status: {
+        state: "error",
+        endpoint: null,
+        expectedUrl: "",
+        active: false,
+        reason: "平台登入已失效，請重新登入平台。",
+      },
+    };
+  }
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return {
+      ok: false,
+      error: "尚未設定 Supabase 環境變數，無法設定 Webhook。",
+      message: null,
+      status: {
+        state: "error",
+        endpoint: null,
+        expectedUrl: "",
+        active: false,
+        reason: "尚未設定 Supabase 環境變數，無法設定 Webhook。",
+      },
+    };
+  }
+  const shopId = text(formData, "shopId");
+  if (!shopId) {
+    const reason = "找不到要設定 Webhook 的商店。";
+    return {
+      ok: false,
+      error: reason,
+      message: null,
+      status: {
+        state: "error",
+        endpoint: null,
+        expectedUrl: "",
+        active: false,
+        reason,
+      },
+    };
+  }
+  const { data: shopData, error: shopError } = await supabase
+    .from("shops")
+    .select("id, line_messaging_token_enc")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (shopError || !shopData) {
+    const reason = "找不到要設定 Webhook 的商店，請重新整理後再試。";
+    return {
+      ok: false,
+      error: reason,
+      message: null,
+      status: {
+        state: "error",
+        endpoint: null,
+        expectedUrl: "",
+        active: false,
+        reason,
+      },
+    };
+  }
+  const result = await applyShopWebhook(
+    shopId,
+    (shopData as { line_messaging_token_enc?: string | null })
+      .line_messaging_token_enc,
+  );
+  revalidatePath("/platform");
+  return result;
 }
 
 export async function updateShopDetailsAction(

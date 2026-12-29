@@ -1,3 +1,18 @@
+export type ShopWebhookState =
+  | "active"
+  | "inactive"
+  | "mismatch"
+  | "unconfigured"
+  | "error";
+
+export type PlatformShopWebhookStatus = {
+  state: ShopWebhookState;
+  endpoint: string | null;
+  expectedUrl: string;
+  active: boolean;
+  reason: string | null;
+};
+
 export type OnboardingResult = {
   shopId: string;
   shopName: string;
@@ -6,6 +21,7 @@ export type OnboardingResult = {
   loginUrl: string;
   emailStatus: "sent" | "skipped" | "failed";
   emailDetail: string;
+  webhookStatus?: PlatformShopWebhookStatus;
 };
 
 export type OnboardingFormState = {
@@ -28,6 +44,13 @@ export type PlatformShopResult = {
   ok: boolean;
   error: string | null;
   message: string | null;
+};
+
+export type PlatformWebhookSetupResult = {
+  ok: boolean;
+  error: string | null;
+  message: string | null;
+  status: PlatformShopWebhookStatus;
 };
 
 export type PlatformRegenerateKeyState = {

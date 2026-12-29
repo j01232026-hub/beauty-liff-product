@@ -7,9 +7,13 @@ import BusyButton from "@/components/busy-button";
 import {
   deleteShopAction,
   regenerateShopKeyAction,
+  setupShopWebhookAction,
   updateShopDetailsAction,
 } from "../actions";
-import type { OnboardingResult } from "@/lib/platform-types";
+import type {
+  OnboardingResult,
+  PlatformShopWebhookStatus,
+} from "@/lib/platform-types";
 import WebhookUrlBox from "./webhook-url-box";
 import styles from "../platform.module.css";
 
@@ -25,6 +29,7 @@ export type PlatformShopCardData = {
   bound: boolean;
   boundInfo: string;
   webhookUrl: string;
+  webhookStatus: PlatformShopWebhookStatus;
 };
 
 type ModalKind = "edit" | "delete" | "regen" | null;
@@ -43,6 +48,10 @@ export default function PlatformShopCard({
   const [modalError, setModalError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [regenResult, setRegenResult] = useState<OnboardingResult | null>(null);
+  const [webhookPending, setWebhookPending] = useState(false);
+  const [webhookError, setWebhookError] = useState<string | null>(null);
+  const [webhookNotice, setWebhookNotice] = useState<string | null>(null);
+  const webhookActive = shop.webhookStatus.state === "active";
 
   useEffect(() => {
     if (!modal) return;
@@ -120,6 +129,30 @@ export default function PlatformShopCard({
       setModalError("重新產生金鑰失敗，請稍後再試。");
     } finally {
       setPending(null);
+    }
+  }
+
+  async function handleSetupWebhook() {
+    if (webhookPending) return;
+    setWebhookPending(true);
+    setWebhookError(null);
+    setWebhookNotice(null);
+    try {
+      const formData = new FormData();
+      formData.set("shopId", shop.id);
+      const result = await setupShopWebhookAction(formData);
+      if (!result.ok) {
+        setWebhookError(
+          `Webhook 設定失敗：${result.error || "請稍後重試。"}`,
+        );
+      } else {
+        setWebhookNotice(result.message || "Webhook 已設定並啟用 Use webhook。");
+      }
+      router.refresh();
+    } catch {
+      setWebhookError("Webhook 設定失敗，請稍後再試。");
+    } finally {
+      setWebhookPending(false);
     }
   }
 
@@ -208,6 +241,59 @@ export default function PlatformShopCard({
       </dl>
 
       <WebhookUrlBox url={shop.webhookUrl} />
+
+      <div
+        className={`${styles.webhookStatusBox} ${
+          webhookActive
+            ? styles.webhookStatusActive
+            : styles.webhookStatusPending
+        }`}
+      >
+        <div className={styles.webhookStatusHead}>
+          <p className={styles.webhookStatusLabel}>Webhook 自動設定狀態</p>
+          <span
+            className={`${styles.badge} ${
+              webhookActive ? styles.badgeActive : styles.badgePending
+            }`}
+          >
+            {webhookActive ? "已啟用" : "未生效"}
+          </span>
+        </div>
+        <p className={styles.webhookStatusText}>
+          {webhookActive
+            ? "已透過 LINE API 設定本店 Webhook URL，並啟用 Use webhook。"
+            : shop.webhookStatus.reason || "尚未設定 Webhook。"}
+        </p>
+        {!webhookActive &&
+          shop.webhookStatus.endpoint &&
+          shop.webhookStatus.endpoint !== shop.webhookUrl && (
+            <p className={styles.webhookStatusEndpoint}>
+              目前 LINE 指向：{shop.webhookStatus.endpoint}
+            </p>
+          )}
+        {webhookError && (
+          <p className={styles.webhookError} role="alert">
+            {webhookError}
+          </p>
+        )}
+        {webhookNotice && (
+          <p className={styles.webhookNotice} role="status">
+            {webhookNotice}
+          </p>
+        )}
+        <button
+          type="button"
+          className={styles.webhookSetupButton}
+          disabled={webhookPending}
+          onClick={() => void handleSetupWebhook()}
+        >
+          {webhookPending
+            ? "設定中…"
+            : webhookActive
+              ? "重新設定 Webhook"
+              : "一鍵補設 Webhook"}
+        </button>
+      </div>
 
       {notice && (
         <p className={styles.cardNotice} role="status">

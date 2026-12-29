@@ -3,6 +3,8 @@ import { requirePlatform } from "@/lib/platform-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { decryptSecret } from "@/lib/secret-crypto";
 import { buildShopWebhookUrl } from "@/lib/line-webhook";
+import { getShopWebhookStatus } from "@/lib/line-webhook-setup";
+import type { PlatformShopWebhookStatus } from "@/lib/platform-types";
 import PlatformOnboardingForm from "./onboarding-form";
 import PlatformShopCard from "./shop-card";
 import styles from "../platform.module.css";
@@ -150,6 +152,18 @@ export default async function PlatformDashboardPage() {
     }
   }
 
+  // 平台卡片即時查詢各店在 LINE 端的 Webhook 狀態（URL 是否一致、Use webhook 是否啟用）
+  const webhookByShop = new Map<string, PlatformShopWebhookStatus>();
+  await Promise.all(
+    shops.map(async (shop) => {
+      const status = await getShopWebhookStatus(
+        shop.id,
+        shop.line_messaging_token_enc,
+      );
+      webhookByShop.set(shop.id, status);
+    }),
+  );
+
   const nowMs = new Date().getTime();
   const boundByShop = new Map<string, boolean>();
   for (const shop of shops) {
@@ -212,6 +226,13 @@ export default async function PlatformDashboardPage() {
                   bound: bound.bound,
                   boundInfo: bound.text,
                   webhookUrl: buildShopWebhookUrl(shop.id),
+                  webhookStatus: webhookByShop.get(shop.id) ?? {
+                    state: "error",
+                    endpoint: null,
+                    expectedUrl: buildShopWebhookUrl(shop.id),
+                    active: false,
+                    reason: "無法取得 Webhook 狀態，請重新整理後再試。",
+                  },
                 }}
               />
             );

@@ -1003,6 +1003,31 @@
   - 兩間測試店已 REST DELETE 清理，正式 DB 僅剩「歐妮美業」`pending_profile` 與「生活美學」`active`。註：本機以 mock LINE API 模擬 LINE 好友／profile 回應，並以真實簽章打本機 webhook 完成整段流程；正式站實機待部署後由店家重試（現有舊 session 沒有 access token 會自動走驗證碼流程；重新 LINE 登入則會先嘗試 friendship/v1/status）。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M73 平台開通自動設定 LINE Webhook URL＋一鍵補設／重試
+- **新增 `src/lib/line-webhook-setup.ts`**：
+  - `applyShopWebhook(shopId, tokenEnc)`：解密店家 Channel Access Token → `PUT {LINE_API_BASE}/v2/bot/channel/webhook/endpoint`，body `{ endpoint: "https://beauty-liff-product.vercel.app/api/line/webhook?shop={shopId}" }` → 再 `GET` 同端點確認 `endpoint` 完全一致且 `active === true`（Use webhook 已啟用）。
+  - `getShopWebhookStatus(shopId, tokenEnc)`：即時查 LINE 端狀態，回傳 `active`／`inactive`（URL 正確但 Use webhook 未啟用）／`mismatch`（指向其他網址）／`unconfigured`（未設定）／`error`（token 失效、逾時等）與中文原因。
+  - 失敗 reason 會解析 LINE API 的 `message`（如 401 顯示「LINE Channel Access Token 無效或已過期」、429 顯示超過限制、逾時顯示連線失敗），structured log `[platform/webhook-setup]` 記錄 `shopId/step/endpoint/ok/status/reason`，不記 token。
+  - 注意：LINE Messaging API 沒有另外的 Use webhook 開關端點；`PUT /v2/bot/channel/webhook/endpoint` 即為設定端點（會使 webhook usage 啟用），因此再以 `GET` 驗證 `active===true`，若仍為 false 會顯示明確原因並可重試。
+- **平台開通新用戶自動設定**（`createShopOnboardingAction`）：建立店家與金鑰後，立即用該店 token 呼叫 `applyShopWebhook`；失敗不阻擋開通（仍寄金鑰信），結果卡片顯示成功或失敗原因，平台卡片亦可重試。
+- **平台卡片（`shop-card.tsx`）**：
+  - 新增毛玻璃「Webhook 自動設定狀態」區塊與狀態標籤（已啟用／未生效），失敗顯示角色化的完整原因、目前 LINE 指向網址（若 mismatch），以及 44px 按鈕「一鍵補設 Webhook」／「重新設定 Webhook」；成功或失敗訊息以 `role=status/alert` 呈現，呼叫後 `router.refresh()` 重新查詢即時狀態。
+  - 平台頁 `page.tsx` 以 `Promise.all` 平行查詢每間店目前 LINE Webhook 狀態（不需新增 DB 欄位或 migration）。
+  - 開通表單說明與結果面板同步顯示 Webhook 自動設定結果。
+- **驗證（本機 production＋mock LINE API 模擬 Messaging API 端點；webhook 用真實 HMAC 簽章；實際走平台 UI 建立測試店；測後清理）**：
+  - **自動設定成功**：平台開通表單送出「M73 自動 Webhook 測試店」→ mock 收到 `PUT /v2/bot/channel/webhook/endpoint`，`endpoint=https://beauty-liff-product.vercel.app/api/line/webhook?shop=95dde700-e825-465e-94aa-d944b3050e8d`；結果面板顯示「Webhook 已透過 LINE API 自動設定本店 URL，並啟用 Use webhook。」；卡片顯示「已啟用」與綠色狀態說明，按鈕為「重新設定 Webhook」；截圖 `.screenshots/m73/01-platform-webhook-auto.png`。
+    ```text
+    [platform/webhook-setup] {"shopId":"95dde700-e825-465e-94aa-d944b3050e8d","step":"webhook_ready","endpoint":"https://beauty-liff-product.vercel.app/api/line/webhook?shop=95dde700-e825-465e-94aa-d944b3050e8d","ok":true,"active":true}
+    ```
+  - **Webhook 自動生效＋驗證碼解鎖**：該店 LINE 登入（mock `friendship/v1/status` 404 → 驗證碼流程）第 2 步顯示驗證碼 `NN66-45Q5`；以測試店 secret HMAC 簽章並送到「剛設定的 endpoint 路徑」本機端點 `/api/line/webhook?shop=...` → HTTP 200；log：
+    ```text
+    [line/webhook] {"shopId":"95dde700-e825-465e-94aa-d944b3050e8d","step":"onboard_friend_verify","matched":true,"oaUserId":"U_oa_m73_owner","loginLineUserId":"U_nobot_m73","webhookEventId":"evt_m73_verify"}
+    ```
+    按重新檢查 → `verifyStep3={"keyValue":"4KRY-4RQ2-SV4W-B9MH","heading":"金鑰已自動帶入"}`；送出後進 `/admin/setup`；DB：key `used`／`used_by_line_user_id=U_nobot_m73`、shop `owner_line_user_id=U_nobot_m73`、`onboarding_status=key_verified`、`setup_completed=false`、`shop_admins` owner；截圖 `.screenshots/m73/02-onboard-verification-code.png`、`03-onboard-step3-autofill.png`、`04-onboard-completed.png`。
+  - **失敗顯示原因＋一鍵補設重試**：另建已存在測試店「M73 重試 Webhook 測試店」；平台卡片先顯示「未生效／LINE 店家頻道尚未設定 Webhook URL」與「一鍵補設 Webhook」；mock 回 401 時卡片顯示「Webhook 設定失敗：LINE Channel Access Token 無效或已過期（HTTP 401：Invalid channel access token）。請確認 Messaging API channel 的 Channel Access Token 後重試。」（截圖 `05-webhook-setup-failed.png`）；切換 mock 允許後再按同一按鈕 → `webhook_ready`，卡片轉為「已啟用」並顯示成功提示（截圖 `06-webhook-retry-success.png`）；PUT endpoint 與本店 URL 一致。
+  - 兩間測試店已 DELETE 清理（204）；DB 僅保留正式店家「歐妮美業」（保留使用者既有 pending 驗證碼狀態）與「生活美學」active；`NO_LEGACY_BOT_PROFILE=true`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1024,6 +1049,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M73 平台開通自動設 Webhook：`createShopOnboardingAction` 建立店家後以該店 Channel Access Token 呼叫 LINE `PUT /v2/bot/channel/webhook/endpoint` 設定本店 URL 並以 `GET` 驗證 `active=true`；平台卡片即時顯示 Webhook 狀態（已啟用／未生效／原因），失敗可看原因並按「一鍵補設 Webhook」重試，已開通店家也適用；已用平台 UI 建測試店驗證自動設定、簽章 webhook 驗證碼解鎖進 `/admin/setup`、失敗重試成功，詳見 M73 段落。
 - M72 開通好友檢查修正：有 linked bot 用 LINE Login access token 打 `friendship/v1/status`；無 linked bot／無 token 轉驗證碼流程（頁面顯示 15 分鐘驗證碼、傳到官方帳號聊天室，webhook 依 OA uid 記錄後自動／手動解鎖），不再用 LINE Login uid 查 `/v2/bot/profile`；已用雙分支本機 E2E、簽章 webhook、DB 驗證與截圖確認，詳見 M72 段落。
 - M71 開通連結金鑰改存 sessionStorage：進頁即保存 `key`（以 shopId 隔離），LINE 登入或跳去加好友回來即使 query 參數遺失也能還原；加好友通過解鎖後自動填入並顯示「金鑰已自動帶入」，手動輸入仍可；端到端測試（點連結→加好友→回來自動填好→送出進 `/admin/setup`）與清理測試店完成，截圖與 build+lint+tsc 通過，詳見 M71 段落。
 - M70 開通金鑰信改自動帶入：開通信／重新產生金鑰信登入連結帶 `/onboard?shop={shopId}&key={key}`，金鑰後註明「（點連結自動帶入金鑰）」；開通頁自動填入金鑰、不需複製貼上，直接送出即可完成開通（一次性 7 天有效、URL 不含 token）；端到端建立測試店→點連結→自動填寫→完成開通與重新產生金鑰皆通過，測試店已清理，截圖與 build+lint+tsc 皆完成，詳見 M70 段落。
