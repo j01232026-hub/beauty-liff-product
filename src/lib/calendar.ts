@@ -54,6 +54,7 @@ export type BlockItem = {
   title: string;
   startsAt: string;
   endsAt: string;
+  allDay?: boolean;
 };
 
 export function pad2(value: number): string {

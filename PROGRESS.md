@@ -1313,6 +1313,24 @@
   - **log 證據**：實際 `[admin-calendar-weekday]` → `"nowTaipei":"20:41","selectedDate":"2026-12-29","nextAddableSlot":"21:00","defaultShift":"10:00–20:00"`（cutoff 已超過班表結束 → 全過）；明天 → `"selectedDate":"2026-12-30","nextAddableSlot":"future"`；模擬 19:00 → `"nowTaipei":"19:00","selectedDate":"2026-12-29","nextAddableSlot":"19:00","defaultShift":"10:00–20:00"`（19:00 邊界，10:00–19:00 已過、19:00–20:00 可新增）。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M90 卡時段多日：日期範圍、全天／每天固定時段、全店或單人、衝突清單、毛玻璃
+- **需求與原況**：原本 `createBlockAction` 只接受單日固定起訖時間，休假、出國進修無法一次卡多日；改為日期範圍起訖（同日即單日）＋時段方式（全天或每天固定時段）＋範圍（全店或單人），衝突預約逐筆列出不覆蓋，卡時段彈窗改毛玻璃與示意摘要。
+- **修法**：
+  - `src/app/admin/(protected)/calendar/actions.ts`：
+    - `createBlockAction` 改收 `{ staffId, title, startDate, endDate, allDay, startTime?, endTime? }`；驗證日期格式、結束日期不早於開始、最多 366 天、開始日期不可早於今天、固定時段起訖合法且今天開始時間不可已過。
+    - 逐日產生占用區間：全天為當日 `00:00` 至次日 `00:00`；固定時段為每日 `startTime–endTime`；一次 insert 全部日期（單日只 1 列，多日每天 1 列）。標題上限 100 字、staffId 需屬目前店家。
+    - 衝突檢查一次性查整體日期範圍內既有預約與卡時段（單人比對自己＋全店；全店比對全部），再逐日比對實際區間，清單每列帶「日期 + 時段 + 既有預約客人／服務」或「已卡時段標題（全店）」，有衝突回「所選範圍與既有占用衝突，尚未新增：」且不 insert、不覆蓋；新增 `[admin/block-create] created` / `conflict` log（shopId、staffId、起訖日期、allDay、時間、days、conflictCount）。
+    - `deleteBlockAction` 刪除時以「同店、同標題、同人員、同時間型態（全天或同起訖時間）」找出相鄰連續日期同系列，一次刪除整段多日卡時段，逐列釋出候補並記 `[admin/block-delete]` log（deletedCount、firstDate、lastDate）。
+  - `src/lib/calendar.ts`：`BlockItem` 增加 `allDay?: boolean`；`src/app/admin/(protected)/calendar/page.tsx` 依 `00:00 → 次日 00:00` 標記 allDay 供日曆顯示「全天」。
+  - `src/app/admin/(protected)/calendar/calendar-view.tsx`：`BlockModal` 改版：標題、日期範圍起／訖兩個 `date` 輸入（`起訖選同一天即為單日；目前共 N 天`，開始日不可早於今天、結束日不可早於開始日）、時段方式分段按鈕「全天／每天固定時段」（固定時段顯示開始／結束時間 select，過去選項 disabled、結束小於等於開始自動調整）、範圍 select（這位美容師／全店）、毛玻璃示意摘要（日期範圍＋天數、全天或每天起訖時間、範圍）；錯誤為琥珀色警告框並列出衝突清單；底部單一全寬「卡住時段」按鈕。`ModalShell` 增加 `sheetClassName`，BlockModal 套用加強毛玻璃 `.blockSheet`。日曆桌機與手機卡時段顯示「全天」（allDay）或起訖時間；詳情頁標「日期 全天」；刪除確認提示多日會同系列一併刪除。
+  - `src/app/admin/(protected)/calendar/calendar.module.css`：新增 `.blockSheet`（半透明＋backdrop-filter blur 24px）、`.dateRangeBox`／`.dateRangeInput`／`.dateRangeSep`、`.segmented`／`.segment`／`.segmentActive`、`.blockSummary`／`.blockSummaryTitle`、`.blockSubmitButton`、`.fieldHint`、`.errorBox.conflictBox` 琥珀警告樣式。
+- **驗證（本機 production build + 真實 Supabase；測試用卡時段已透過 UI 刪除並確認 Onni `schedule_blocks` count=0；截圖 `.screenshots/m90/`）**：
+  - **多日全天**：歐妮 `2027-01-05` 至 `2027-01-08`、4 天、全天、全店、標題「出國進修（示意）」；彈窗截圖 `block-multiday-allday-modal.png`（毛玻璃、日期範圍 2027-01-05 至 2027-01-08、全天 active、摘要「2027-01-05 至 2027-01-08（4 天）／全天・全店」）；送出後行事曆截圖 `calendar-multiday-allday.png` 顯示「出國進修（示意）（全店）／全天・卡時段」；log `[admin/block-create] created` → `staffId:null,startDate:"2027-01-05",endDate:"2027-01-08",allDay:true,days:4`。
+  - **單日固定時段**：歐妮 `2027-01-12` 起訖同一天、每天固定時段 `13:00–17:00`、單人思容、標題「進修（示意）」；彈窗截圖 `block-single-fixed-modal.png`（提示「起訖選同一天即為單日；目前共 1 天」、固定時段 active 顯示 13:00／17:00、摘要「2027-01-12（單日）／每天 13:00–17:00・思容」）；行事曆截圖 `calendar-single-fixed.png` 顯示 10:00–13:00 空檔、13:00「進修（示意）13:00–17:00・卡時段」、17:00–20:00 空檔；log `startDate=endDate:"2027-01-12",allDay:false,startTime:"13:00",endTime:"17:00",days:1`。
+  - **衝突預約警告（不靜默覆蓋）**：生活美學 `2026-12-30` 嘗試卡 15:00–16:00，與既有預約 15:30–16:30（M50綠界測試客人／M50綠界測試服務-C報表對照）衝突；截圖 `block-appointment-conflict.png` 顯示琥珀色警告框列出「2026-12-30 15:30–16:30 已有預約：M50綠界測試客人（M50綠界測試服務-C報表對照）」，未新增任何列；log `[admin/block-create] conflict` → `conflictCount:1`。
+  - **多日同系列刪除**：建立歐妮 `2027-02-01`–`2027-02-02` 2 日全天測試，於 2/2 詳情刪除後兩天一起消失；log `[admin/block-delete]` → `deletedCount:2,firstDate:"2027-02-01",lastDate:"2027-02-02"`；DB 確認歐妮卡時段 0 列。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1334,6 +1352,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M90 卡時段多日：卡時段改支援日期範圍起訖（同日即單日）、時段方式全天或每天固定時段（固定時段顯示起訖時間）、範圍全店或單人；全天逐日存 00:00–次日 00:00、固定時段逐日存每日起訖，一次寫入並在日曆顯示「全天」或起訖時間；跨日衝突一次查詢後逐日列出既有預約（日期＋時段＋客人／服務）與卡時段清單，衝突時不新增不覆蓋，並有 `[admin/block-create]` log；多日同系列可一次刪除並記 `[admin/block-delete]`；卡時段彈窗改毛玻璃（backdrop blur 24px）、日期範圍雙輸入與天數提示、全天／每天固定時段分段控制、毛玻璃示意摘要、琥珀色衝突警告；已截圖多日全天、單日固定時段、日曆結果與既有預約衝突警告（`.screenshots/m90/`）並驗證測試資料已清除，build／lint／tsc 通過。
 - M89 過去時段可新增：新增台北現在時間 `taipeiNowParts`／`isPastSlot`／`nextSlotBoundary`，後台行事曆今天已過時段灰掉標「已過」不可點（手機議程切段：19:00 時 10:00–19:00 已過、19:00–20:00 可新增；桌機時間軸與彈窗選項同步 disabled），今天全過顯示「今日已結束」且底部新增按鈕停用；後台建單／改期／卡時段 server action 一律擋過去時間；客人端預約與改期同用台北分鐘規則，過去格灰掉標「已過」不可預約、今日無時段時送出停用；已用實際 20:41、模擬 19:00、明天 12/30 截圖 `.screenshots/m89/` 與 log `[admin-calendar-weekday]`（`nowTaipei`／`nextAddableSlot`）驗證，build／lint／tsc 通過。
 - M88 公休日星期錯位：查證星期索引與台北時區計算正確（DB `closed_weekdays=[1]`、週二 `weekday=2`）；真因是新增人員沒有預設班表，行事曆把「無任何班表列」誤判全週公休。已新增 `withDefaultWorkingHours`／`resolveShopWorkingRange`，建立人員時寫入 7 天店家營業時間預設班表，並在行事曆、總覽、人員編輯、客人預約／改期、候補對既有無班表人員做不覆蓋的預設班表回填；歐妮週一截圖公休、週二截圖顯示思容 10:00–20:00 與空檔正常時段，log `[admin-calendar-weekday]` 逐日驗證 weekday 1／2 與 closedByWeekday true／false，截圖 `.screenshots/m88/`，build／lint／tsc 通過。
 - M87 全站多店隔離（緊急）：移除 `getAdminShopSettings` 回退公開最早店家 Life；admin 店別只取已驗證平台/owner context 或 session `shopId`；admin context 升級為 `nuna_admin_context_v2` path `/`（舊 path `/admin` 自動遷移），`/api/admin/*` 與 `/admin` 共用同一店家並清外部偽造 header；平台檢視優先於殘留 owner session；抽成／營收 API、nav badge、admin login（新增店家選單並寫入 session shopId）、admin 首屏 layout（直接依 header 店家產生 title/theme/載入畫面，不閃 Life）全部修正；客人端無效 shop 回 invalid 不再 fallback Life，並補齊多處子查詢 `shop_id`。已用 16 功能×歐妮（平台唯讀＋舊 session/舊 cookie）全空狀態、16 功能×生活美學原資料、跨店 ID、客人端三情境、登入流程與 log `[admin-shop-resolve]`／`[admin-api/commission]`／`[shop-resolve]` 驗證，截圖 `.screenshots/m87/`，build／lint／tsc 通過。

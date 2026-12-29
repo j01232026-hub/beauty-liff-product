@@ -6,6 +6,7 @@ import {
   addMonths,
   formatMinutes,
   getWeekDays,
+  isoToTaipeiParts,
   monthStartDate,
   nextSlotBoundary,
   parseDateString,
@@ -380,13 +381,22 @@ export default async function AdminCalendarPage({
     // 舊資料庫尚未有 waitlist_entries 時忽略
   }
 
-  const blocks: BlockItem[] = (blocksResult.data ?? []).map((row) => ({
-    id: row.id,
-    staffId: row.staff_id,
-    title: row.title,
-    startsAt: row.starts_at,
-    endsAt: row.ends_at,
-  }));
+  const blocks: BlockItem[] = (blocksResult.data ?? []).map((row) => {
+    const startParts = isoToTaipeiParts(row.starts_at);
+    const endParts = isoToTaipeiParts(row.ends_at);
+    const allDay =
+      startParts.time === "00:00" &&
+      endParts.time === "00:00" &&
+      endParts.date === addDays(startParts.date, 1);
+    return {
+      id: row.id,
+      staffId: row.staff_id,
+      title: row.title,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      allDay,
+    };
+  });
 
   return (
     <CalendarView

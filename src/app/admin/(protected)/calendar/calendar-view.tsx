@@ -596,7 +596,7 @@ export default function CalendarView(props: CalendarViewProps) {
                             }
                           >
                             <span className={styles.occTime}>
-                              {start.time}–{end.time}
+                              {block.allDay ? "全天" : `${start.time}–${end.time}`}
                             </span>
                             <span className={styles.occTitle}>
                               {block.title}
@@ -1025,8 +1025,10 @@ function AgendaSection({
                       {block.staffId === null ? "（全店）" : ""}
                     </span>
                     <span className={styles.agendaCardMeta}>
-                      {formatMinutes(entry.start)}–{formatMinutes(entry.end)}・
-                      卡時段
+                      {block.allDay
+                        ? "全天"
+                        : `${formatMinutes(entry.start)}–${formatMinutes(entry.end)}`}
+                      ・卡時段
                     </span>
                   </span>
                 </button>
@@ -1180,11 +1182,13 @@ function ModalShell({
   subtitle,
   children,
   onClose,
+  sheetClassName,
 }: {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
   onClose: () => void;
+  sheetClassName?: string;
 }) {
   return (
     <div
@@ -1194,7 +1198,10 @@ function ModalShell({
       aria-label={title}
       onClick={onClose}
     >
-      <div className={styles.sheet} onClick={(event) => event.stopPropagation()}>
+      <div
+        className={`${styles.sheet} ${sheetClassName ?? ""}`}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className={styles.sheetHeader}>
           <div>
             <h2 className={styles.sheetTitle}>{title}</h2>
@@ -1431,6 +1438,15 @@ function AppointmentModal({
   );
 }
 
+function countDateRangeDays(startDate: string, endDate: string): number {
+  const start = parseDateString(startDate);
+  const end = parseDateString(endDate);
+  if (!start || !end || endDate < startDate) return 0;
+  const startMs = Date.UTC(start.year, start.month - 1, start.day);
+  const endMs = Date.UTC(end.year, end.month - 1, end.day);
+  return Math.round((endMs - startMs) / 86_400_000) + 1;
+}
+
 function BlockModal({
   staffId,
   staffName,
@@ -1447,14 +1463,51 @@ function BlockModal({
   onDone: () => void;
 }) {
   const defaultEnd = Math.min(initialStartMinutes + 60, DAY_END_MINUTES);
+  const nowParts = taipeiNowParts();
+  const todayDate = nowParts.date;
   const [title, setTitle] = useState("");
+  const [startDate, setStartDate] = useState(date);
+  const [endDate, setEndDate] = useState(date);
+  const [timeMode, setTimeMode] = useState<"allDay" | "fixed">("allDay");
   const [startTime, setStartTime] = useState(formatMinutes(initialStartMinutes));
   const [endTime, setEndTime] = useState(formatMinutes(defaultEnd));
   const [scope, setScope] = useState<"staff" | "shop">("staff");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<string[]>([]);
-  const nowParts = taipeiNowParts();
+
+  const dayCount = countDateRangeDays(startDate, endDate);
+  const startMinutes = timeToMinutes(startTime) ?? initialStartMinutes;
+  const rangeLabel =
+    startDate === endDate
+      ? `${startDate}（單日）`
+      : `${startDate} 至 ${endDate}（${dayCount} 天）`;
+  const scopeLabel = scope === "shop" ? "全店" : staffName;
+  const timeSummary =
+    timeMode === "allDay" ? "全天" : `每天 ${startTime}–${endTime}`;
+
+  const handleStartDateChange = (value: string) => {
+    setStartDate(value);
+    if (value && endDate < value) {
+      setEndDate(value);
+    }
+  };
+
+  const handleStartTimeChange = (value: string) => {
+    setStartTime(value);
+    const nextStart = timeToMinutes(value);
+    const currentEnd = timeToMinutes(endTime);
+    if (
+      nextStart !== null &&
+      currentEnd !== null &&
+      currentEnd <= nextStart
+    ) {
+      const nextEnd =
+        BLOCK_END_SLOTS.find((minutes) => minutes > nextStart) ??
+        DAY_END_MINUTES;
+      setEndTime(formatMinutes(nextEnd));
+    }
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1465,10 +1518,12 @@ function BlockModal({
     try {
       result = await createBlockAction({
         staffId: scope === "shop" ? null : staffId,
-        date,
         title,
-        startTime,
-        endTime,
+        startDate,
+        endDate,
+        allDay: timeMode === "allDay",
+        startTime: timeMode === "fixed" ? startTime : undefined,
+        endTime: timeMode === "fixed" ? endTime : undefined,
       });
     } catch {
       setError("新增卡時段失敗，請檢查網路後再試。");
@@ -1487,64 +1542,142 @@ function BlockModal({
   return (
     <ModalShell
       title="卡住時段"
-      subtitle={`${date}・${scope === "shop" ? "全店" : staffName}`}
+      subtitle={`${startDate === endDate ? startDate : `${startDate} 至 ${endDate}`}・${scopeLabel}`}
       onClose={onClose}
+      sheetClassName={styles.blockSheet}
     >
       <form className={styles.form} onSubmit={handleSubmit}>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>標題</span>
           <input
+            id="block-title"
             className={styles.input}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={100}
-            placeholder="例如：店休、進修、私人行程"
+            placeholder="例如：出國進修、店休、長假"
             required
           />
         </label>
 
-        <div className={styles.fieldRow}>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>開始時間</span>
-            <select
-              className={styles.select}
-              value={startTime}
-              onChange={(event) => setStartTime(event.target.value)}
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>日期範圍</span>
+          <div className={styles.dateRangeBox}>
+            <input
+              id="block-start-date"
+              type="date"
+              className={styles.dateRangeInput}
+              aria-label="開始日期"
+              value={startDate}
+              min={todayDate}
+              onChange={(event) => handleStartDateChange(event.target.value)}
+              required
+            />
+            <span className={styles.dateRangeSep}>至</span>
+            <input
+              id="block-end-date"
+              type="date"
+              className={styles.dateRangeInput}
+              aria-label="結束日期"
+              value={endDate}
+              min={startDate || todayDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              required
+            />
+          </div>
+          <p className={styles.fieldHint}>
+            起訖選同一天即為單日
+            {dayCount > 0 ? `；目前共 ${dayCount} 天` : ""}
+          </p>
+        </div>
+
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>時段方式</span>
+          <div
+            className={styles.segmented}
+            role="group"
+            aria-label="時段方式"
+          >
+            <button
+              id="block-mode-allday"
+              type="button"
+              className={
+                timeMode === "allDay"
+                  ? styles.segmentActive
+                  : styles.segment
+              }
+              aria-pressed={timeMode === "allDay"}
+              onClick={() => setTimeMode("allDay")}
             >
-              {START_SLOTS.map((minutes) => {
-                const past = isPastSlot(date, minutes, nowParts);
-                return (
+              全天
+            </button>
+            <button
+              id="block-mode-fixed"
+              type="button"
+              className={
+                timeMode === "fixed" ? styles.segmentActive : styles.segment
+              }
+              aria-pressed={timeMode === "fixed"}
+              onClick={() => setTimeMode("fixed")}
+            >
+              每天固定時段
+            </button>
+          </div>
+        </div>
+
+        {timeMode === "fixed" && (
+          <div className={styles.fieldRow} id="block-fixed-times">
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>開始時間</span>
+              <select
+                id="block-start-time"
+                className={styles.select}
+                value={startTime}
+                onChange={(event) =>
+                  handleStartTimeChange(event.target.value)
+                }
+              >
+                {START_SLOTS.map((minutes) => {
+                  const past = isPastSlot(startDate, minutes, nowParts);
+                  return (
+                    <option
+                      key={minutes}
+                      value={formatMinutes(minutes)}
+                      disabled={past}
+                    >
+                      {formatMinutes(minutes)}
+                      {past ? "（已過）" : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>結束時間</span>
+              <select
+                id="block-end-time"
+                className={styles.select}
+                value={endTime}
+                onChange={(event) => setEndTime(event.target.value)}
+              >
+                {BLOCK_END_SLOTS.map((minutes) => (
                   <option
                     key={minutes}
                     value={formatMinutes(minutes)}
-                    disabled={past}
+                    disabled={minutes <= startMinutes}
                   >
                     {formatMinutes(minutes)}
-                    {past ? "（已過）" : ""}
                   </option>
-                );
-              })}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>結束時間</span>
-            <select
-              className={styles.select}
-              value={endTime}
-              onChange={(event) => setEndTime(event.target.value)}
-            >
-              {BLOCK_END_SLOTS.map((minutes) => (
-                <option key={minutes} value={formatMinutes(minutes)}>
-                  {formatMinutes(minutes)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
 
         <label className={styles.field}>
           <span className={styles.fieldLabel}>範圍</span>
           <select
+            id="block-scope"
             className={styles.select}
             value={scope}
             onChange={(event) =>
@@ -1556,8 +1689,20 @@ function BlockModal({
           </select>
         </label>
 
+        <div className={styles.blockSummary} aria-live="polite">
+          <span className={styles.blockSummaryTitle}>{rangeLabel}</span>
+          <span>
+            {timeSummary}・{scopeLabel}
+          </span>
+        </div>
+
         {error && (
-          <div className={styles.errorBox} role="alert">
+          <div
+            className={`${styles.errorBox} ${
+              conflicts.length > 0 ? styles.conflictBox : ""
+            }`}
+            role="alert"
+          >
             <p>{error}</p>
             {conflicts.length > 0 && (
               <ul className={styles.conflictList}>
@@ -1569,22 +1714,13 @@ function BlockModal({
           </div>
         )}
 
-        <div className={styles.buttonRow}>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={onClose}
-          >
-            返回
-          </button>
-          <BusyButton
-            type="submit"
-            className={styles.primaryButton}
-            busy={pending}
-          >
-            卡住時段
-          </BusyButton>
-        </div>
+        <BusyButton
+          type="submit"
+          className={`${styles.primaryButton} ${styles.blockSubmitButton}`}
+          busy={pending}
+        >
+          卡住時段
+        </BusyButton>
       </form>
     </ModalShell>
   );
@@ -1946,7 +2082,11 @@ function BlockDetailModal({
   return (
     <ModalShell
       title="卡時段詳情"
-      subtitle={`${start.date} ${start.time}–${end.time}`}
+      subtitle={
+        block.allDay
+          ? `${start.date} 全天`
+          : `${start.date} ${start.time}–${end.time}`
+      }
       onClose={onClose}
     >
       <dl className={styles.detailList}>
@@ -1963,7 +2103,7 @@ function BlockDetailModal({
         <div className={styles.detailRow}>
           <dt className={styles.detailLabel}>時間</dt>
           <dd className={styles.detailValue}>
-            {start.date} {start.time}–{end.time}
+            {block.allDay ? `${start.date} 全天` : `${start.date} ${start.time}–${end.time}`}
           </dd>
         </div>
       </dl>
@@ -1977,7 +2117,7 @@ function BlockDetailModal({
       {confirming ? (
         <div className={styles.confirmBox}>
           <p className={styles.confirmText}>
-            確定要刪除這個卡時段嗎？刪除後無法復原。
+            確定要刪除這個卡時段嗎？若為多日卡時段，會一併刪除同系列日期。刪除後無法復原。
           </p>
           <div className={styles.buttonRow}>
             <button

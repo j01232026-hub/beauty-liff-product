@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import {
+  addDays,
   isPastSlot,
   isoToTaipeiParts,
   parseDateString,
   taipeiLocalToIso,
   timeToMinutes,
+  todayInTaipei,
 } from "@/lib/calendar";
 import {
   computeCancelDepositUpdate,
@@ -449,10 +451,12 @@ export async function waiveAppointmentDepositAction(input: {
 
 export async function createBlockAction(input: {
   staffId: string | null;
-  date: string;
   title: string;
-  startTime: string;
-  endTime: string;
+  startDate: string;
+  endDate: string;
+  allDay: boolean;
+  startTime?: string;
+  endTime?: string;
 }): Promise<CalendarActionResult> {
   await requireAdminOrRedirect();
 
@@ -462,22 +466,59 @@ export async function createBlockAction(input: {
   const shopId = await getCurrentShopId();
   if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
 
-  if (!parseDateString(input.date)) {
+  const startParsed = parseDateString(input.startDate);
+  const endParsed = parseDateString(input.endDate);
+  if (!startParsed || !endParsed) {
     return { ok: false, error: "日期格式不正確。" };
   }
+  if (input.endDate < input.startDate) {
+    return { ok: false, error: "結束日期不能早於開始日期。" };
+  }
+  const startDayMs = Date.UTC(
+    startParsed.year,
+    startParsed.month - 1,
+    startParsed.day,
+  );
+  const endDayMs = Date.UTC(
+    endParsed.year,
+    endParsed.month - 1,
+    endParsed.day,
+  );
+  const dayCount = Math.round((endDayMs - startDayMs) / 86_400_000) + 1;
+  if (dayCount > 366) {
+    return { ok: false, error: "日期範圍最多 366 天。" };
+  }
+  const today = todayInTaipei();
+  if (input.startDate < today) {
+    return { ok: false, error: "開始日期不可早於今天。" };
+  }
+
   const title = input.title.trim();
   if (!title) return { ok: false, error: "請填寫時段標題。" };
+  if (title.length > 100) {
+    return { ok: false, error: "標題不可超過 100 個字。" };
+  }
 
-  const startMinutes = timeToMinutes(input.startTime);
-  const endMinutes = timeToMinutes(input.endTime);
-  if (startMinutes === null || endMinutes === null) {
-    return { ok: false, error: "時間格式不正確。" };
-  }
-  if (endMinutes <= startMinutes) {
-    return { ok: false, error: "結束時間需晚於開始時間。" };
-  }
-  if (isPastSlot(input.date, startMinutes)) {
-    return { ok: false, error: "此時段已過，請選擇其他時間。" };
+  const allDay = Boolean(input.allDay);
+  const startTime = String(input.startTime ?? "").trim();
+  const endTime = String(input.endTime ?? "").trim();
+  let startMinutes: number | null = null;
+  let endMinutes: number | null = null;
+  if (!allDay) {
+    startMinutes = timeToMinutes(startTime);
+    endMinutes = timeToMinutes(endTime);
+    if (startMinutes === null || endMinutes === null) {
+      return { ok: false, error: "時間格式不正確。" };
+    }
+    if (endMinutes <= startMinutes) {
+      return { ok: false, error: "結束時間需晚於開始時間。" };
+    }
+    if (
+      input.startDate === today &&
+      isPastSlot(input.startDate, startMinutes)
+    ) {
+      return { ok: false, error: "此時段已過，請選擇其他時間。" };
+    }
   }
 
   if (input.staffId) {
@@ -490,23 +531,46 @@ export async function createBlockAction(input: {
     if (!staff) return { ok: false, error: "找不到指定的美容師。" };
   }
 
-  const startsAt = taipeiLocalToIso(input.date, input.startTime);
-  const endsAt = taipeiLocalToIso(input.date, input.endTime);
+  const intervals: {
+    date: string;
+    startsAt: string;
+    endsAt: string;
+  }[] = [];
+  let cursorDate = input.startDate;
+  for (let index = 0; index < dayCount; index += 1) {
+    if (allDay) {
+      intervals.push({
+        date: cursorDate,
+        startsAt: taipeiLocalToIso(cursorDate, "00:00"),
+        endsAt: taipeiLocalToIso(addDays(cursorDate, 1), "00:00"),
+      });
+    } else {
+      intervals.push({
+        date: cursorDate,
+        startsAt: taipeiLocalToIso(cursorDate, startTime),
+        endsAt: taipeiLocalToIso(cursorDate, endTime),
+      });
+    }
+    cursorDate = addDays(cursorDate, 1);
+  }
+
+  const overallStart = intervals[0].startsAt;
+  const overallEnd = intervals[intervals.length - 1].endsAt;
 
   let appointmentQuery = supabase
     .from("appointments")
     .select("customer_name, service_name, starts_at, ends_at")
     .eq("shop_id", shopId)
     .neq("status", "cancelled")
-    .lt("starts_at", endsAt)
-    .gt("ends_at", startsAt);
+    .lt("starts_at", overallEnd)
+    .gt("ends_at", overallStart);
 
   let blockQuery = supabase
     .from("schedule_blocks")
     .select("title, staff_id, starts_at, ends_at")
     .eq("shop_id", shopId)
-    .lt("starts_at", endsAt)
-    .gt("ends_at", startsAt);
+    .lt("starts_at", overallEnd)
+    .gt("ends_at", overallStart);
 
   if (input.staffId) {
     appointmentQuery = appointmentQuery.eq("staff_id", input.staffId);
@@ -518,32 +582,79 @@ export async function createBlockAction(input: {
   const [{ data: conflictAppointments }, { data: conflictBlocks }] =
     await Promise.all([appointmentQuery, blockQuery]);
 
-  const conflicts: string[] = [
-    ...(conflictAppointments ?? []).map(
-      (item) =>
-        `${conflictTimeRange(item.starts_at, item.ends_at)} 已有預約：${item.customer_name}（${item.service_name}）`,
-    ),
-    ...(conflictBlocks ?? []).map(
-      (item) =>
-        `${conflictTimeRange(item.starts_at, item.ends_at)} 已卡時段：${item.title}${item.staff_id === null ? "（全店）" : ""}`,
-    ),
-  ];
-
-  if (conflicts.length > 0) {
-    return { ok: false, error: "此時段與既有占用衝突。", conflicts };
+  const conflicts: string[] = [];
+  for (const interval of intervals) {
+    for (const item of conflictAppointments ?? []) {
+      if (
+        item.starts_at < interval.endsAt &&
+        item.ends_at > interval.startsAt
+      ) {
+        conflicts.push(
+          `${interval.date} ${conflictTimeRange(item.starts_at, item.ends_at)} 已有預約：${item.customer_name}（${item.service_name}）`,
+        );
+      }
+    }
+    for (const item of conflictBlocks ?? []) {
+      if (
+        item.starts_at < interval.endsAt &&
+        item.ends_at > interval.startsAt
+      ) {
+        conflicts.push(
+          `${interval.date} ${conflictTimeRange(item.starts_at, item.ends_at)} 已卡時段：${item.title}${item.staff_id === null ? "（全店）" : ""}`,
+        );
+      }
+    }
   }
 
-  const { error } = await supabase.from("schedule_blocks").insert({
+  if (conflicts.length > 0) {
+    console.info(
+      "[admin/block-create] conflict",
+      JSON.stringify({
+        shopId,
+        staffId: input.staffId,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        allDay,
+        startTime: allDay ? null : startTime,
+        endTime: allDay ? null : endTime,
+        days: dayCount,
+        conflictCount: conflicts.length,
+      }),
+    );
+    return {
+      ok: false,
+      error: "所選範圍與既有占用衝突，尚未新增：",
+      conflicts,
+    };
+  }
+
+  const rows = intervals.map((interval) => ({
     shop_id: shopId,
     staff_id: input.staffId || null,
     title,
-    starts_at: startsAt,
-    ends_at: endsAt,
-  });
+    starts_at: interval.startsAt,
+    ends_at: interval.endsAt,
+  }));
+  const { error } = await supabase.from("schedule_blocks").insert(rows);
 
   if (error) {
     return { ok: false, error: "新增卡時段失敗，請稍後再試。" };
   }
+
+  console.info(
+    "[admin/block-create] created",
+    JSON.stringify({
+      shopId,
+      staffId: input.staffId,
+      title,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      allDay,
+      startTime: allDay ? null : startTime,
+      endTime: allDay ? null : endTime,
+      days: dayCount,
+    }),
+  );
 
   revalidatePath("/admin/calendar");
   return { ok: true };
@@ -562,34 +673,111 @@ export async function deleteBlockAction(input: {
 
   const { data: block } = await supabase
     .from("schedule_blocks")
-    .select("id, staff_id, starts_at, ends_at")
+    .select("id, title, staff_id, starts_at, ends_at")
     .eq("id", input.blockId)
     .eq("shop_id", shopId)
     .maybeSingle();
 
   if (!block) return { ok: false, error: "找不到這個卡時段。" };
 
+  const clicked = block as {
+    id: string;
+    title: string;
+    staff_id: string | null;
+    starts_at: string;
+    ends_at: string;
+  };
+  const clickedStart = isoToTaipeiParts(clicked.starts_at);
+  const clickedEnd = isoToTaipeiParts(clicked.ends_at);
+  const isAllDay =
+    clickedStart.time === "00:00" &&
+    clickedEnd.time === "00:00" &&
+    clickedEnd.date === addDays(clickedStart.date, 1);
+
+  type SeriesRow = {
+    id: string;
+    staff_id: string | null;
+    starts_at: string;
+    ends_at: string;
+  };
+  let seriesQuery = supabase
+    .from("schedule_blocks")
+    .select("id, staff_id, starts_at, ends_at")
+    .eq("shop_id", shopId)
+    .eq("title", clicked.title);
+  seriesQuery =
+    clicked.staff_id === null
+      ? seriesQuery.is("staff_id", null)
+      : seriesQuery.eq("staff_id", clicked.staff_id);
+  const { data: candidateRows } = await seriesQuery.order("starts_at", {
+    ascending: true,
+  });
+
+  const byDate = new Map<string, SeriesRow>();
+  for (const row of (candidateRows ?? []) as SeriesRow[]) {
+    const startParts = isoToTaipeiParts(row.starts_at);
+    const endParts = isoToTaipeiParts(row.ends_at);
+    const matchesSeries = isAllDay
+      ? startParts.time === "00:00" &&
+        endParts.time === "00:00" &&
+        endParts.date === addDays(startParts.date, 1)
+      : startParts.date === endParts.date &&
+        startParts.time === clickedStart.time &&
+        endParts.time === clickedEnd.time;
+    if (matchesSeries && !byDate.has(startParts.date)) {
+      byDate.set(startParts.date, row);
+    }
+  }
+
+  const seriesRows: SeriesRow[] = [];
+  if (byDate.size === 0) {
+    seriesRows.push(clicked);
+  } else {
+    let forward = clickedStart.date;
+    while (byDate.has(forward)) {
+      seriesRows.push(byDate.get(forward)!);
+      forward = addDays(forward, 1);
+    }
+    let backward = addDays(clickedStart.date, -1);
+    while (byDate.has(backward)) {
+      seriesRows.push(byDate.get(backward)!);
+      backward = addDays(backward, -1);
+    }
+    seriesRows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  }
+
+  const deleteIds = seriesRows.map((row) => row.id);
   const { error } = await supabase
     .from("schedule_blocks")
     .delete()
-    .eq("id", block.id)
-    .eq("shop_id", shopId);
+    .eq("shop_id", shopId)
+    .in("id", deleteIds);
 
   if (error) {
     return { ok: false, error: "刪除卡時段失敗，請稍後再試。" };
   }
 
-  const deletedBlock = block as {
-    staff_id: string | null;
-    starts_at: string;
-    ends_at: string;
-  };
-  await offerNextWaitlistForReleasedSlot(supabase, {
-    shopId,
-    startsAtIso: deletedBlock.starts_at,
-    endsAtIso: deletedBlock.ends_at,
-    staffId: deletedBlock.staff_id,
-  });
+  for (const deletedBlock of seriesRows) {
+    await offerNextWaitlistForReleasedSlot(supabase, {
+      shopId,
+      startsAtIso: deletedBlock.starts_at,
+      endsAtIso: deletedBlock.ends_at,
+      staffId: deletedBlock.staff_id,
+    });
+  }
+
+  console.info(
+    "[admin/block-delete]",
+    JSON.stringify({
+      shopId,
+      title: clicked.title,
+      allDay: isAllDay,
+      deletedCount: deleteIds.length,
+      firstDate: isoToTaipeiParts(seriesRows[0].starts_at).date,
+      lastDate: isoToTaipeiParts(seriesRows[seriesRows.length - 1].starts_at)
+        .date,
+    }),
+  );
 
   revalidatePath("/admin/calendar");
   revalidatePath("/admin/waitlist");
