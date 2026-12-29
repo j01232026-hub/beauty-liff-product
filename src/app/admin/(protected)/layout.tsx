@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
@@ -6,6 +7,7 @@ import {
 } from "@/lib/admin-overview";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
+import { buildThemeCssVars } from "@/lib/theme";
 import BusyButton from "@/components/busy-button";
 import { logoutAction } from "../actions";
 import AdminNav from "./admin-nav";
@@ -36,9 +38,33 @@ export default async function AdminProtectedLayout({
         builtinCode: shop.logoBuiltin,
       })
     : "";
+  // 後台主題跟隨目前管理店家（根 layout 的 <html> 主題是公開店家），
+  // 覆寫 <html> 主題變數讓 body 背景、光暈、毛玻璃與所有後台元件同步套色；
+  // 儲存設定時 action 會 updateTag("shop-settings") 讓這裡立即重算。
+  const themeVars = buildThemeCssVars(
+    shop
+      ? {
+          primary: shop.themeColor,
+          secondary: shop.accentColor,
+          background: shop.backgroundColor,
+          categoryColors: shop.categoryColors,
+        }
+      : null,
+  );
+  const themeBackground = themeVars["--bg"];
+  const adminThemeCss = [
+    `html[data-admin-route="1"]{${Object.entries(themeVars)
+      .map(([key, value]) => `${key}:${value}!important`)
+      .join(";")};background-color:${themeBackground}!important}`,
+    `html[data-admin-route="1"] body{background-color:${themeBackground}!important}`,
+  ].join("");
 
   return (
-    <main className={styles.page}>
+    <main
+      className={styles.page}
+      style={themeVars as CSSProperties}
+    >
+      <style dangerouslySetInnerHTML={{ __html: adminThemeCss }} />
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <div className={styles.brand}>

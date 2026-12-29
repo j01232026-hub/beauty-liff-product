@@ -1090,6 +1090,21 @@
   - 備註：正式 LINE 帳號授權需實機手機操作，本機以符合正式 `liff.state` 行為的 mock LINE Login/LIFF 驗證完整流程；正式站已確認實際跳轉 LINE 授權 URL，最後登入需由店家在手機完成（無法以自動化代登入真實 LINE 帳號）。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M77 後台主題跟隨店家配色（外觀配色儲存後後台／客人端同步）
+- **問題**：店鋪設定改外觀配色（例如「歐妮美學」改成鼠尾草綠 `#3f5646`）後，管理後台仍是奶茶可可 `#4a372f`，看起來像寫死。
+- **根因**：根 layout（`src/app/layout.tsx`）把主題變數注入 `<html>` 時用 `getCurrentShopSettings()`，只會取公開店家（`is_active=true` 且最早建立者＝「生活美學」，奶茶可可）；後台 `AdminProtectedLayout` 雖然用 `getAdminShopSettings()` 取得目前管理店家（「歐妮美學」，鼠尾草綠）顯示店名／Logo，但配色仍沿用根 layout 的公開店家變數，因此所有後台頁面都停在奶茶色。DB 兩店皆 active：生活美學 `#4a372f`（12/20 建、公開前台、58 服務）／歐妮美學 `#3f5646`（12/29 建）。
+- **修法**（`src/app/admin/(protected)/layout.tsx`）：
+  - 以 `getAdminShopSettings()` 的 `themeColor/accentColor/backgroundColor/categoryColors` 經 `buildThemeCssVars()` 產生後台主題變數。
+  - 在後台 layout 注入 `<style>`：`html[data-admin-route="1"]` 以 `!important` 覆寫 `--brand / --brand-soft / --bg / --ink / --cat-1..5`，並覆寫 html／body 背景色（蓋過根 layout 載入畫面的公開店家底色）；`<main>` 同時帶 inline `style={themeVars}` 作雙重保證。`--soft / --line / --glass-*` 等語意與毛玻璃變數在 `globals.css` 由上述基礎變數推導，會自動跟著換色，毛玻璃（`blur(12px) saturate(145%)`）維持不變。
+  - 儲存設定 action 既有 `updateTag("shop-settings")`＋`revalidatePath(..., "layout")`，重新導向 `/admin/settings` 後後台 layout 立即以新配色重算；客人端 `/` 共用同一組 theme 變數（`buildThemeCssVars`）與 `shop-settings` 快取失效，同步換色。
+  - 公開前台仍維持原公開店家選取規則（最早建立的 active 店，生活美學，避免切換店家造成既有 58 服務／30 預約／15 客人資料消失）；後台各店則依自己儲存的配色上色。
+- **驗證（本機 production build + 真實 Supabase，臨時以 owner cookie 進兩店後台；生活美學整列快照測試後原樣還原，`diffs=[]`；截圖 `.screenshots/m77/`）**：
+  - **歐妮美學後台** `/admin/settings`：`<html style>` 計算值 `--brand=#3f5646`、`--bg=#f5f8f4`、`body` 背景 `rgb(245, 248, 244)`（鼠尾草綠，不再是奶茶色），卡片毛玻璃 `backdrop-filter: blur(12px) saturate(1.45)`；截圖 `01-admin-onie-sage-theme.png`。
+  - **生活美學後台改配色**：儲存前 `--brand=#4a372f`、`--bg=#faf6f2`（截圖 `02-admin-before-milk-tea.png`）→ 外觀選「霧藍灰」儲存 → 後台 `--brand=#3c4c5c`、`--bg=#f4f6f8`、`body` 背景 `rgb(244, 246, 248)`，毛玻璃仍 `blur(12px) saturate(1.45)`（截圖 `03-admin-after-mist.png`）。
+  - **客人端同步**：同一時間開 `/`（手機 390×844）→ `--brand=#3c4c5c`、`--bg=#f4f6f8`、`body` 背景 `rgb(244, 246, 248)`，與後台一致（截圖 `04-guest-after-mist.png`）。
+  - **還原**：後台選回「奶茶可可」儲存 → 後台 `--brand=#4a372f`、`--bg=#faf6f2`（`05-admin-restored-milk-tea.png`），客人端 `/` 同步回 `#4a372f`（`06-guest-restored-milk-tea.png`），頁面無 JS error；DB 快照比對 `[restore] diffs = []`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1111,6 +1126,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M77 後台主題跟隨店家配色：後台 layout 以 `getAdminShopSettings()` 的店家配色覆寫 `html[data-admin-route="1"]` 的 theme 變數與背景，解決根 layout 主題固定取自公開店家（生活美學奶茶可可）導致後台寫死奶茶色；毛玻璃變數維持由主題推導。已用 production build + 真實 DB 驗證：歐妮美學後台顯示鼠尾草綠、生活美學後台儲存霧藍灰後後台與客人端同步 `#3c4c5c`、還原奶茶可可同步 `#4a372f`（截圖 6 張），DB 快照還原 `diffs=[]`，詳見 M77 段落。
 - M76 開通 LINE 登入跳轉修正：外部瀏覽器殘留過期 LIFF ID token（access token 30 天、ID token 1 小時）導致 `isLoggedIn()` 為 true 不跳 LINE、直接送過期 token 被 LINE verify 400 拒絕；改為登入前檢查 `exp`、過期先 `logout` 再跳 LINE 授權、callback／正式 LIFF `liff.state` 回根目錄導回後都自動續登進第 2 步並清除網址參數，全站會員登入 Provider 不再攔截 `/onboard`；已用 production build + mock LINE/LIFF（含 `liff.state`）重現舊錯誤並驗證修復後進第 2 步、正式站確認跳轉 LINE 授權頁與過期 token 自動重新導向（截圖 6 張），詳見 M76 段落。
 - M75 修正 Webhook 狀態查詢：LINE `GET /v2/bot/channel/webhook/endpoint` 回 404（尚未設定 URL）視為 `unconfigured`，平台卡片改顯示「LINE 店家頻道尚未設定 Webhook URL。」與「一鍵補設 Webhook」；已用 mock GET 404→PUT→GET active 流程驗證成功並截圖，詳見 M75 段落。
 - M74 平台卡片精簡：移除 LINE Webhook URL 複製區塊，只留毛玻璃「Webhook 自動設定狀態」、失敗原因與「一鍵補設／重新設定 Webhook」按鈕，文案改為系統自動設定不用手動貼；截圖自檢與 build+lint+tsc 通過，詳見 M74 段落。
