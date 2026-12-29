@@ -20,8 +20,8 @@ import {
   createAdminContextToken,
 } from "@/lib/admin-context";
 import {
+  checkOnboardFriendStatus,
   hashActivationKey,
-  verifyLineUserFollowsShop,
 } from "@/lib/platform-onboarding";
 import type { ActivateKeyState } from "@/lib/platform-types";
 
@@ -86,7 +86,7 @@ export async function activateOnboardingKeyAction(
   const { data: shop, error: shopError } = await supabase
     .from("shops")
     .select(
-      "id, name, owner_email, owner_line_user_id, setup_completed, onboarding_status",
+      "id, name, owner_email, owner_line_user_id, setup_completed, onboarding_status, line_channel_secret_enc",
     )
     .eq("id", shopId)
     .maybeSingle();
@@ -94,15 +94,24 @@ export async function activateOnboardingKeyAction(
     return { error: "找不到要開通的店家，請聯絡平台管理員。" };
   }
 
-  // 後端再次驗證已加入官方帳號好友，避免繞過前端檢查
-  const friend = await verifyLineUserFollowsShop(
+  // 後端再次驗證已加入官方帳號好友（linked bot 用 friendship/v1/status；無 linked bot 需先傳驗證碼）
+  const friend = await checkOnboardFriendStatus(
     supabase,
-    shopId,
-    user.lineUserId,
+    {
+      id: shopId,
+      onboarding_status: shop.onboarding_status,
+      line_channel_secret_enc: shop.line_channel_secret_enc,
+    },
+    user,
   );
   if (!friend.ok) return { error: friend.error };
   if (!friend.following) {
-    return { error: "請先加入官方帳號好友，完成後再輸入金鑰。" };
+    return {
+      error:
+        friend.method === "verification_code"
+          ? "請先加入官方帳號好友，並在官方帳號聊天室傳送頁面顯示的驗證碼完成確認後，再輸入金鑰。"
+          : "請先加入官方帳號好友，完成後再輸入金鑰。",
+    };
   }
 
   const keyHash = hashActivationKey(rawKey);
@@ -194,16 +203,22 @@ export async function resumeOwnerAdminAction(formData: FormData): Promise<void> 
 
   const { data: shop } = await supabase
     .from("shops")
-    .select("id, owner_line_user_id, setup_completed")
+    .select(
+      "id, owner_line_user_id, setup_completed, onboarding_status, line_channel_secret_enc",
+    )
     .eq("id", shopId)
     .maybeSingle();
   if (!shop || shop.owner_line_user_id !== user.lineUserId) {
     redirect(`/onboard?shop=${encodeURIComponent(shopId)}`);
   }
-  const friend = await verifyLineUserFollowsShop(
+  const friend = await checkOnboardFriendStatus(
     supabase,
-    shopId,
-    user.lineUserId,
+    {
+      id: shopId,
+      onboarding_status: shop.onboarding_status,
+      line_channel_secret_enc: shop.line_channel_secret_enc,
+    },
+    user,
   );
   if (!friend.ok || !friend.following) {
     redirect(`/onboard?shop=${encodeURIComponent(shopId)}`);

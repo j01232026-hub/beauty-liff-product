@@ -10,7 +10,8 @@ import {
 } from "@/lib/onboard-session";
 import {
   buildOaAddFriendUrl,
-  verifyLineUserFollowsShop,
+  checkOnboardFriendStatus,
+  type OnboardFriendStatus,
 } from "@/lib/platform-onboarding";
 import OnboardFlow from "./onboard-flow";
 import styles from "./onboard.module.css";
@@ -32,6 +33,7 @@ type OnboardShop = {
   owner_line_user_id: string | null;
   setup_completed: boolean | null;
   onboarding_status: string | null;
+  line_channel_secret_enc?: string | null;
 };
 
 export default async function OnboardPage({
@@ -68,7 +70,7 @@ export default async function OnboardPage({
   const extended = await supabase
     .from("shops")
     .select(
-      "id, name, line_oa_id, line_oa_url, owner_email, owner_line_user_id, setup_completed, onboarding_status",
+      "id, name, line_oa_id, line_oa_url, owner_email, owner_line_user_id, setup_completed, onboarding_status, line_channel_secret_enc",
     )
     .eq("id", shopId)
     .maybeSingle();
@@ -98,6 +100,7 @@ export default async function OnboardPage({
         owner_line_user_id: null,
         setup_completed: true,
         onboarding_status: null,
+        line_channel_secret_enc: null,
       };
       shopError = null;
     }
@@ -129,17 +132,18 @@ export default async function OnboardPage({
       )
     : null;
 
-  let friendStatus:
-    | { ok: true; following: boolean }
-    | { ok: false; error: string }
-    | null = null;
+  let friendStatus: OnboardFriendStatus | null = null;
   if (onboardUser) {
-    friendStatus = await verifyLineUserFollowsShop(
-      supabase,
-      shop.id,
-      onboardUser.lineUserId,
-    );
+    friendStatus = await checkOnboardFriendStatus(supabase, shop, onboardUser);
   }
+  // 不把加密後的 access token 序列化到 client；僅傳顯示所需欄位
+  const onboardUserPublic = onboardUser
+    ? {
+        lineUserId: onboardUser.lineUserId,
+        displayName: onboardUser.displayName,
+        pictureUrl: onboardUser.pictureUrl,
+      }
+    : null;
 
   const lineConfig = getLineLoginConfig();
   const oaAddFriendUrl = shop.line_oa_url?.trim()
@@ -168,7 +172,7 @@ export default async function OnboardPage({
           liffId={lineConfig.liffId}
           liffSdkUrl={lineConfig.liffSdkUrl}
           lineLoginEnabled={lineConfig.enabled}
-          onboardUser={onboardUser}
+          onboardUser={onboardUserPublic}
           friendStatus={friendStatus}
           setupCompleted={setupCompleted}
           isOwner={isOwner}

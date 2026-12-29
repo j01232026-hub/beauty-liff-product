@@ -2,6 +2,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { decryptSecret } from "./secret-crypto";
 import { getLineApiBaseUrl } from "./line-config";
 import { sendEmail, type SendEmailResult } from "./email";
+import {
+  getOrCreateFriendVerification,
+} from "./onboard-friend-verify";
+import type { OnboardSessionUser } from "./onboard-session";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const ACTIVATION_KEY_TTL_DAYS = 7;
@@ -129,74 +133,170 @@ export async function sendActivationEmail(input: {
   });
 }
 
-export type FriendCheckResult =
-  | { ok: true; following: boolean }
+export type OnboardFriendStatus =
+  | {
+      ok: true;
+      following: boolean;
+      method: "linked_bot";
+      linkedBot: true;
+    }
+  | {
+      ok: true;
+      following: boolean;
+      method: "verification_code";
+      linkedBot: false;
+      verification?: { code: string; expiresAt: number };
+    }
   | { ok: false; error: string };
 
+type FriendCheckShop = {
+  id: string;
+  onboarding_status?: string | null;
+  line_channel_secret_enc?: string | null;
+};
+
 /**
- * 使用店家自己的 Channel Access Token 檢查 LINE 使用者是否已加官方帳號好友。
- * 只回傳檢查結果，不外洩 token。
+ * 開通好友檢查（比照里鄰通）：
+ * 1. 有 linked bot 時，用 LINE Login user access token 呼叫 friendship/v1/status。
+ * 2. 無 linked bot（或舊 session 沒有 access token / 呼叫失敗）時，改用驗證碼流程：
+ *    店家把頁面驗證碼傳到官方帳號聊天室，webhook 記錄對應 OA uid 後解鎖。
+ * 不再用 LINE Login userId 直接查 /v2/bot/profile（兩邊 uid 不同會查不到）。
  */
-export async function verifyLineUserFollowsShop(
+export async function checkOnboardFriendStatus(
   supabase: SupabaseClient,
-  shopId: string,
-  lineUserId: string,
-): Promise<FriendCheckResult> {
-  const { data: shop, error } = await supabase
-    .from("shops")
-    .select("line_messaging_token_enc")
-    .eq("id", shopId)
-    .maybeSingle();
-  if (error || !shop) {
-    return { ok: false, error: "找不到店家資料，請聯絡平台管理員。" };
-  }
-  const token = decryptSecret(
-    typeof shop.line_messaging_token_enc === "string"
-      ? shop.line_messaging_token_enc
-      : null,
-  );
-  if (!token) {
-    return { ok: false, error: "店家 LINE 憑證尚未設定完成，請聯絡平台管理員。" };
-  }
-
-  const apiBase = getLineApiBaseUrl();
-  const endpoints = [
-    `${apiBase}/v2/bot/friendship/${encodeURIComponent(lineUserId)}`,
-    `${apiBase}/v2/bot/profile/${encodeURIComponent(lineUserId)}`,
-  ];
-  let lastError = "無法確認官方帳號好友狀態，請稍後再試。";
-
-  for (const url of endpoints) {
+  shop: FriendCheckShop,
+  user: OnboardSessionUser,
+): Promise<OnboardFriendStatus> {
+  const accessToken = decryptSecret(user.lineAccessTokenEnc);
+  if (accessToken) {
+    const apiBase = getLineApiBaseUrl();
     try {
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await fetch(`${apiBase}/friendship/v1/status`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
         cache: "no-store",
         signal: AbortSignal.timeout(8000),
       });
-      if (!response.ok) {
-        lastError =
-          response.status === 401 || response.status === 403
-            ? "店家 LINE 憑證驗證失敗，請聯絡平台管理員更新。"
-            : lastError;
-        continue;
-      }
       const data = (await response.json().catch(() => null)) as {
-        friendshipStatus?: { following?: unknown; friendFlag?: unknown };
         friendFlag?: unknown;
+        friendshipStatus?: { friendFlag?: unknown; following?: unknown };
         following?: unknown;
+        message?: unknown;
       } | null;
-      if (!data) continue;
-      const following =
-        data.friendshipStatus?.following === true ||
-        data.friendshipStatus?.friendFlag === true ||
-        data.friendFlag === true ||
-        data.following === true;
-      return { ok: true, following };
+      if (response.ok && data) {
+        const following =
+          data.friendFlag === true ||
+          data.friendshipStatus?.friendFlag === true ||
+          data.friendshipStatus?.following === true ||
+          data.following === true;
+        console.info(
+          "[onboard/friend-check]",
+          JSON.stringify({
+            shopId: shop.id,
+            step: "friendship_status",
+            method: "linked_bot",
+            linkedBot: true,
+            status: response.status,
+            following,
+            loginLineUserId: user.lineUserId,
+          }),
+        );
+        return {
+          ok: true,
+          following,
+          method: "linked_bot",
+          linkedBot: true,
+        };
+      }
+      console.warn(
+        "[onboard/friend-check]",
+        JSON.stringify({
+          shopId: shop.id,
+          step: "friendship_status",
+          method: "linked_bot",
+          linkedBot: false,
+          status: response.status,
+          error: typeof data?.message === "string" ? data.message : undefined,
+          reason: response.status === 401 ? "token_invalid" : "not_linked_or_failed",
+          fallback: "verification_code",
+          loginLineUserId: user.lineUserId,
+        }),
+      );
     } catch {
-      lastError = "LINE 好友狀態檢查逾時，請稍後再試。";
+      console.warn(
+        "[onboard/friend-check]",
+        JSON.stringify({
+          shopId: shop.id,
+          step: "friendship_status",
+          method: "linked_bot",
+          linkedBot: false,
+          reason: "request_failed",
+          fallback: "verification_code",
+          loginLineUserId: user.lineUserId,
+        }),
+      );
     }
+  } else {
+    console.warn(
+      "[onboard/friend-check]",
+      JSON.stringify({
+        shopId: shop.id,
+        step: "friendship_status",
+        method: "linked_bot",
+        linkedBot: false,
+        reason: "no_login_access_token",
+        fallback: "verification_code",
+        loginLineUserId: user.lineUserId,
+      }),
+    );
   }
-  return { ok: false, error: lastError };
+
+  const channelSecret = decryptSecret(shop.line_channel_secret_enc);
+  if (!channelSecret) {
+    return {
+      ok: false,
+      error:
+        "店家尚未設定 LINE Channel Secret，無法使用驗證碼確認好友，請聯絡平台管理員。",
+    };
+  }
+
+  const verification = await getOrCreateFriendVerification(
+    supabase,
+    shop.id,
+    shop.onboarding_status,
+    user.lineUserId,
+  );
+  if (!verification.ok) return verification;
+
+  console.info(
+    "[onboard/friend-check]",
+    JSON.stringify({
+      shopId: shop.id,
+      step: "verification_code",
+      method: "verification_code",
+      linkedBot: false,
+      verified: verification.verified,
+      loginLineUserId: user.lineUserId,
+    }),
+  );
+
+  if (verification.verified) {
+    return {
+      ok: true,
+      following: true,
+      method: "verification_code",
+      linkedBot: false,
+    };
+  }
+  return {
+    ok: true,
+    following: false,
+    method: "verification_code",
+    linkedBot: false,
+    verification: {
+      code: verification.code ?? "",
+      expiresAt: verification.expiresAt,
+    },
+  };
 }
 
 export function buildOaAddFriendUrl(oaId: string): string {

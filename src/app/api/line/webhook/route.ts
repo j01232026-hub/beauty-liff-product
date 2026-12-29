@@ -1,6 +1,7 @@
 import { decryptSecret } from "@/lib/secret-crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyLineWebhookSignature } from "@/lib/line-webhook";
+import { verifyFriendCodeFromWebhook } from "@/lib/onboard-friend-verify";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
@@ -77,7 +78,7 @@ export async function POST(request: Request) {
 
   const { data: shop, error: shopError } = await supabase
     .from("shops")
-    .select("id, line_channel_secret_enc")
+    .select("id, line_channel_secret_enc, onboarding_status")
     .eq("id", shopId)
     .maybeSingle();
   if (shopError || !shop) {
@@ -131,11 +132,12 @@ export async function POST(request: Request) {
   }
 
   const rawEvents = Array.isArray(payload?.events) ? payload.events : [];
-  const events = rawEvents
-    .filter((item): item is LineWebhookEvent => Boolean(item && typeof item === "object"))
-    .map(summarizeEvent);
+  const eventObjects = rawEvents.filter((item): item is LineWebhookEvent =>
+    Boolean(item && typeof item === "object"),
+  );
+  const events = eventObjects.map(summarizeEvent);
 
-  // 先只驗簽章並記錄事件（structured log 進 Vercel Runtime Logs），不自動回覆客服訊息。
+  // 先驗簽章並記錄事件（structured log 進 Vercel Runtime Logs），不自動回覆客服訊息。
   console.info(
     "[line/webhook]",
     JSON.stringify({
@@ -146,6 +148,68 @@ export async function POST(request: Request) {
       events,
     }),
   );
+
+  // 無 linked bot 的開通好友驗證：店家傳送驗證碼到官方帳號，對應 webhook 的 OA uid 後解鎖。
+  const shopStatus =
+    typeof (shop as { onboarding_status?: unknown }).onboarding_status === "string"
+      ? (shop as { onboarding_status: string }).onboarding_status
+      : null;
+  for (const event of eventObjects) {
+    const source = event.source;
+    const message = event.message;
+    if (
+      event.type !== "message" ||
+      message?.type !== "text" ||
+      typeof message.text !== "string" ||
+      source?.type !== "user" ||
+      typeof source.userId !== "string" ||
+      !source.userId.trim()
+    ) {
+      continue;
+    }
+    const result = await verifyFriendCodeFromWebhook(
+      supabase,
+      shopId,
+      shopStatus,
+      message.text,
+      source.userId.trim(),
+    );
+    if (result.matched) {
+      console.info(
+        "[line/webhook]",
+        JSON.stringify({
+          shopId,
+          step: "onboard_friend_verify",
+          matched: true,
+          oaUserId: result.oaUserId,
+          loginLineUserId: result.loginLineUserId,
+          webhookEventId:
+            typeof event.webhookEventId === "string"
+              ? event.webhookEventId
+              : null,
+        }),
+      );
+    } else if (
+      result.reason === "mismatch" ||
+      result.reason === "expired" ||
+      result.reason === "save_failed"
+    ) {
+      console.info(
+        "[line/webhook]",
+        JSON.stringify({
+          shopId,
+          step: "onboard_friend_verify",
+          matched: false,
+          reason: result.reason,
+          oaUserId: source.userId.trim(),
+          webhookEventId:
+            typeof event.webhookEventId === "string"
+              ? event.webhookEventId
+              : null,
+        }),
+      );
+    }
+  }
 
   return json({ ok: true, verified: true, eventCount: events.length });
 }

@@ -15,6 +15,7 @@ type LiffSdk = {
   isLoggedIn: () => boolean;
   login: (options?: { redirectUri?: string }) => void;
   getIDToken: () => string | null;
+  getAccessToken: () => string | null;
 };
 
 type OnboardUser = {
@@ -24,7 +25,13 @@ type OnboardUser = {
 };
 
 type FriendStatus =
-  | { ok: true; following: boolean }
+  | {
+      ok: true;
+      following: boolean;
+      method: "linked_bot" | "verification_code";
+      linkedBot: boolean;
+      verification?: { code: string; expiresAt: number };
+    }
   | { ok: false; error: string }
   | null;
 
@@ -82,7 +89,9 @@ export default function OnboardFlow({
   const [clientError, setClientError] = useState<string | null>(null);
   const [keyValue, setKeyValue] = useState(initialKey);
   const [autoFilled, setAutoFilled] = useState(Boolean(initialKey));
+  const [copiedCode, setCopiedCode] = useState(false);
   const manualEditRef = useRef(false);
+  const codeTimerRef = useRef<number | null>(null);
   const storageKey = `nuna:onboard:key:${shopId}`;
   const [keyState, keyAction] = useActionState(
     activateOnboardingKeyAction,
@@ -92,6 +101,66 @@ export default function OnboardFlow({
   const following = friendStatus?.ok === true && friendStatus.following;
   const step = !onboardUser ? 1 : !following ? 2 : 3;
   const showAutoFilled = autoFilled && keyValue.trim().length > 0;
+  const verificationPending =
+    step === 2 &&
+    friendStatus?.ok === true &&
+    friendStatus.method === "verification_code" &&
+    !friendStatus.following;
+  const verificationCode =
+    verificationPending && friendStatus?.ok === true
+      ? friendStatus.verification
+      : undefined;
+  const verificationMethod =
+    friendStatus?.ok === true && friendStatus.method === "verification_code";
+
+  useEffect(() => {
+    return () => {
+      if (codeTimerRef.current) window.clearTimeout(codeTimerRef.current);
+    };
+  }, []);
+
+  // 驗證碼模式：店家傳送驗證碼到官方帳號後，webhook 會更新狀態；每 4 秒自動刷新，
+  // 也可按「我已加入，重新檢查」立即查詢。
+  useEffect(() => {
+    if (!verificationPending) return;
+    const timer = window.setInterval(() => router.refresh(), 4000);
+    return () => window.clearInterval(timer);
+  }, [verificationPending, router]);
+
+  async function handleCopyVerificationCode(code: string) {
+    const fallbackCopy = () => {
+      const textarea = document.createElement("textarea");
+      textarea.value = code;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      textarea.style.pointerEvents = "none";
+      document.body.appendChild(textarea);
+      textarea.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      document.body.removeChild(textarea);
+      if (!ok) throw new Error("copy_failed");
+    };
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(code);
+      else fallbackCopy();
+      setCopiedCode(true);
+      if (codeTimerRef.current) window.clearTimeout(codeTimerRef.current);
+      codeTimerRef.current = window.setTimeout(() => setCopiedCode(false), 2200);
+    } catch {
+      try {
+        fallbackCopy();
+        setCopiedCode(true);
+      } catch {
+        setCopiedCode(false);
+      }
+    }
+  }
 
   // 進頁先保留 Email 連結帶入的金鑰；LINE 登入或跳去加好友回來若 query 參數遺失，
   // 仍可從 sessionStorage 還原，等加好友完成解鎖金鑰欄位後自動填入。
@@ -159,10 +228,11 @@ export default function OnboardFlow({
       }
       const idToken = liff.getIDToken();
       if (!idToken) throw new Error("無法取得 LINE 登入驗證，請重新登入。");
+      const accessToken = liff.getAccessToken();
       const response = await fetch("/api/onboard/line", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify({ idToken, accessToken }),
       });
       const data = (await response.json().catch(() => null)) as {
         ok?: boolean;
@@ -266,15 +336,40 @@ export default function OnboardFlow({
               </div>
             </div>
             <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-              請先加入官方帳號好友
+              {verificationPending
+                ? "請先加入官方帳號好友並傳送驗證碼"
+                : "請先加入官方帳號好友"}
             </h2>
             <p className={styles.hint}>
-              完成加入 {shopName} 官方帳號好友後，按下方「重新檢查」，通過才能輸入開通金鑰。
+              {verificationPending
+                ? `因 LINE 登入頻道未連結官方帳號，無法自動查詢好友狀態。請先加入 ${shopName} 官方帳號好友，並把下方驗證碼傳送到 ${shopName} 的官方帳號聊天室；系統收到後會自動解鎖，也可按下方「我已加入，重新檢查」。`
+                : `完成加入 ${shopName} 官方帳號好友後，按下方「重新檢查」，通過才能輸入開通金鑰。`}
             </p>
             {autoFilled && (
               <p className={styles.notice}>
                 已保留 Email 連結中的一次性金鑰，加入好友完成後會自動帶入金鑰欄位，不需重新輸入或複製貼上。
               </p>
+            )}
+            {verificationCode && (
+              <div className={styles.verifyBox}>
+                <p className={styles.verifyLabel}>
+                  好友驗證碼（傳送到官方帳號聊天室）
+                </p>
+                <p className={styles.verifyCode}>{verificationCode.code}</p>
+                <button
+                  type="button"
+                  className={styles.copyCodeButton}
+                  onClick={() =>
+                    void handleCopyVerificationCode(verificationCode.code)
+                  }
+                >
+                  {copiedCode ? "已複製" : "複製驗證碼"}
+                </button>
+                <p className={styles.verifyHint}>
+                  驗證碼 15 分鐘內有效，請直接傳送此驗證碼給 {shopName}{" "}
+                  官方帳號，不需加其他文字；收到後此頁會自動解鎖。
+                </p>
+              </div>
             )}
             {friendStatus && !friendStatus.ok && (
               <p className={styles.error} role="alert">
@@ -321,7 +416,9 @@ export default function OnboardFlow({
                 <span className={styles.userName}>
                   {onboardUser.displayName}
                 </span>
-                <span className={styles.userSub}>已加入官方帳號好友</span>
+                <span className={styles.userSub}>
+                  {verificationMethod ? "已完成好友驗證" : "已加入官方帳號好友"}
+                </span>
               </div>
             </div>
 

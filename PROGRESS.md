@@ -975,6 +975,34 @@
   - 測試店以 REST DELETE 清理（204），DB 僅保留正式店家「生活美學」。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M72 開通好友檢查改 linked bot / 驗證碼流程（修歐妮美業第 2 步無法確認好友）
+- **根因**：原本 `verifyLineUserFollowsShop` 用 LINE Login 的 userId 去打店家 Messaging API 的 `/v2/bot/friendship/{loginUid}`、`/v2/bot/profile/{loginUid}`；LINE Login uid 與官方帳號 provider-scope uid 不同，中間查不到就回「無法確認官方帳號好友狀態」。已移除舊查法（驗證期間 mock 紀錄確認不再呼叫 `/v2/bot/*`）。
+- **修正**：
+  - **保存 LINE Login access token**：LIFF 登入改送 `idToken` + `accessToken` 到 `/api/onboard/line`；後端用 `/v2/profile` 確認 access token 屬於同一登入 uid，再以 `encryptSecret` 加密存入 onboard session（`lineAccessTokenEnc`），不序列化給 client。
+  - **linked bot 優先**：`checkOnboardFriendStatus` 以 user access token 呼叫 `GET {LINE_API_BASE}/friendship/v1/status`；200 視為 linked bot 流程，用 `friendFlag` 判斷好友狀態（`method:"linked_bot"`）。404／400／401、無 token 或呼叫失敗則記錄 log 轉驗證碼流程（`fallback:"verification_code"`），不再顯示「無法確認」錯誤。
+  - **無 linked bot 驗證碼流程**（新增 `src/lib/onboard-friend-verify.ts`）：
+    - 產生 8 碼好友驗證碼（顯示 `XXXX-XXXX`，15 分鐘有效）；以 `onboard_friend_verify:` 為前綴的 JSON 暫存在 `shops.onboarding_status`（含 `codeHash`、加密 `codeEnc`、`loginLineUserId`、`expiresAt`、`stage:pending|verified`、`oaUserId`，不需新增 migration；不影響 platform 顯示）。
+    - 第 2 步 UI 顯示毛玻璃驗證碼區塊：標題「好友驗證碼（傳送到官方帳號聊天室）」、大字驗證碼、複製驗證碼按鈕（44px）、15 分鐘說明，以及「加入官方帳號好友」「我已加入，重新檢查」按鈕；每 4 秒自動 `router.refresh()`，也可手動重新檢查。
+    - Webhook 收到驗證過簽章的 `message.text` 事件時，從訊息中抽取驗證碼比對 hash；成功後把狀態更新為 `stage:"verified"`、記錄 `oaUserId` 與 `verifiedAt`，並寫 log `[line/webhook] {"step":"onboard_friend_verify","matched":true,"oaUserId":...,"loginLineUserId":...,"webhookEventId":...}`；仍回 200、不做客服回覆。
+    - 第 3 步解鎖後沿用 M71 的 sessionStorage 金鑰自動填入／手動輸入；`activateOnboardingKeyAction` 與 `resumeOwnerAdminAction` 後端也改呼叫 `checkOnboardFriendStatus`（linked bot 或驗證碼已 verified 才放行）。
+- **驗證（本機 production；mock LINE API 提供 verify/profile/friendship 回應；webhook 用店家加密前的 channel secret 做真實 HMAC 簽章；測試店最後 DELETE）**：
+  - **A. 有 linked bot 分支**：測試店登入後 `friendship/v1/status` 回 200 `friendFlag:false` → 第 2 步正常顯示加好友、無驗證碼區塊、無錯誤；log `linkedBot:true, status:200, following:false`。mock 切 `friendFlag:true` 後按重新檢查 → 進第 3 步且金鑰自動帶入（`LINKED_STEP3 keyValue` 與測試 key 一致）；截圖 `.screenshots/m72/00-linked-bot-step3.png`。
+  - **B. 無 linked bot（歐妮美業同款情境）**：測試店登入後 `friendship/v1/status` 回 404 → log：
+    ```text
+    [onboard/friend-check] {"shopId":"<測試店>","step":"friendship_status","method":"linked_bot","linkedBot":false,"status":404,"error":"Not found","reason":"not_linked_or_failed","fallback":"verification_code","loginLineUserId":"U_nobot_m72"}
+    [onboard/friend-check] {"shopId":"<測試店>","step":"verification_code","method":"verification_code","linkedBot":false,"verified":false,"loginLineUserId":"U_nobot_m72"}
+    ```
+    第 2 步顯示驗證碼 `SKHY-2UXZ`、「好友驗證碼（傳送到官方帳號聊天室）」與複製按鈕；頁面不再出現「無法確認官方帳號好友狀態」；截圖 `.screenshots/m72/01-onboard-verification-code.png`。
+  - 店家在官方帳號聊天室傳送 `我的驗證碼是 SKHY-2UXZ`（webhook 簽章以測試店 secret HMAC-SHA256 計算）→ `POST /api/line/webhook?shop=<測試店>` HTTP 200；log：
+    ```text
+    [line/webhook] {"shopId":"<測試店>","step":"onboard_friend_verify","matched":true,"oaUserId":"U_oa_m72_owner","loginLineUserId":"U_nobot_m72","webhookEventId":"evt_m72_verify"}
+    ```
+    DB `onboarding_status` 更新為 `onboard_friend_verify:...stage:"verified",oaUserId:"U_oa_m72_owner"`。
+  - 按「我已加入，重新檢查」→ 第 3 步解鎖，標題「金鑰已自動帶入」、金鑰欄位自動填入（`金鑰已自動帶入` 截圖中的 `BQNN-Y8PR-PW52-GGFL`），使用者副標「已完成好友驗證」；log `verified:true`；截圖 `.screenshots/m72/02-onboard-step3-autofill.png`。
+  - 直接送出 → 成功進入 `/admin/setup`；DB：key `used`／`used_by_line_user_id=U_nobot_m72`、shop `owner_line_user_id=U_nobot_m72`、`onboarding_status=key_verified`、`setup_completed=false`、`shop_admins` 建立 owner；截圖 `.screenshots/m72/03-onboard-completed.png`；console logs `[]`。
+  - 兩間測試店已 REST DELETE 清理，正式 DB 僅剩「歐妮美業」`pending_profile` 與「生活美學」`active`。註：本機以 mock LINE API 模擬 LINE 好友／profile 回應，並以真實簽章打本機 webhook 完成整段流程；正式站實機待部署後由店家重試（現有舊 session 沒有 access token 會自動走驗證碼流程；重新 LINE 登入則會先嘗試 friendship/v1/status）。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -996,6 +1024,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M72 開通好友檢查修正：有 linked bot 用 LINE Login access token 打 `friendship/v1/status`；無 linked bot／無 token 轉驗證碼流程（頁面顯示 15 分鐘驗證碼、傳到官方帳號聊天室，webhook 依 OA uid 記錄後自動／手動解鎖），不再用 LINE Login uid 查 `/v2/bot/profile`；已用雙分支本機 E2E、簽章 webhook、DB 驗證與截圖確認，詳見 M72 段落。
 - M71 開通連結金鑰改存 sessionStorage：進頁即保存 `key`（以 shopId 隔離），LINE 登入或跳去加好友回來即使 query 參數遺失也能還原；加好友通過解鎖後自動填入並顯示「金鑰已自動帶入」，手動輸入仍可；端到端測試（點連結→加好友→回來自動填好→送出進 `/admin/setup`）與清理測試店完成，截圖與 build+lint+tsc 通過，詳見 M71 段落。
 - M70 開通金鑰信改自動帶入：開通信／重新產生金鑰信登入連結帶 `/onboard?shop={shopId}&key={key}`，金鑰後註明「（點連結自動帶入金鑰）」；開通頁自動填入金鑰、不需複製貼上，直接送出即可完成開通（一次性 7 天有效、URL 不含 token）；端到端建立測試店→點連結→自動填寫→完成開通與重新產生金鑰皆通過，測試店已清理，截圖與 build+lint+tsc 皆完成，詳見 M70 段落。
 - M69 平台開通補 Webhook：每店 URL `https://beauty-liff-product.vercel.app/api/line/webhook?shop={shopId}`，平台卡片與 LINE 連線頁顯示網址＋複製按鈕＋LINE Developers Console 設定說明；`POST /api/line/webhook` 驗 `x-line-signature`（HMAC-SHA256/decrypt channel secret）、記錄事件摘要並回 200（不做客服回覆）；簽章/404/400 測試與複製剪貼簿、截圖、build+lint+tsc 全通過，詳見 M69 段落。

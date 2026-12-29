@@ -11,6 +11,42 @@ export type LineVerifyResult =
     }
   | { ok: false; error: string };
 
+/** 確認 LINE Login access token 與 idToken 的 userId 一致，才存入 onboard session */
+export async function verifyLineAccessTokenOwner(
+  accessToken: string,
+  expectedLineUserId: string,
+): Promise<boolean> {
+  const config = getLineLoginConfig();
+  const token = String(accessToken ?? "").trim();
+  if (!config.enabled || !token || !expectedLineUserId) return false;
+  try {
+    const response = await fetch(`${config.apiBase}/v2/profile`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      console.warn("[line-auth] access token profile rejected", {
+        status: response.status,
+      });
+      return false;
+    }
+    const data = (await response.json().catch(() => null)) as {
+      userId?: unknown;
+    } | null;
+    const userId = typeof data?.userId === "string" ? data.userId.trim() : "";
+    if (!userId || userId !== expectedLineUserId) {
+      console.warn("[line-auth] access token owner mismatch");
+      return false;
+    }
+    return true;
+  } catch {
+    console.warn("[line-auth] access token profile request failed");
+    return false;
+  }
+}
+
 export function normalizeCustomerPhone(value: string): string {
   return String(value ?? "").replace(/[\s-]/g, "");
 }

@@ -7,6 +7,8 @@ export type OnboardSessionUser = {
   lineUserId: string;
   displayName: string;
   pictureUrl: string;
+  // LINE Login user access token（AES-256-GCM 加密），用來呼叫 friendship/v1/status
+  lineAccessTokenEnc?: string;
 };
 
 export function getOnboardSessionSecret(): string {
@@ -27,6 +29,7 @@ export function createOnboardSessionToken(
       lineUserId: user.lineUserId,
       displayName: user.displayName,
       pictureUrl: user.pictureUrl,
+      lineAccessTokenEnc: user.lineAccessTokenEnc,
       exp: Date.now() + ONBOARD_SESSION_MAX_AGE * 1000,
     }),
   ).toString("base64url");
@@ -60,6 +63,7 @@ export function verifyOnboardSessionToken(
       lineUserId?: unknown;
       displayName?: unknown;
       pictureUrl?: unknown;
+      lineAccessTokenEnc?: unknown;
       exp?: unknown;
     };
     if (
@@ -76,6 +80,9 @@ export function verifyOnboardSessionToken(
       displayName:
         typeof data.displayName === "string" ? data.displayName : "LINE 使用者",
       pictureUrl: typeof data.pictureUrl === "string" ? data.pictureUrl : "",
+      ...(typeof data.lineAccessTokenEnc === "string" && data.lineAccessTokenEnc
+        ? { lineAccessTokenEnc: data.lineAccessTokenEnc }
+        : {}),
     };
   } catch {
     return null;

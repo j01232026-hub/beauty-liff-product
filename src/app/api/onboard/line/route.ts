@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { verifyLineIdToken } from "@/lib/line-auth-server";
+import {
+  verifyLineAccessTokenOwner,
+  verifyLineIdToken,
+} from "@/lib/line-auth-server";
+import { encryptSecret } from "@/lib/secret-crypto";
 import {
   ONBOARD_SESSION_COOKIE,
   ONBOARD_SESSION_MAX_AGE,
@@ -17,8 +21,11 @@ export async function POST(request: Request) {
   }
   const body = (await request.json().catch(() => null)) as {
     idToken?: unknown;
+    accessToken?: unknown;
   } | null;
   const idToken = typeof body?.idToken === "string" ? body.idToken : "";
+  const accessToken =
+    typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
   const verified = await verifyLineIdToken(idToken);
   if (!verified.ok) {
     return NextResponse.json(
@@ -26,6 +33,26 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  let lineAccessTokenEnc: string | undefined;
+  if (
+    accessToken &&
+    (await verifyLineAccessTokenOwner(accessToken, verified.lineUserId))
+  ) {
+    try {
+      lineAccessTokenEnc = encryptSecret(accessToken);
+    } catch {
+      console.warn("[line-auth] access token encrypt failed");
+    }
+  }
+  console.info(
+    "[line-auth] onboard session created",
+    JSON.stringify({
+      lineUserId: verified.lineUserId,
+      hasAccessToken: Boolean(lineAccessTokenEnc),
+    }),
+  );
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(
     ONBOARD_SESSION_COOKIE,
@@ -33,6 +60,7 @@ export async function POST(request: Request) {
       lineUserId: verified.lineUserId,
       displayName: verified.displayName,
       pictureUrl: verified.pictureUrl,
+      lineAccessTokenEnc,
     }),
     {
       httpOnly: true,
