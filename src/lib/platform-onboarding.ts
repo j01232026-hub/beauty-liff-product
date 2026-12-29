@@ -68,7 +68,7 @@ export function buildActivationEmail(input: {
   key: string;
   loginUrl: string;
 }): { subject: string; html: string; text: string } {
-  const subject = `【帑娜美學平台】${input.shopName} 後台開通金鑰`;
+  const subject = `【美業通mini】${input.shopName} 後台開通金鑰`;
   const text = [
     `${input.shopName} 的管理後台已由平台建立。`,
     "",
@@ -117,7 +117,7 @@ export async function sendActivationEmail(input: {
     subject,
     html,
     text,
-    fromName: "帑娜美學平台",
+    fromName: "美業通mini",
   });
 }
 

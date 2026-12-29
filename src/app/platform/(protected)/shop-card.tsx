@@ -15,13 +15,14 @@ import styles from "../platform.module.css";
 export type PlatformShopCardData = {
   id: string;
   name: string;
-  lineOaId: string;
+  liffId: string;
   recipientEmail: string;
   createdAtLabel: string;
   pending: boolean;
   isActive: boolean;
-  lineCredentialConfigured: boolean;
   keyLabel: string | null;
+  bound: boolean;
+  boundInfo: string;
 };
 
 type ModalKind = "edit" | "delete" | "regen" | null;
@@ -145,37 +146,64 @@ export default function PlatformShopCard({
   return (
     <article className={styles.shopCard}>
       <div className={styles.shopTop}>
-        <div>
-          <h3 className={`${styles.shopName} ${styles.serif}`}>{shop.name}</h3>
-          <div className={styles.shopMeta}>
-            <span>LINE OA：{shop.lineOaId || "—"}</span>
-            <span>收件信箱：{shop.recipientEmail || "—"}</span>
-            <span>建立：{shop.createdAtLabel}</span>
-            <span>
-              LINE 憑證：{shop.lineCredentialConfigured ? "已加密入庫" : "未設定"}
-            </span>
-          </div>
-        </div>
+        <h3 className={`${styles.shopName} ${styles.serif}`}>{shop.name}</h3>
         <div className={styles.badges}>
           <span
             className={`${styles.badge} ${
               shop.pending ? styles.badgePending : styles.badgeActive
             }`}
           >
-            {shop.pending ? "待填店家資料" : "已開通"}
+            {shop.pending ? "待開通" : "已開通"}
           </span>
-          <span
-            className={`${styles.badge} ${
-              shop.isActive ? styles.badgeActive : styles.badgeDisabled
-            }`}
-          >
-            {shop.isActive ? "前台啟用" : "已停用"}
-          </span>
-          {shop.keyLabel && (
-            <span className={styles.badge}>金鑰：{shop.keyLabel}</span>
+          {!shop.isActive && (
+            <span className={`${styles.badge} ${styles.badgeDisabled}`}>
+              已停用
+            </span>
           )}
         </div>
       </div>
+
+      <a
+        href={`/platform/shops/${shop.id}/line`}
+        className={styles.editLineButton}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+        編輯 LINE 資料
+      </a>
+
+      <dl className={styles.shopDetails}>
+        <div className={styles.detailRow}>
+          <dt>LIFF ID</dt>
+          <dd>{shop.liffId || "—"}</dd>
+        </div>
+        <div className={styles.detailRow}>
+          <dt>客戶 Email</dt>
+          <dd>{shop.recipientEmail || "—"}</dd>
+        </div>
+        <div className={styles.detailRow}>
+          <dt>建立時間</dt>
+          <dd>{shop.createdAtLabel}</dd>
+        </div>
+        {shop.keyLabel && (
+          <div className={styles.detailRow}>
+            <dt>金鑰狀態</dt>
+            <dd>{shop.keyLabel}</dd>
+          </div>
+        )}
+      </dl>
 
       {notice && (
         <p className={styles.cardNotice} role="status">
@@ -183,19 +211,39 @@ export default function PlatformShopCard({
         </p>
       )}
 
-      <div className={styles.shopActions}>
-        <form action="/api/platform/admin-view/enter" method="post">
+      <div
+        className={`${styles.boundBox} ${
+          shop.bound ? styles.boundBoxActive : styles.boundBoxPending
+        }`}
+      >
+        <p className={styles.boundInfo}>{shop.boundInfo}</p>
+        <form
+          action="/api/platform/admin-view/enter"
+          method="post"
+          className={styles.enterForm}
+        >
           <input type="hidden" name="shopId" value={shop.id} />
           <button type="submit" className={styles.enterButton}>
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14" />
+              <path d="m13 6 6 6-6 6" />
+            </svg>
             進入後台（預設唯讀）
           </button>
         </form>
-        <a
-          href={`/platform/shops/${shop.id}/line`}
-          className={styles.secondaryButton}
-        >
-          LINE 連線
-        </a>
+      </div>
+
+      <div className={styles.shopActions}>
         <button
           type="button"
           className={styles.secondaryButton}

@@ -10,8 +10,10 @@ export default async function PlatformLoginPage() {
   return (
     <main className={styles.loginPage}>
       <div className={styles.loginCard}>
-        <p className={`${styles.brandEn} ${styles.serif}`}>NUNA PLATFORM</p>
-        <h1 className={`${styles.loginTitle} ${styles.serif}`}>平台最高管理員</h1>
+        <p className={`${styles.brandEn} ${styles.serif}`}>MEIYE MINI PLATFORM</p>
+        <h1 className={`${styles.loginTitle} ${styles.serif}`}>
+          美業通mini平台管理
+        </h1>
         <p className={styles.loginSubtitle}>
           平台開通層與單店後台分開管理，請輸入平台管理密碼。
         </p>

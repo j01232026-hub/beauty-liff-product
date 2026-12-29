@@ -898,6 +898,23 @@
   - 正式站該筆 requestId `9d12551a-3ca1-424f-8ede-8fcf13609d64` 可直接在 Vercel Runtime Logs 搜尋對應 `[admin/setup]` 三步驟 log（本環境仍無 VERCEL_TOKEN 無法代抓，已於本機跨部署測試取得同格式完整 server log 如上）。
   - 驗證後再以 service role REST 還原店家原值（PATCH 200：`帑娜美學`／`NUNA STUDIO`／`phone NULL`／`contact_email NULL`／`10:00:00`／`19:00:00`／原 `updated_at`）。
 
+### M68 平台頁 `/platform` 改版（比照里鄰通平台頁，名稱改「美業通mini」）
+- **版面與名稱**：
+  - 平台受保護 layout 頂部改為單一毛玻璃卡片：圓形盾牌 icon、標題「美業通mini平台管理」、副標「最高管理員・平台開通層」，右側「登出平台」按鈕；原本「帑娜美學平台」與頁面內重複的「平台開通管理」標題列已移除。
+  - 平台登入頁品牌同步改「MEIYE MINI PLATFORM／美業通mini平台管理」；開通 Email 主旨與寄件人名稱改「【美業通mini】…」「美業通mini」，郵件仍只含一次性金鑰與登入連結、不含 token。
+- **已開通帳號區塊**：
+  - 新增獨立毛玻璃卡片「已開通帳號」，說明平台層與單店後台分開管理；顯示「共 N 間・待綁定 M 間」（待綁定＝尚未有 `shop_admins` 或 `owner_line_user_id/owner_line_name` 綁定）。
+  - 右側「+ 開通新用戶」按鈕（44px 高）控制展開；**初始不顯示表單**，按下才展開「開通新用戶」表單（店家名稱、收件 Email、LINE 官方帳號 ID、LIFF ID、LINE Channel Access Token、LINE Channel Secret），再按一次可收起。送出流程沿用既有 `createShopOnboardingAction`（憑證加密入庫、產生 7 天一次性金鑰、寄信、建立待開通店家）。
+- **已開通清單卡片**：
+  - 每間一張毛玻璃卡：店名、狀態標籤（已開通／待開通、停用時加已停用）、全寬「編輯 LINE 資料」按鈕（連 `/platform/shops/[shopId]/line`）、LIFF ID（解密 `line_liff_id_enc`，舊店 fallback `NEXT_PUBLIC_LIFF_ID`）、客戶 Email（`owner_email` fallback `contact_email`）、建立時間（含時分）、已綁定資訊（優先 `shop_admins` owner 顯示名稱/Email/時間，其次 `owner_line_name`，否則顯示尚未綁定 LINE 管理員與 LINE OA）、全寬「進入後台（預設唯讀）」、次級操作「編輯商店」「重新產生金鑰」「刪除商店」（沿用既有彈窗與二次確認）。
+  - 字體全面 ≥15px、可點擊按鈕/連結/輸入框高度 ≥44px；保留毛玻璃 tokens 與奶茶色主題、無漸層。
+- **驗證（Headless Chrome 390×844，本機 production build）**：
+  - 登入 `/platform/login` → `/platform`：標題 `美業通mini平台管理`、副標 `最高管理員・平台開通層`、`hasOldBrand=false`、`formVisible=false`、`hasAddBtn=true`、`hasCards=1`（生活美學／已開通／LIFF ID `2013350901-2qoGcj5u`／`jh676871@gmail.com`／`2026/12/20 14:24`／尚未綁定 LINE 管理員（LINE OA @078psyus））。
+  - 點「+ 開通新用戶」後：`formVisible=true`、六個欄位 `shop_name, recipient_email, line_oa_id, line_liff_id, line_messaging_token, line_channel_secret` 全部出現、按鈕文字變「收起表單」。
+  - 自動量測：初始與展開後字體 <15px 數量皆 `0`、可點擊元件高度 <44px 數量皆 `0`、console logs `[]`。
+  - 截圖：`.screenshots/m68/01-platform-collapsed.png`（初始清單＋開通按鈕）、`02-platform-expanded.png`（展開表單）。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -919,6 +936,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M68 平台頁 `/platform` 改版完成：標題「美業通mini平台管理」、已開通帳號卡片（共 N 間・待綁定 M 間＋按鈕才展開開通表單）、每店卡片完整欄位與操作、毛玻璃奶茶色、字體 ≥15px／點擊區 ≥44px；截圖自檢與 build+lint+tsc 通過，詳見 M68 段落。
 - M67 `/admin/setup` 存檔改穩定 API Route（`POST /api/admin/setup`）：修正真因「Server Action ID 綁定建置，M66 推了第二次 PROGRESS commit 部署正好落在使用者 10:07 操作窗口」；DB 未更新、錯誤邊界接住即為證據；改 fetch API route 後跨部署 BUILD_ID A→B 舊頁面送出仍 HTTP 200 成功（requestId `6f7b42f0-9496-4039-986f-66b7a9962672`，server log 三步驟）；保留舊 action 過渡相容；細節與 log 見 M67 段落。
 - M66 `/admin/setup` 存檔錯誤：影片確認是瀏覽器端無 digest 的 Next 內建全域錯誤（部署切換窗口的 stale bundle／RSC 導向失敗）；新增後台毛玻璃 `error.tsx`、root `global-error.tsx` 與 stale 錯誤自動重載一次，Server Action 成功改回傳結果由前端整頁導向，不再於 action 內 redirect；本機 production 實測可開可存且無錯誤，部署站驗證詳見 M66 段落（Vercel CLI 無憑證無法讀 Runtime Logs，已如實記錄）。
 - M65 修 `/admin/setup`：修正單店密碼登入 session 無 `shopId` 造成無法儲存（fallback `getAdminShopSettings()`），頁面加入店家讀取 try/catch 與公休日／營業時間格式正規化，實際密碼登入可開可存並顯示成功提示；build／lint／tsc 與 2 張截圖自檢通過，詳見 M65 段落。
