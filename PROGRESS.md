@@ -860,6 +860,11 @@
 - **本機 production 驗證**：
   - `npm run build`、`npx tsc --noEmit` 通過；變更檔案 ESLint 無錯誤。
   - 以 `next start -p 3413` + Headless Chrome 390×844 實際密碼登入 → `/admin/setup` → 填入影片同款資料（生活美學／Life STUDIO／0935676871／`jh13675077549@gmail.com`／地址／10:00–19:00）→ 送出：1.3–2.1 秒完成整頁導向 `/admin/setup?type=success&notice=已儲存店鋪開通資料。`，畫面顯示成功提示、頁面無任何 console error；截圖 `.screenshots/m66/01-setup-open.png`、`02-setup-filled.png`、`03-setup-saved.png`。
+- **部署站（Vercel production）實機驗證（push `ad52777` 後）**：
+  - 以 Headless Chrome 390×844 實際密碼登入 `https://beauty-liff-product.vercel.app`，輪詢 `/admin/setup` 直到偵測到新版本標記 `data-setup-page="m66"`（第一次仍為舊版回 `HIT`，部署完成後新 HTML 回 `PRERENDER` 且 marker 為 `m66`），代表正式站已上線本次修正。
+  - 在正式站以影片同款操作填寫：店家名稱「生活美學」、英文名稱「Life STUDIO」、電話「0935676871」、Email「jh13675077549@gmail.com」、地址「基隆市中正區祥豐街83-1號一樓」、10:00–19:00，按「儲存開通資料」。CDP Network 記錄 `POST https://beauty-liff-product.vercel.app/admin/setup` HTTP 200、`finished: true`、耗時 `4731ms`；從送出到整頁導向成功提示共 `9604ms`；最終 URL 為 `/admin/setup?type=success&notice=%E5%B7%B2%E5%84%B2%E5%AD%98...`，畫面顯示「已儲存店鋪開通資料。」，**無** `This page couldn't load`、**無** 毛玻璃錯誤邊界、console/network 無 4xx/5xx 錯誤（僅登入與 setup 兩個 Fetch 200）。截圖 `.screenshots/m66/04-production-open.png`、`05-production-filled.png`、`06-production-saved.png`。
+  - 驗證後以 service role REST 查詢並還原正式店家原始欄位：`name='帑娜美學'`、`name_en='NUNA STUDIO'`、`phone=NULL`、`contact_email=NULL`、`open_time='10:00:00'`、`close_time='19:00:00'`、`closed_weekdays=[]`、`updated_at='2026-12-23T11:46:09.94+00:00'`，PATCH 回 200 且回傳值確認已還原，其餘欄位（主題色、LINE 加密憑證、付款設定等）未動。
+  - 再次記錄 Vercel log 限制：push 後仍無法透過 CLI 取得 Vercel Runtime Logs（無 `VERCEL_TOKEN`、CLI auth.json 為空、`.vercel` 未 link），因此未能附上 Vercel 端堆疊；上述正式站 HTTP/CDP 證據與影片特徵（無 digest 的 client error）為目前可取得之最大證據，若需 Vercel 端 `Failed to find Server Action` 等 log 堆疊，請提供 `VERCEL_TOKEN` 或由 Vercel Dashboard 匯出該時段 log，即可補查。
 
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
