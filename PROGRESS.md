@@ -1345,6 +1345,28 @@
   - 乾淨 log 統計：`load failed` 0 筆；`[shop-line-liff]` 僅有上述兩種店家解析結果（歐妮 `source:"stored"`、生活 `source:"env"`），沒有歐妮退回生活 LIFF ID 的紀錄；兩店登入後 console errors 皆 0。
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過（exit 0）。
 
+### M92 客人綁定多店隔離全查：customers／session／收藏／預約／錢包／課程／權益／候補／通知逐項盤點並修正串店處
+- **全查結果**：
+  - **customers 綁定**：`src/lib/line-auth-server.ts` 的 `findBoundByLine`、`findCustomersByPhone`、`bindExistingCustomer`、`createCustomerWithLine`、`resolveLineCustomer` 全部以 `shop_id` 過濾；DB `customers` 唯一鍵為 `(shop_id, phone)` 與 `(shop_id, line_user_id)`，同 LINE 帳號、同手機在兩店可各存一筆、互不覆蓋。實際 DB 稽核（修前）：歐妮客人 0、生活客人 15；`appointments`、`customer_favorites`、`wallet_ledger`、`entitlements`、`waitlist_entries`、`notifications`、`notification_queue`、`line_push_logs` 的 `customer_id` 均與該列 `shop_id` 一致，無跨店或 orphan 參照。
+  - **登入 session**：`getCurrentCustomer` 驗證 token `sid` 必須等於目前店家，切到另一店時一律視為未登入；實測同瀏覽器先登入歐妮再切生活、登入生活再切回歐妮，`/api/me-center` 與 `/api/wallet` 都回 `loggedIn:false`，不沿用他店 session。
+  - **收藏／錢包／課程／權益**：`me-center`、`wallet`、`home-me`、`favorites-actions`、`wallet.ts getWalletBalances` 全部以 `shop_id + customer_id` 查詢；`loadPublishedPortfolio` 作品也以 `shop_id` 過濾，故歐妮即使有指向生活作品的收藏列，歐妮 API／頁面仍回 0 筆，生活只回自己的生活作品 1 筆。
+  - **候補／通知**：`waitlist_entries` 查詢皆帶 `shop_id`；`notifications.ts` 、`line-queue.ts`、`waitlist-server.ts` 的客人、預約、候補、通知佇列、推播紀錄查詢皆以 `shop_id` 限定。
+- **查到並直接修正的串店／缺口**：
+  1. `src/app/my-bookings/actions.ts`：`getShop()` 原本會 `order("created_at")` 回退最早建立店家（生活美學），導致在歐妮取消預約／取消候補／改期／查預約時可能抓到生活店家；改為只讀目前請求店家 `getShopSettingsCached()`（`?shop=`／cookie），無店家就回錯誤、不回退；並在 `lookupBookingsInternal` 的 `staff_members`、`services` 查詢補上 `shop_id`。
+  2. `src/app/book/[serviceId]/actions.ts`：`knownCustomerId` 原本直接信任（僅候補認領會傳），改為先驗證該 customer 屬於目前 `shop_id`，有 `excludeWaitlistEntryId` 時再驗證候補列同店且同 customer，避免偽造他店 customer id 建立跨店預約。
+  3. `src/app/waitlist/claim/[token]/actions.ts`：`claimWaitlistEntryAction` 與 `declineWaitlistEntryAction` 補上目前店家檢查（entry.shop_id 必須等於目前店家，不符記錄 `[waitlist-claim] shop mismatch`／`decline shop mismatch` 並回無效）；`book/[serviceId]/waitlist/actions.ts` 與 `waitlist/page.tsx` 的 `staff_services` 查詢補 `shop_id`。
+  4. `src/app/api/bookings/[appointmentId]/ics/route.ts`：原本只依 appointment id 查詢，未驗目前店家；改為先取 `getCurrentShopSettings()`，appointment 與 staff 查詢都加 `shop_id`，不屬目前店家回 404。
+  5. `src/lib/email-links.ts`、`src/lib/email-templates.ts`：信件連結（我的預約／服務／候補認領／成功頁／ICS）統一附 `?shop=<shopId>`，避免歐妮客人點通知信連結時因無 cookie 被當成預設生活美學；`EmailShop` 補 `id` 並全部模板改傳 `shop.id`。
+  6. `src/lib/line-queue.ts`：`loadServiceName` 加 `shop_id` 過濾。
+  7. `src/app/api/auth/line/route.ts`、`src/app/api/auth/line/complete/route.ts`：登入 log 補 `shopId`、`shopName`、`customerId`、`customerShopId`、`lineUserId`、`shopCustomerCount`（新增 `countShopCustomers`），作為兩店客人數與 cross-shop 稽核證據。
+- **驗證（本機 production + mock LINE Login verify（client_id 必須等於 idToken aud）+ Playwright 同瀏覽器 context，模擬同一 LINE `U_M92_SHARED` 與同一手機 `0900000921` 依序登入歐妮與生活，兩店各建立自己的臨時客人與收藏／預約／錢包／課程／權益／候補資料，測後已刪除）**：
+  - **綁定隔離**：`[line-auth] complete session_created` log 顯示歐妮 `shopId=0d5e4bbc-99a0-4277-aef0-8d2e0e5b97d4`、`customerId=6c82ba49-d2dc-408e-b99f-f7582b6f3deb`、`customerShopId` 同歐妮、`lineUserId=U_M92_SHARED`、`shopCustomerCount:1`；生活 `shopId=1a3c62ea-7162-481c-b3e7-b8439467351f`、`customerId=d0b08345-21ff-42e6-a9a3-20e47b3921a4`、`customerShopId` 同生活、`lineUserId=U_M92_SHARED`、`shopCustomerCount:16`（既有 15 位 + 生活臨時測試客人）。DB 實查兩筆 customer 同手機同 LINE、分屬兩店不同 id；清理後歐妮客人 0、生活客人 15，臨時 services／appointments／waitlist／wallet／entitlements 全數 0 殘留。
+  - **歐妮只看到歐妮**：`/api/me-center?shop=onni` 回 `customer M92歐妮客人`、錢包 `stored_value 500 / course_sessions 3`、權益 `M92歐妮專屬權益`、預約 `M92 歐妮預約項目`、收藏 0；`/api/my-bookings?shop=onni` 預約與候補 `M92 歐妮候補服務`；所有回應不含生活測試字串；`/me`、`/my-bookings`、`/wallet` 截圖顯示歐妮資料。
+  - **生活只看到生活**：`/api/me-center?shop=life` 回 `customer M92生活客人`、錢包 `stored_value 999 / course_sessions 1`、權益 `M92生活專屬權益`、預約 `M92 生活預約項目`、收藏 1（生活作品）；`/api/my-bookings?shop=life` 預約與候補 `M92 生活候補服務`；所有回應不含歐妮測試字串；截圖顯示生活資料。
+  - **切店不串 session**：歐妮登入後切換 `/?shop=life`，`/api/me-center?shop=life` 與 `/api/wallet?shop=life` 皆 `loggedIn:false` 且首頁顯示 LINE 登入；生活登入後切回 `/?shop=onni`，兩個 API 對歐妮也都 `loggedIn:false`、首頁顯示 LINE 登入。
+  - **截圖 `.screenshots/m92/`**：`onni-me.png`、`life-me.png`、`onni-me-favorites.png`、`life-me-favorites.png`、`onni-my-bookings.png`、`life-my-bookings.png`、`onni-wallet.png`、`life-wallet.png`；兩店會員頁各自顯示店名／客人名／LINE 已綁定／各自收藏數與錢包摘要。
+  - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1366,6 +1388,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M92 客人綁定多店隔離全查：已確認 customers 綁定與 session 以 `(shop_id, line_user_id)`／`(shop_id, phone)` 及 session `sid` 隔離；修正 `my-bookings` 動作回退最早建立的店家（改只讀目前店家）、`createBookingAction` 驗證 `knownCustomerId` 所屬店家、候補認領／放棄驗證 entry.shop_id、ICS 與信件連結帶 `?shop=`、`line-queue` 服務名補 shop_id，並於登入 log 輸出 `shopCustomerCount`（實測歐妮 1／生活 16，清理後 0／15）；兩店各用同 LINE 帳號與同手機建立獨立客人，收藏／預約／候補／錢包／課程／權益與 `/me`、`/my-bookings`、`/wallet` 實測只看本店，切店 session 不沿用，截圖 `.screenshots/m92/`，build／lint／tsc 通過。
 - M91 客人端 LIFF ID 依店家：新增 `shop-line-config.ts` 統一讀取 `shops.line_liff_id_enc` 解密優先、沒有才退回環境變數，並由 LIFF ID 前綴推導各店 Channel ID 驗證 idToken；root layout、`/api/auth/line`、`/api/auth/line/complete`、`/api/me`、`/api/me-center`、`/api/wallet` 與開通頁／`/api/onboard/line` 全部改走目前或指定店家設定，並加 `"use cache"` 避免 PPR prerender fetch 失敗誤 fallback；已用 mock LINE verify（嚴格比對 client_id=aud）＋Playwright 實測歐妮 `liff.init("2013477883-tRrVnRA8")`、生活 `liff.init("2013350901-2qoGcj5u")` 兩店都登入成功（`/me` 顯示 LINE 已綁定），截圖 `.screenshots/m91/`、`[shop-line-liff]` log 顯示歐妮 source=stored／生活 source=env（load failed 0 筆），測試客人已清除，build／lint／tsc 通過。
 - M90 卡時段多日：卡時段改支援日期範圍起訖（同日即單日）、時段方式全天或每天固定時段（固定時段顯示起訖時間）、範圍全店或單人；全天逐日存 00:00–次日 00:00、固定時段逐日存每日起訖，一次寫入並在日曆顯示「全天」或起訖時間；跨日衝突一次查詢後逐日列出既有預約（日期＋時段＋客人／服務）與卡時段清單，衝突時不新增不覆蓋，並有 `[admin/block-create]` log；多日同系列可一次刪除並記 `[admin/block-delete]`；卡時段彈窗改毛玻璃（backdrop blur 24px）、日期範圍雙輸入與天數提示、全天／每天固定時段分段控制、毛玻璃示意摘要、琥珀色衝突警告；已截圖多日全天、單日固定時段、日曆結果與既有預約衝突警告（`.screenshots/m90/`）並驗證測試資料已清除，build／lint／tsc 通過。
 - M89 過去時段可新增：新增台北現在時間 `taipeiNowParts`／`isPastSlot`／`nextSlotBoundary`，後台行事曆今天已過時段灰掉標「已過」不可點（手機議程切段：19:00 時 10:00–19:00 已過、19:00–20:00 可新增；桌機時間軸與彈窗選項同步 disabled），今天全過顯示「今日已結束」且底部新增按鈕停用；後台建單／改期／卡時段 server action 一律擋過去時間；客人端預約與改期同用台北分鐘規則，過去格灰掉標「已過」不可預約、今日無時段時送出停用；已用實際 20:41、模擬 19:00、明天 12/30 截圖 `.screenshots/m89/` 與 log `[admin-calendar-weekday]`（`nowTaipei`／`nextAddableSlot`）驗證，build／lint／tsc 通過。

@@ -250,12 +250,14 @@ async function loadCustomerBasic(
 
 async function loadServiceName(
   supabase: SupabaseClient,
+  shopId: string,
   serviceId: string,
 ): Promise<string> {
   const { data } = await supabase
     .from("services")
     .select("name")
     .eq("id", serviceId)
+    .eq("shop_id", shopId)
     .maybeSingle();
   return String((data as { name?: string | null } | null)?.name ?? "") || "預約服務";
 }
@@ -289,7 +291,7 @@ export async function enqueueWaitlistClaimLineNotification(
   try {
     const [customer, serviceName] = await Promise.all([
       loadCustomerBasic(supabase, input.shopId, input.customerId),
-      loadServiceName(supabase, input.serviceId),
+      loadServiceName(supabase, input.shopId, input.serviceId),
     ]);
     if (!customer) return;
     const content = `您好 ${customerGreetingName(customer.name)}，您候補的「${serviceName}」已有空位：${formatTw(input.offeredStart)}，請於 ${formatTw(input.claimDeadline)} 前至「我的預約」完成認領，逾時將釋出給下一位。`;

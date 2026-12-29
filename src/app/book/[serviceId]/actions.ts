@@ -445,10 +445,31 @@ export async function createBookingAction(input: {
         email: string | null;
       } | null);
   const customerPromise = input.knownCustomerId
-    ? Promise.resolve({
-        ok: true as const,
-        customerId: input.knownCustomerId,
-      })
+    ? (async () => {
+        const knownCustomerId = String(input.knownCustomerId);
+        const { data: knownCustomer } = await supabase
+          .from("customers")
+          .select("id")
+          .eq("id", knownCustomerId)
+          .eq("shop_id", shopId)
+          .maybeSingle();
+        if (!knownCustomer) {
+          return { ok: false as const, error: "找不到對應的客人資料。" };
+        }
+        if (input.excludeWaitlistEntryId) {
+          const { data: entry } = await supabase
+            .from("waitlist_entries")
+            .select("id")
+            .eq("id", input.excludeWaitlistEntryId)
+            .eq("shop_id", shopId)
+            .eq("customer_id", knownCustomerId)
+            .maybeSingle();
+          if (!entry) {
+            return { ok: false as const, error: "候補資料不符，請重新操作。" };
+          }
+        }
+        return { ok: true as const, customerId: knownCustomerId };
+      })()
     : upsertCustomerAfterLookup(supabase, existingCustomer, {
         shopId,
         name: customerName,

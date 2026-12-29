@@ -108,20 +108,16 @@ function normalizePhone(value: string): string {
   return value.replace(/[\s-]/g, "");
 }
 
-async function getShop(supabase: SupabaseClient) {
-  const { data } = await supabase
-    .from("shops")
-    .select("id, open_time, close_time, closed_weekdays")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  return data as {
-    id: string;
-    open_time: string | null;
-    close_time: string | null;
-    closed_weekdays: number[] | null;
-  } | null;
+// 一律使用目前請求店家（?shop=／cookie），不再回退最早建立店家，避免跨店查詢。
+async function getShop() {
+  const shop = await getShopSettingsCached();
+  if (!shop) return null;
+  return {
+    id: shop.id,
+    open_time: shop.openTime ?? null,
+    close_time: shop.closeTime ?? null,
+    closed_weekdays: shop.closedWeekdays ?? null,
+  };
 }
 
 type OwnershipScope = {
@@ -252,8 +248,7 @@ async function lookupBookingsInternal(
     return { ok: false, error: "請輸入手機號碼，例如 0912345678。" };
   }
 
-  const cachedShop = await getShopSettingsCached();
-  const shop = cachedShop ? { id: cachedShop.id } : await getShop(supabase);
+  const shop = await getShop();
   if (!shop) return { ok: false, error: "找不到店家資料。" };
   if (sessionCustomer && sessionCustomer.shopId !== shop.id) {
     return { ok: false, error: "登入資料與店家不符，請重新登入。" };
@@ -375,12 +370,14 @@ async function lookupBookingsInternal(
       ? supabase
           .from("staff_members")
           .select("id, display_name")
+          .eq("shop_id", shop.id)
           .in("id", allStaffIds)
       : Promise.resolve({ data: [], error: null }),
     serviceIds.length > 0
       ? supabase
           .from("services")
           .select("id, name, duration_minutes")
+          .eq("shop_id", shop.id)
           .in("id", serviceIds)
       : Promise.resolve({ data: [], error: null }),
     rankPromise,
@@ -490,7 +487,7 @@ export async function cancelMyWaitlistEntryAction(input: {
 }): Promise<SimpleActionResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
-  const shop = await getShop(supabase);
+  const shop = await getShop();
   if (!shop) return { ok: false, error: "找不到店家資料。" };
   const scopeResult = await resolveOwnershipScope(
     supabase,
@@ -543,7 +540,7 @@ export async function cancelMyBookingAction(input: {
 }): Promise<SimpleActionResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
-  const shop = await getShop(supabase);
+  const shop = await getShop();
   if (!shop) return { ok: false, error: "找不到店家資料。" };
   const scopeResult = await resolveOwnershipScope(
     supabase,
@@ -619,7 +616,7 @@ export async function getRescheduleOptionsAction(input: {
 }): Promise<RescheduleOptionsResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "系統尚未完成設定，請稍後再試。" };
-  const shop = await getShop(supabase);
+  const shop = await getShop();
   if (!shop) return { ok: false, error: "找不到店家資料。" };
   const scopeResult = await resolveOwnershipScope(
     supabase,
@@ -785,7 +782,7 @@ export async function rescheduleMyBookingAction(input: {
     return { ok: false, error: "時間格式不正確。" };
   }
 
-  const shop = await getShop(supabase);
+  const shop = await getShop();
   if (!shop) return { ok: false, error: "找不到店家資料。" };
   const scopeResult = await resolveOwnershipScope(
     supabase,

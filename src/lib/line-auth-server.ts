@@ -343,6 +343,18 @@ export async function findBoundLineCustomer(
   return bound ? mapCustomer(bound) : null;
 }
 
+export async function countShopCustomers(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<number | null> {
+  const { count, error } = await supabase
+    .from("customers")
+    .select("id", { count: "exact", head: true })
+    .eq("shop_id", shopId);
+  if (error) return null;
+  return count ?? 0;
+}
+
 async function findCustomersByPhone(
   supabase: SupabaseClient,
   shopId: string,

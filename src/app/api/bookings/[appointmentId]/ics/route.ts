@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { loadShopSettingsById } from "@/lib/shop-settings";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 function toIcsUtc(dateIso: string): string {
@@ -28,12 +28,18 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
+  const shopRow = await getCurrentShopSettings();
+  if (!shopRow) {
+    return new Response("Not found", { status: 404 });
+  }
+
   const { data: appointment } = await supabase
     .from("appointments")
     .select(
       "id, shop_id, staff_id, service_name, starts_at, ends_at, status",
     )
     .eq("id", appointmentId)
+    .eq("shop_id", shopRow.id)
     .eq("status", "confirmed")
     .maybeSingle();
 
@@ -41,19 +47,16 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
-  const [shop, staffResult] = await Promise.all([
-    loadShopSettingsById(supabase, String(appointment.shop_id ?? "")),
-    appointment.staff_id
-      ? supabase
-          .from("staff_members")
-          .select("display_name")
-          .eq("id", appointment.staff_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-  ]);
+  const staffResult = appointment.staff_id
+    ? await supabase
+        .from("staff_members")
+        .select("display_name")
+        .eq("id", appointment.staff_id)
+        .eq("shop_id", shopRow.id)
+        .maybeSingle()
+    : { data: null, error: null };
 
-  const shopRow = shop && shop.id === appointment.shop_id ? shop : null;
-  if (!shopRow) {
+  if (!shopRow || shopRow.id !== appointment.shop_id) {
     return new Response("Not found", { status: 404 });
   }
 

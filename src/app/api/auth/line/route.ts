@@ -7,6 +7,7 @@ import {
 import { LINE_LOGIN_DISABLED_MESSAGE } from "@/lib/line-config";
 import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 import {
+  countShopCustomers,
   findBoundLineCustomer,
   isValidCustomerPhone,
   loadActiveShop,
@@ -112,7 +113,14 @@ async function handlePost(request: Request) {
         { status: 503 },
       );
     }
+    const shopCustomerCount = await countShopCustomers(supabase, shop.id);
     console.info("[line-auth] stage=bound_existing", {
+      shopId: shop.id,
+      shopName: shop.name,
+      customerId: alreadyBound.id,
+      customerShopId: alreadyBound.shopId,
+      lineUserId: verified.lineUserId,
+      shopCustomerCount,
       needsPhone: !alreadyBound.phone,
     });
     return NextResponse.json({
@@ -129,7 +137,11 @@ async function handlePost(request: Request) {
 
   // 尚未綁定且未帶手機：不先建立空客人，回傳暫存授權請客人補手機再完成綁定
   if (!phone) {
-    console.info("[line-auth] stage=pending_phone");
+    console.info("[line-auth] stage=pending_phone", {
+      shopId: shop.id,
+      shopName: shop.name,
+      lineUserId: verified.lineUserId,
+    });
     const pendingToken = createLinePendingToken(
       {
         shopId: shop.id,
@@ -174,7 +186,14 @@ async function handlePost(request: Request) {
       { status: 503 },
     );
   }
+  const shopCustomerCount = await countShopCustomers(supabase, shop.id);
   console.info("[line-auth] stage=session_created", {
+    shopId: shop.id,
+    shopName: shop.name,
+    customerId: resolved.customer.id,
+    customerShopId: resolved.customer.shopId,
+    lineUserId: verified.lineUserId,
+    shopCustomerCount,
     needsPhone: resolved.needsPhone,
   });
   return NextResponse.json({

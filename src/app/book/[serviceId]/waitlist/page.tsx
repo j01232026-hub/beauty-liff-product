@@ -60,6 +60,7 @@ export default async function WaitlistPage({
     supabase
       .from("staff_services")
       .select("staff_id, duration_minutes")
+      .eq("shop_id", shop.id)
       .eq("service_id", service.id),
     supabase
       .from("staff_members")

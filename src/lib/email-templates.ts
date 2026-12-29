@@ -20,6 +20,7 @@ export type EmailContent = {
 
 type EmailShop = Pick<
   ShopSettings,
+  | "id"
   | "name"
   | "nameEn"
   | "address"
@@ -248,7 +249,7 @@ export function renderBookingConfirmationEmail(
   appointment: AppointmentEmailData,
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const subject = `${shop.name} 預約確認 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
@@ -283,7 +284,7 @@ export function renderReminderEmail(
   timing: "day_before" | "2h",
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const subject =
     timing === "day_before"
       ? `${shop.name} 明日預約提醒 ${when.date} ${when.time} ${appointment.serviceName}`
@@ -326,7 +327,7 @@ export function renderCancellationEmail(
   appointment: AppointmentEmailData,
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const subject = `${shop.name} 預約已取消 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
@@ -359,7 +360,7 @@ export function renderRescheduleEmail(
   oldStartsAt: string | null,
 ): EmailContent {
   const when = formatTaipeiDateTime(appointment.startsAt);
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const subject = `${shop.name} 預約已改期 ${when.date} ${when.time} ${appointment.serviceName}`;
   const rows: EmailRow[] = [
     { label: "服務", value: appointment.serviceName },
@@ -400,7 +401,7 @@ export function renderAftercareEmail(
     aftercareDays: number | null;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const subject = `${shop.name} 售後照護提醒`;
   const paragraphs = [input.aftercareText];
   return buildContent(shop, subject, {
@@ -443,7 +444,7 @@ export function renderCheckoutEmail(
   const hasWallet = input.walletChanges.length > 0;
   if (!hasAftercare && !hasWallet) return null;
 
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const subject = `${shop.name} 結帳完成通知`;
 
   const rows: EmailRow[] = hasWallet
@@ -501,7 +502,7 @@ export function renderEntitlementExpiryEmail(
     expiresAt: string;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const expiresLabel = formatExpiryDate(input.expiresAt);
   const subject = `${shop.name} ${input.entitlementTitle}到 ${expiresLabel} 到期`;
   return buildContent(shop, subject, {
@@ -529,7 +530,7 @@ export function renderReturnReminderEmail(
     entitlement: { title: string; expiresAt: string } | null;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const entitlement = input.entitlement;
   const expiresLabel = entitlement
     ? formatExpiryDate(entitlement.expiresAt)
@@ -571,7 +572,7 @@ export function renderDepositConfirmedEmail(
     depositAmount: number;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const when = formatTaipeiDateTime(input.startsAt);
   return buildContent(shop, `${shop.name} 旺季訂金已確認`, {
     heading: "訂金已確認",
@@ -598,7 +599,7 @@ export function renderDepositWaivedEmail(
     depositAmount: number;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const when = formatTaipeiDateTime(input.startsAt);
   return buildContent(shop, `${shop.name} 店家已為您免收訂金，預約成立`, {
     heading: "訂金已免收，預約成立",
@@ -627,7 +628,7 @@ export function renderDepositRejectedEmail(
     appointmentId: string;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const when = formatTaipeiDateTime(input.startsAt);
   const due = formatTaipeiDateTime(input.newDueAt);
   return buildContent(shop, `${shop.name} 訂金末五碼核對未成功，請重新確認`, {
@@ -656,7 +657,7 @@ export function renderDepositExpiredEmail(
     depositAmount: number;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const when = formatTaipeiDateTime(input.startsAt);
   return buildContent(shop, `${shop.name} 旺季訂金逾期，預約已自動取消`, {
     heading: "預約已自動取消",
@@ -686,7 +687,7 @@ export function renderWaitlistOfferEmail(
     claimToken: string;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const when = formatTaipeiDateTime(input.offeredStart);
   const deadline = formatTaipeiDateTime(input.claimDeadline);
   return buildContent(
@@ -719,7 +720,7 @@ export function renderWalletEmail(
     note: string;
   },
 ): EmailContent {
-  const links = getEmailLinks();
+  const links = getEmailLinks(shop.id);
   const subject = `${shop.name} 錢包餘額異動通知`;
   const rows: EmailRow[] = input.changes.map((change) => ({
     label: WALLET_ACCOUNT_LABELS[change.account] ?? change.account,

@@ -7,6 +7,7 @@ import {
 import { LINE_LOGIN_DISABLED_MESSAGE } from "@/lib/line-config";
 import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 import {
+  countShopCustomers,
   isValidCustomerPhone,
   loadActiveShop,
   normalizeCustomerPhone,
@@ -118,7 +119,14 @@ async function handlePost(request: Request) {
       { status: 503 },
     );
   }
+  const shopCustomerCount = await countShopCustomers(supabase, shop.id);
   console.info("[line-auth] complete session_created", {
+    shopId: shop.id,
+    shopName: shop.name,
+    customerId: resolved.customer.id,
+    customerShopId: resolved.customer.shopId,
+    lineUserId: pending.uid,
+    shopCustomerCount,
     needsPhone: resolved.needsPhone,
   });
   return NextResponse.json({

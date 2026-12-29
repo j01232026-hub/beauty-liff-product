@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { createBookingAction } from "@/app/book/[serviceId]/actions";
 import { isoToTaipeiParts } from "@/lib/calendar";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   WAITLIST_ENTRY_SELECT,
@@ -117,6 +118,15 @@ export async function claimWaitlistEntryAction(input: {
   const token = String(input?.token ?? "").trim();
   const entry = await loadEntryByToken(token);
   if (!entry) {
+    return { ok: false, code: "invalid", error: "連結無效或已失效。" };
+  }
+  const shop = await getCurrentShopSettings();
+  if (!shop || entry.shop_id !== shop.id) {
+    console.warn("[waitlist-claim] shop mismatch", {
+      entryId: entry.id,
+      entryShopId: entry.shop_id,
+      currentShopId: shop?.id ?? null,
+    });
     return { ok: false, code: "invalid", error: "連結無效或已失效。" };
   }
   if (entry.status === "claimed") {
@@ -298,6 +308,15 @@ export async function declineWaitlistEntryAction(input: {
   const token = String(input?.token ?? "").trim();
   const entry = await loadEntryByToken(token);
   if (!entry) {
+    return { ok: false, code: "invalid", error: "連結無效或已失效。" };
+  }
+  const shop = await getCurrentShopSettings();
+  if (!shop || entry.shop_id !== shop.id) {
+    console.warn("[waitlist-claim] decline shop mismatch", {
+      entryId: entry.id,
+      entryShopId: entry.shop_id,
+      currentShopId: shop?.id ?? null,
+    });
     return { ok: false, code: "invalid", error: "連結無效或已失效。" };
   }
   if (entry.status !== "offered") {

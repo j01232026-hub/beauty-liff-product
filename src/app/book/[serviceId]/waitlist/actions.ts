@@ -125,6 +125,7 @@ export async function registerWaitlistAction(input: {
     const { data: staffService } = await supabase
       .from("staff_services")
       .select("duration_minutes")
+      .eq("shop_id", shop.id)
       .eq("staff_id", staffId)
       .eq("service_id", serviceId)
       .maybeSingle();

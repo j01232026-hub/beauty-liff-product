@@ -110,7 +110,7 @@ export type EmailLinks = {
   googleMaps: (address: string) => string;
 };
 
-export function getEmailLinks(): EmailLinks {
+export function getEmailLinks(shopId?: string): EmailLinks {
   const resolved = resolveAppBaseUrl();
   if (!resolved.ok) throw new EmailLinkConfigError(resolved.error);
   const base = resolved.baseUrl;
@@ -118,7 +118,12 @@ export function getEmailLinks(): EmailLinks {
     if (!path.startsWith("/")) {
       throw new EmailLinkConfigError("信件連結路徑必須以 / 開頭。");
     }
-    return `${base}${path}`;
+    const url = new URL(`${base}${path}`);
+    const normalizedShopId = shopId?.trim();
+    if (normalizedShopId) {
+      url.searchParams.set("shop", normalizedShopId);
+    }
+    return url.toString();
   };
   return {
     baseUrl: base,
