@@ -2,6 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getLineLoginConfig } from "./line-config";
 import type { CurrentCustomer } from "./customer-session";
 
+export type LineVerifyFailureReason =
+  | "not_configured"
+  | "missing_token"
+  | "token_expired"
+  | "token_invalid"
+  | "audience_mismatch"
+  | "network";
+
 export type LineVerifyResult =
   | {
       ok: true;
@@ -9,7 +17,38 @@ export type LineVerifyResult =
       displayName: string;
       pictureUrl: string;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; reason: LineVerifyFailureReason };
+
+type IdTokenPeek = {
+  exp?: number;
+  iat?: number;
+  aud?: unknown;
+};
+
+// 僅用於診斷記錄（不驗簽、不採信內容）；真正驗證仍以 LINE verify API 為準
+function peekIdTokenPayload(token: string): IdTokenPeek | null {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const json = Buffer.from(
+      base64 + "=".repeat((4 - (base64.length % 4)) % 4),
+      "base64",
+    ).toString("utf8");
+    const payload = JSON.parse(json) as {
+      exp?: unknown;
+      iat?: unknown;
+      aud?: unknown;
+    };
+    return {
+      exp: typeof payload.exp === "number" ? payload.exp : undefined,
+      iat: typeof payload.iat === "number" ? payload.iat : undefined,
+      aud: payload.aud,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /** 確認 LINE Login access token 與 idToken 的 userId 一致，才存入 onboard session */
 export async function verifyLineAccessTokenOwner(
@@ -73,10 +112,25 @@ export async function loadActiveShop(
 export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResult> {
   const config = getLineLoginConfig();
   if (!config.enabled) {
-    return { ok: false, error: "LINE 登入尚未設定，請稍後再試。" };
+    return {
+      ok: false,
+      error: "LINE 登入尚未設定，請稍後再試。",
+      reason: "not_configured",
+    };
   }
   const token = String(idToken ?? "").trim();
-  if (!token) return { ok: false, error: "缺少 LINE 驗證資訊，請重新登入。" };
+  if (!token) {
+    return {
+      ok: false,
+      error: "缺少 LINE 驗證資訊，請重新登入。",
+      reason: "missing_token",
+    };
+  }
+
+  const peek = peekIdTokenPayload(token);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const tokenExpired =
+    typeof peek?.exp === "number" ? peek.exp <= nowSec : false;
 
   try {
     const response = await fetch(`${config.apiBase}/oauth2/v2.1/verify`, {
@@ -101,28 +155,55 @@ export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResu
     } | null;
 
     if (!response.ok || !data) {
-      console.warn("[line-auth] LINE verify rejected", {
-        status: response.status,
-        error: typeof data?.error === "string" ? data.error : undefined,
-        errorDescription:
-          typeof data?.error_description === "string"
-            ? data.error_description
-            : undefined,
-      });
-      return { ok: false, error: "LINE 驗證失敗，請重新登入。" };
+      console.warn(
+        "[line-auth] LINE verify rejected",
+        JSON.stringify({
+          status: response.status,
+          error: typeof data?.error === "string" ? data.error : undefined,
+          errorDescription:
+            typeof data?.error_description === "string"
+              ? data.error_description
+              : undefined,
+          tokenExp: peek?.exp ?? null,
+          tokenIat: peek?.iat ?? null,
+          expired: tokenExpired,
+          expiredAgoSec:
+            typeof peek?.exp === "number"
+              ? Math.max(0, nowSec - peek.exp)
+              : null,
+        }),
+      );
+      return {
+        ok: false,
+        error: "LINE 驗證失敗，請重新登入。",
+        reason: tokenExpired ? "token_expired" : "token_invalid",
+      };
     }
     const lineUserId = typeof data.sub === "string" ? data.sub.trim() : "";
     if (!lineUserId) {
-      console.warn("[line-auth] LINE verify missing sub", {
-        status: response.status,
-      });
-      return { ok: false, error: "LINE 驗證失敗，請重新登入。" };
+      console.warn(
+        "[line-auth] LINE verify missing sub",
+        JSON.stringify({
+          status: response.status,
+          tokenExp: peek?.exp ?? null,
+          expired: tokenExpired,
+        }),
+      );
+      return {
+        ok: false,
+        error: "LINE 驗證失敗，請重新登入。",
+        reason: "token_invalid",
+      };
     }
     if (typeof data.aud === "string" && data.aud !== config.channelId) {
       console.warn("[line-auth] LINE verify aud mismatch", {
         audType: "string",
       });
-      return { ok: false, error: "LINE 驗證頻道不符，請聯絡店家。" };
+      return {
+        ok: false,
+        error: "LINE 驗證頻道不符，請聯絡店家。",
+        reason: "audience_mismatch",
+      };
     }
     if (
       typeof data.aud === "object" &&
@@ -132,11 +213,25 @@ export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResu
       console.warn("[line-auth] LINE verify aud mismatch", {
         audType: "array",
       });
-      return { ok: false, error: "LINE 驗證頻道不符，請聯絡店家。" };
+      return {
+        ok: false,
+        error: "LINE 驗證頻道不符，請聯絡店家。",
+        reason: "audience_mismatch",
+      };
     }
     if (typeof data.exp === "number" && data.exp * 1000 <= Date.now()) {
-      console.warn("[line-auth] LINE verify token expired");
-      return { ok: false, error: "LINE 登入已過期，請重新登入。" };
+      console.warn(
+        "[line-auth] LINE verify token expired",
+        JSON.stringify({
+          tokenExp: data.exp,
+          expiredAgoSec: Math.max(0, Math.floor(Date.now() / 1000) - data.exp),
+        }),
+      );
+      return {
+        ok: false,
+        error: "LINE 登入已過期，請重新登入。",
+        reason: "token_expired",
+      };
     }
 
     console.info("[line-auth] LINE verify ok");
@@ -161,9 +256,14 @@ export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResu
       return {
         ok: false,
         error: "LINE 驗證服務逾時，請稍後再試。",
+        reason: "network",
       };
     }
-    return { ok: false, error: "LINE 驗證服務暫時無法使用，請稍後再試。" };
+    return {
+      ok: false,
+      error: "LINE 驗證服務暫時無法使用，請稍後再試。",
+      reason: "network",
+    };
   }
 }
 

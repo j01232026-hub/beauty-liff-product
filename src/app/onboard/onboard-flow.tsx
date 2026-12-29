@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import {
@@ -14,9 +14,90 @@ type LiffSdk = {
   init: (options: { liffId: string }) => Promise<void>;
   isLoggedIn: () => boolean;
   login: (options?: { redirectUri?: string }) => void;
+  logout: () => void;
   getIDToken: () => string | null;
   getAccessToken: () => string | null;
 };
+
+const LINE_CALLBACK_PARAMS = [
+  "code",
+  "state",
+  "error",
+  "error_description",
+  "liffClientId",
+  "liffRedirectUri",
+] as const;
+
+function readJwtPayload(
+  token: string | null | undefined,
+): { exp?: number; iat?: number } | null {
+  const raw = String(token ?? "").trim();
+  const parts = raw.split(".");
+  if (parts.length < 2) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const binary = window.atob(
+      base64 + "=".repeat((4 - (base64.length % 4)) % 4),
+    );
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes)) as {
+      exp?: unknown;
+      iat?: unknown;
+    };
+    return {
+      exp: typeof payload.exp === "number" ? payload.exp : undefined,
+      iat: typeof payload.iat === "number" ? payload.iat : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// LINE 的 ID token 只有 1 小時有效，但 access token 有 30 天；LIFF 的
+// isLoggedIn() 只看 access token、getIDToken() 也不檢查到期，因此必須自行檢查 exp。
+function isLineIdTokenFresh(token: string | null | undefined): boolean {
+  const payload = readJwtPayload(token);
+  if (!payload || typeof payload.exp !== "number") return false;
+  return payload.exp * 1000 > Date.now() + 30_000;
+}
+
+function buildLineLoginRedirectUri(): string {
+  const url = new URL(window.location.href);
+  for (const key of LINE_CALLBACK_PARAMS) url.searchParams.delete(key);
+  return url.toString();
+}
+
+function clearLineCallbackParams(): void {
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    for (const key of LINE_CALLBACK_PARAMS) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.history.replaceState(
+        {},
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function hasLineCallbackParams(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  return (
+    params.has("code") ||
+    params.has("state") ||
+    params.has("error") ||
+    params.has("liffClientId")
+  );
+}
 
 type OnboardUser = {
   lineUserId: string;
@@ -92,7 +173,9 @@ export default function OnboardFlow({
   const [copiedCode, setCopiedCode] = useState(false);
   const manualEditRef = useRef(false);
   const codeTimerRef = useRef<number | null>(null);
+  const autoResumeRef = useRef(false);
   const storageKey = `nuna:onboard:key:${shopId}`;
+  const reloginGuardKey = `nuna:onboard:relogin:${shopId}`;
   const [keyState, keyAction] = useActionState(
     activateOnboardingKeyAction,
     INITIAL_KEY_STATE,
@@ -208,47 +291,162 @@ export default function OnboardFlow({
     };
   }, [initialKey, storageKey]);
 
-  async function handleLineLogin() {
-    setClientError(null);
-    if (!lineLoginEnabled || !liffId) {
-      setClientError("LINE 登入尚未設定，請聯絡平台管理員。");
-      return;
-    }
-    setLoginBusy(true);
-    try {
-      const liff = await loadLiffSdk(liffSdkUrl);
-      try {
-        await liff.init({ liffId });
-      } catch {
-        // 已由全站 LINE Provider 初始化時忽略重複 init
-      }
-      if (!liff.isLoggedIn()) {
-        liff.login({ redirectUri: window.location.href });
+  const startLineLogin = useCallback(
+    async (auto: boolean) => {
+      if (!auto) setClientError(null);
+      if (!lineLoginEnabled || !liffId) {
+        if (!auto) setClientError("LINE 登入尚未設定，請聯絡平台管理員。");
         return;
       }
-      const idToken = liff.getIDToken();
-      if (!idToken) throw new Error("無法取得 LINE 登入驗證，請重新登入。");
-      const accessToken = liff.getAccessToken();
-      const response = await fetch("/api/onboard/line", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken, accessToken }),
-      });
-      const data = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        error?: string;
-      } | null;
-      if (!response.ok || !data?.ok) {
-        throw new Error(data?.error || "LINE 登入失敗，請稍後再試。");
+      setLoginBusy(true);
+      try {
+        const liff = await loadLiffSdk(liffSdkUrl);
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("error")) {
+          clearLineCallbackParams();
+          setClientError("LINE 登入已取消或未完成，請重新登入。");
+          return;
+        }
+        try {
+          await liff.init({ liffId });
+        } catch (initError) {
+          console.warn("[onboard] liff.init failed", initError);
+          try {
+            liff.logout();
+          } catch {
+            // ignore
+          }
+          clearLineCallbackParams();
+          throw new Error("LINE 登入驗證已失效，請重新按「使用 LINE 登入」。");
+        }
+
+        const wasLoggedIn = liff.isLoggedIn();
+        const idToken = wasLoggedIn ? liff.getIDToken() : null;
+        if (!wasLoggedIn || !isLineIdTokenFresh(idToken)) {
+          const payload = readJwtPayload(idToken);
+          const nowSec = Math.floor(Date.now() / 1000);
+          // 舊 access token 仍在時 liff.init 不會用新的 code 換 token，且過期的
+          // ID token 會被 LINE verify 拒絕；先 logout 清掉狀態再重新授權。
+          if (wasLoggedIn) {
+            try {
+              liff.logout();
+            } catch {
+              // ignore
+            }
+          }
+          console.info(
+            "[onboard] redirect to LINE login",
+            JSON.stringify({
+              reason: wasLoggedIn ? "id_token_stale" : "not_logged_in",
+              tokenExp: payload?.exp ?? null,
+              expiredAgoSec:
+                typeof payload?.exp === "number"
+                  ? Math.max(0, nowSec - payload.exp)
+                  : null,
+            }),
+          );
+          liff.login({ redirectUri: buildLineLoginRedirectUri() });
+          return;
+        }
+
+        const accessToken = liff.getAccessToken();
+        const response = await fetch("/api/onboard/line", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken, accessToken }),
+        });
+        const data = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          reason?: string;
+        } | null;
+        if (!response.ok || !data?.ok) {
+          const errorMessage =
+            data?.error || "LINE 登入失敗，請稍後再試。";
+          const staleToken =
+            data?.reason === "token_expired" ||
+            data?.reason === "token_invalid" ||
+            data?.reason === "missing_token" ||
+            (!data?.reason && /LINE 驗證失敗|LINE 登入已過期/.test(errorMessage));
+          if (staleToken) {
+            let alreadyRetried = false;
+            try {
+              alreadyRetried = Boolean(
+                window.sessionStorage.getItem(reloginGuardKey),
+              );
+            } catch {
+              alreadyRetried = false;
+            }
+            if (!alreadyRetried) {
+              try {
+                window.sessionStorage.setItem(
+                  reloginGuardKey,
+                  String(Date.now()),
+                );
+              } catch {
+                // ignore
+              }
+              try {
+                liff.logout();
+              } catch {
+                // ignore
+              }
+              console.warn(
+                "[onboard] idToken rejected, retry LINE login",
+                JSON.stringify({
+                  status: response.status,
+                  reason: data?.reason ?? null,
+                  error: errorMessage,
+                }),
+              );
+              liff.login({ redirectUri: buildLineLoginRedirectUri() });
+              return;
+            }
+            try {
+              window.sessionStorage.removeItem(reloginGuardKey);
+            } catch {
+              // ignore
+            }
+          }
+          throw new Error(errorMessage);
+        }
+
+        clearLineCallbackParams();
+        try {
+          window.sessionStorage.removeItem(reloginGuardKey);
+        } catch {
+          // ignore
+        }
+        console.info("[onboard] LINE login session created");
+        router.refresh();
+      } catch (error) {
+        console.error("[onboard] LINE login failed", error);
+        clearLineCallbackParams();
+        setClientError(
+          error instanceof Error
+            ? error.message
+            : "LINE 登入失敗，請稍後再試。",
+        );
+      } finally {
+        setLoginBusy(false);
       }
-      router.refresh();
-    } catch (error) {
-      setClientError(
-        error instanceof Error ? error.message : "LINE 登入失敗，請稍後再試。",
-      );
-    } finally {
-      setLoginBusy(false);
-    }
+    },
+    [liffId, liffSdkUrl, lineLoginEnabled, reloginGuardKey, router],
+  );
+
+  // 從 LINE 授權頁導回 /onboard 帶 code/state 時自動完成登入，不需再按一次
+  useEffect(() => {
+    if (!hasLineCallbackParams()) return;
+    const timer = window.setTimeout(() => {
+      if (autoResumeRef.current) return;
+      autoResumeRef.current = true;
+      void startLineLogin(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [startLineLogin]);
+
+  function handleLineLogin() {
+    void startLineLogin(false);
   }
 
   function handleRecheckFriend() {

@@ -28,8 +28,12 @@ export async function POST(request: Request) {
     typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
   const verified = await verifyLineIdToken(idToken);
   if (!verified.ok) {
+    console.warn(
+      "[onboard/line] verify rejected",
+      JSON.stringify({ reason: verified.reason, error: verified.error }),
+    );
     return NextResponse.json(
-      { ok: false, error: verified.error },
+      { ok: false, error: verified.error, reason: verified.reason },
       { status: 400 },
     );
   }

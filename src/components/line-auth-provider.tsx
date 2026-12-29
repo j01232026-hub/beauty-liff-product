@@ -460,6 +460,13 @@ export default function LineAuthProvider({
   // 每一步都有逾時與錯誤訊息，失敗會清除暫存旗標與 callback 參數，避免無限等待。
   useEffect(() => {
     if (!enabled || !liffId || loggedIn || startedResume.current) return;
+    // 開通頁有自己的 LINE 登入流程；避免全站會員登入邏輯攔截開通 callback
+    if (
+      window.location.pathname === "/onboard" ||
+      window.location.pathname.startsWith("/onboard/")
+    ) {
+      return;
+    }
     let pending = false;
     try {
       pending = sessionStorage.getItem("line_login_pending") === "1";
