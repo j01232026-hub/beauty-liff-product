@@ -198,6 +198,30 @@ export default function RichMenuField({
             alt="目前圖文選單預覽"
             className={styles.previewImage}
           />
+          {selectedFile && selectedPreview && (
+            <div
+              className={styles.zoneOverlay}
+              aria-label="七區切割比例預覽"
+            >
+              {RICH_MENU_TARGETS.map((target) => (
+                <div
+                  key={target.key}
+                  className={styles.zoneBox}
+                  style={{
+                    left: `${(target.bounds.x / RICH_MENU_WIDTH) * 100}%`,
+                    top: `${(target.bounds.y / RICH_MENU_HEIGHT) * 100}%`,
+                    width: `${(target.bounds.width / RICH_MENU_WIDTH) * 100}%`,
+                    height: `${(target.bounds.height / RICH_MENU_HEIGHT) * 100}%`,
+                  }}
+                >
+                  <span className={styles.zoneName}>{target.label}</span>
+                  <span className={styles.zoneCoord}>
+                    {target.bounds.x},{target.bounds.y}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           <span
             className={
               source === "custom" ? styles.badgeCustom : styles.badgeBuiltin
@@ -206,6 +230,10 @@ export default function RichMenuField({
             {selectedFile ? "待上傳預覽" : `目前：${sourceLabel}`}
           </span>
         </div>
+        <p className={styles.overlayNote}>
+          目前只能用這種七區切割比例，左作品牆大塊加右六格，尺寸
+          2500×1686，未來會開放更多比例。請照虛線位置設計，文字圖示不要跨區。
+        </p>
         <div className={styles.previewMeta}>
           <span>{RICH_MENU_IMAGE_HINT}</span>
           <span>
@@ -241,15 +269,25 @@ export default function RichMenuField({
           />
         </label>
         {selectedFile && (
-          <BusyButton
-            type="button"
-            className={styles.uploadButton}
-            busy={busy === "upload"}
-            disabled={busy !== null || !lineConfigured}
-            onClick={handleUpload}
-          >
-            上傳並套用
-          </BusyButton>
+          <>
+            <BusyButton
+              type="button"
+              className={styles.uploadButton}
+              busy={busy === "upload"}
+              disabled={busy !== null || !lineConfigured}
+              onClick={handleUpload}
+            >
+              確認上傳並套用
+            </BusyButton>
+            <button
+              type="button"
+              className={styles.cancelButton}
+              disabled={busy !== null}
+              onClick={clearSelected}
+            >
+              取消重選
+            </button>
+          </>
         )}
         <BusyButton
           type="button"

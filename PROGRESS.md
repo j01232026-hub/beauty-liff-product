@@ -1234,6 +1234,17 @@
   - 按「測試連線」成功顯示「測試連線成功：Mock OA（@mock）」（status），功能保留正常。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M86 後台圖文選單上傳預覽：圖片底＋七區虛線外框與名稱、確認後上傳／取消重選
+- **修法**：
+  - `src/app/admin/(protected)/rich-menu-field.tsx`：選圖後（`selectedFile && selectedPreview`）在預覽框內以顧客自製圖片為底，依 `RICH_MENU_TARGETS`／`RICH_MENU_WIDTH`／`RICH_MENU_HEIGHT` 百分比疊上七區虛線外框，每區顯示名稱（作品牆／線上預約／好物推薦／我的預約／會員中心／優惠活動／先諮詢）與座標；尚未按確認前只在本機預覽，不會送出上傳。
+  - 新增說明文字（選圖預覽與區塊皆顯示）：「目前只能用這種七區切割比例，左作品牆大塊加右六格，尺寸 2500×1686，未來會開放更多比例。請照虛線位置設計，文字圖示不要跨區。」
+  - 選圖後動作列顯示「確認上傳並套用」（送出上傳）與「取消重選」（清除選取、預覽虛線與按鈕，回到目前圖）；另保留「重新選擇圖片」可改選。
+  - `src/app/admin/(protected)/rich-menu-field.module.css`：新增 `.zoneOverlay`／`.zoneBox`（2px 白色虛線外框，z-index 2）／`.zoneName`／`.zoneCoord`／`.overlayNote`／`.cancelButton`（沿用毛玻璃膠囊按鈕）；提高待上傳徽章 z-index 至 3；「確認上傳並套用」改為品牌色底白字（修正原本深字深底不易辨識）。
+- **驗證（本機 production build + 真實 Supabase，LINE API 指向 mock；截圖 `.screenshots/m86/`）**：
+  - 歐妮後台 `/admin/settings#settings-rich-menu` 選擇 `rich-menu-sage.jpg`（2500×1686、405KB）後：徽章「待上傳預覽」、overlay 7 格、每格 `border-style: dashed`／`2px`，標籤與座標依序為 作品牆 0,0／線上預約 730,0／好物推薦 1320,0／我的預約 1910,0／會員中心 730,843／優惠活動 1320,843／先諮詢 1910,843；百分比位置：作品牆 left 0% width 29.2% height 100%，其餘六格 width 23.6% height 50%（左 29.2%/52.8%/76.4%、上 0%/50%）；說明文字與「確認上傳並套用」「取消重選」皆顯示；截圖 `01-upload-preview-overlay.png`。
+  - 按「取消重選」後：overlay 數量 0、徽章回到「目前：內建・乾燥玫瑰」、按鈕只剩「選擇自己的圖」與「套用內建圖文選單」，確認按鈕消失，未送出上傳。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1255,6 +1266,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M86 後台圖文選單上傳預覽：選圖後以自製圖為底疊七區 2px 虛線外框、每區標名稱與座標，附七區比例說明文字；確認才按「確認上傳並套用」，可「取消重選」或重新選圖（取消後虛線與確認按鈕消失、回到目前圖）；已用 production build + mock LINE 驗證並截圖 `.screenshots/m86/01-upload-preview-overlay.png`，build／lint／tsc 通過。
 - M85 平台 LINE 連線頁清理：移除 Webhook URL 複製區塊與圖文選單上傳區塊（含已無使用的 `webhook-url-box.tsx`、`/api/platform/line-connection/rich-menu` 與對應 CSS）；保留官方帳號 ID、Token（password）、儲存 LINE 連線、測試連線，已用 production build + mock LINE 驗證頁面乾淨且測試連線成功（截圖 `.screenshots/m85/01-platform-line-clean.png`），build／lint／tsc 通過。
 - M84 平台頁／平台登入固定品牌色：新增 `x-nuna-platform-route`（proxy 注入並清除外部偽造 header）；根 layout 偵測平台路由後不讀店家設定，固定套用美業通 mini 奶茶可可 `#4a372f`／`#c48f88`／`#faf6f2`，標題與載入畫面固定「美業通mini平台管理」，`data-shop-id=""`；店家後台與客人端仍跟隨各店配色（已驗證歐妮後台切鼠尾草綠 `#3f5646` 截圖、客人端 `/?shop=` 同色，並已把歐妮後台還原為測試前乾燥玫瑰 `#5c3640`；平台帶 `nuna_shop=歐妮` cookie 仍奶茶可可），截圖 `.screenshots/m84/`，build／lint／tsc 通過。
 - M83 Webhook 一鍵補設：查證 LINE 官方 Messaging API 只有 `PUT /v2/bot/channel/webhook/endpoint`（body 僅 `endpoint`）與 `GET`，沒有可用 Token 開啟 Use webhook 的 API（真實歐妮實測 PUT `{endpoint, active:true}` 仍 `active:false`）。改為誠實引導＋重檢：一鍵補設仍自動設定 URL；未啟用時卡片顯示 Console／OAM 開啟步驟與直達連結、按鈕改「重新檢查 Webhook」，log 輸出 `enable_required` 證據；手動開啟後按重檢即驗證 `active:true` 顯示「已啟用」與 `webhook_ready` log（已用 mock LINE 驗證，截圖 `.screenshots/m83/`，build／lint／tsc 通過）。**歐妮需先到 LINE Developers Console 開啟 Use webhook（並確認 OAM 回應設定 Webhook 開啟）一次，再按平台卡片「重新檢查 Webhook」。**
