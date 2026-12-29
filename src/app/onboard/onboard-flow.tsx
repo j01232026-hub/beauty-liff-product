@@ -99,6 +99,42 @@ function hasLineCallbackParams(): boolean {
   );
 }
 
+const LINE_LOGIN_PENDING_KEY = "nuna:onboard:line-login-pending";
+const LINE_LOGIN_PENDING_TTL_MS = 10 * 60 * 1000;
+
+// 正式 LIFF 授權完成後會先回到站點根目錄（帶 liff.state），由全站 Provider
+// 還原路徑導回 /onboard；用 sessionStorage 記住「剛從 LINE 登入回來」以便自動續登。
+function setLineLoginPending(): void {
+  try {
+    window.sessionStorage.setItem(LINE_LOGIN_PENDING_KEY, String(Date.now()));
+  } catch {
+    // ignore
+  }
+}
+
+function clearLineLoginPending(): void {
+  try {
+    window.sessionStorage.removeItem(LINE_LOGIN_PENDING_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function hasPendingLineLogin(): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(LINE_LOGIN_PENDING_KEY);
+    if (!raw) return false;
+    const at = Number(raw);
+    if (!Number.isFinite(at) || Date.now() - at > LINE_LOGIN_PENDING_TTL_MS) {
+      window.sessionStorage.removeItem(LINE_LOGIN_PENDING_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type OnboardUser = {
   lineUserId: string;
   displayName: string;
@@ -304,6 +340,7 @@ export default function OnboardFlow({
         const params = new URLSearchParams(window.location.search);
         if (params.get("error")) {
           clearLineCallbackParams();
+          clearLineLoginPending();
           setClientError("LINE 登入已取消或未完成，請重新登入。");
           return;
         }
@@ -317,12 +354,26 @@ export default function OnboardFlow({
             // ignore
           }
           clearLineCallbackParams();
+          clearLineLoginPending();
           throw new Error("LINE 登入驗證已失效，請重新按「使用 LINE 登入」。");
         }
 
         const wasLoggedIn = liff.isLoggedIn();
         const idToken = wasLoggedIn ? liff.getIDToken() : null;
         if (!wasLoggedIn || !isLineIdTokenFresh(idToken)) {
+          const hasCallback = hasLineCallbackParams();
+          // 自動續登時若尚未登入（例如已清掉舊 token、但授權未完成），
+          // 不要自動再跳 LINE 一次，避免使用者按返回鍵被困在重複跳轉。
+          if (auto && !wasLoggedIn) {
+            clearLineCallbackParams();
+            clearLineLoginPending();
+            setClientError(
+              hasCallback
+                ? "LINE 登入未完成，請重新按「使用 LINE 登入」。"
+                : "LINE 登入已取消或未完成，請重新登入。",
+            );
+            return;
+          }
           const payload = readJwtPayload(idToken);
           const nowSec = Math.floor(Date.now() / 1000);
           // 舊 access token 仍在時 liff.init 不會用新的 code 換 token，且過期的
@@ -345,6 +396,7 @@ export default function OnboardFlow({
                   : null,
             }),
           );
+          setLineLoginPending();
           liff.login({ redirectUri: buildLineLoginRedirectUri() });
           return;
         }
@@ -399,6 +451,7 @@ export default function OnboardFlow({
                   error: errorMessage,
                 }),
               );
+              setLineLoginPending();
               liff.login({ redirectUri: buildLineLoginRedirectUri() });
               return;
             }
@@ -412,6 +465,7 @@ export default function OnboardFlow({
         }
 
         clearLineCallbackParams();
+        clearLineLoginPending();
         try {
           window.sessionStorage.removeItem(reloginGuardKey);
         } catch {
@@ -422,6 +476,7 @@ export default function OnboardFlow({
       } catch (error) {
         console.error("[onboard] LINE login failed", error);
         clearLineCallbackParams();
+        clearLineLoginPending();
         setClientError(
           error instanceof Error
             ? error.message
@@ -434,9 +489,10 @@ export default function OnboardFlow({
     [liffId, liffSdkUrl, lineLoginEnabled, reloginGuardKey, router],
   );
 
-  // 從 LINE 授權頁導回 /onboard 帶 code/state 時自動完成登入，不需再按一次
+  // 從 LINE 授權頁導回時自動完成登入：可能是直接帶 code/state 回 /onboard，
+  // 或正式 LIFF 先回根目錄再由全站 Provider 以 liff.state 導回（靠 pending 旗標）。
   useEffect(() => {
-    if (!hasLineCallbackParams()) return;
+    if (!hasLineCallbackParams() && !hasPendingLineLogin()) return;
     const timer = window.setTimeout(() => {
       if (autoResumeRef.current) return;
       autoResumeRef.current = true;

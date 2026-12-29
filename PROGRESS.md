@@ -1065,26 +1065,28 @@
     ```
     前端顯示「LINE 驗證失敗，請重新登入。」、URL 無 `code`、完全沒有導向 LINE 授權頁。修正後同一份 rejected log 會帶 `tokenExp / expired / expiredAgoSec` 與 `[onboard/line] verify rejected {"reason":"token_expired"}`，可直接從 log 判別是過期 token。
   - 另外 `/onboard` 從 LINE 帶 `code/state` 導回時原本不會自動續登；且全站 `LineAuthProvider` 的會員登入 resume effect 會把 `/onboard` 的 callback 當成會員登入攔截（實測會跳「完成 LINE 登入」手機綁定彈窗、呼叫 `/api/auth/line`）。
+  - 正式站實測 LIFF 授權網址為 `https://access.line.me/oauth2/v2.1/login?...redirect_uri=https%3A%2F%2Fbeauty-liff-product.vercel.app%3Fliff.state%3D%252Fonboard...`：授權完成會先回站點根目錄 `/?liff.state=%2Fonboard%3Fshop%3D...%26key%3D...&code=...`，由全站 Provider 的 `liff.state` 還原流程換 token 後導回乾淨的 `/onboard?shop=...&key=...`；因此只在 `/onboard` 網址看 callback 參數不夠，導回後已無 `code`，需靠 pending 旗標自動續登。Provider 的會員 resume 也會在根目錄攔截此 callback，已一併排除。
 - **修法**：
   - `src/app/onboard/onboard-flow.tsx`：
     - 登入前解碼 ID token payload 檢查 `exp`（`isLineIdTokenFresh`，保留 30 秒餘裕）；`isLoggedIn()` 為 true 但 ID token 過期/缺失時先用 `liff.logout()` 清掉舊 LIFF 狀態，再 `liff.login({ redirectUri })` 重新跳 LINE 授權（redirect_uri 會先移除舊 `code/state/error/liffClientId/liffRedirectUri`，保留 `shop/key`）。
     - 若本地檢查通過但後端仍回 `reason: token_expired|token_invalid|missing_token`（或舊版訊息），自動 logout＋重新跳 LINE 授權一次，以 sessionStorage `nuna:onboard:relogin:{shopId}` 防止無限迴圈。
-    - 新增 callback 自動續登 effect：網址帶 `code/state/error/liffClientId` 時自動 `liff.init` 換 token、送 `/api/onboard/line` 建開通 session 後 `router.refresh()` 進第 2 步，不需再按第二次；成功或失敗都會清掉 callback 參數（保留 `shop/key`），`error` callback 顯示「LINE 登入已取消或未完成，請重新登入。」。
+    - 新增 callback 自動續登 effect：網址帶 `code/state/error/liffClientId`，或 `liff.login` 前寫入的 sessionStorage `nuna:onboard:line-login-pending`（10 分鐘 TTL；處理正式 LIFF `liff.state` 先回根目錄、再被導回乾淨 `/onboard?shop=...&key=...` 的情況）時，自動 `liff.init`、送 `/api/onboard/line` 建開通 session 後 `router.refresh()` 進第 2 步，不需再按第二次；成功或失敗都會清掉 callback 參數（保留 `shop/key`），`error` callback 顯示「LINE 登入已取消或未完成，請重新登入。」。自動續登時若仍未登入不會自動再跳 LINE（避免使用者按返回鍵陷入重複跳轉），改清旗標並提示重新登入。
     - client log：`[onboard] redirect to LINE login {"reason":"id_token_stale"|"not_logged_in","tokenExp":...,"expiredAgoSec":...}`、`[onboard] LINE login session created`。
-  - `src/components/line-auth-provider.tsx`：全站會員登入 resume effect 跳過 `/onboard`（該頁有自己的開通登入流程），避免攔截 callback、誤觸會員手機綁定彈窗或 reload。
+  - `src/components/line-auth-provider.tsx`：全站會員登入 resume effect 跳過 `/onboard` 與 `liff.state` 指向 `/onboard` 的根目錄 callback（該頁有自己的開通登入流程），避免攔截 callback、誤觸會員手機綁定彈窗或呼叫 `/api/auth/line`。
   - `src/lib/line-auth-server.ts`、`src/app/api/onboard/line/route.ts`：`verifyLineIdToken` 失敗回傳 `reason`（`not_configured/missing_token/token_expired/token_invalid/audience_mismatch/network`），rejected log 增加 `tokenExp/tokenIat/expired/expiredAgoSec`（只解碼 payload 做診斷、不採信內容，仍以 LINE verify API 為準）；route 回傳 `reason` 並記錄 `[onboard/line] verify rejected`。
 - **驗證（本機 production build + mock LINE Login/LIFF SDK 模擬外部手機瀏覽器 390×844；測試店建立後已 DELETE 清理，正式 DB 僅剩歐妮美業／生活美學）**：
   - **重現舊版**：localStorage 預置未到期 access token + 2 小時前到期 ID token → 按「使用 LINE 登入」→ 無跳轉、POST `/api/onboard/line` 400、畫面「LINE 驗證失敗，請重新登入。」；截圖 `.screenshots/m76/00-bug-repro-stale-idtoken.png`；log 如上。
-  - **修正後 A（同一個殘留過期 token 的瀏覽器）**：按一次「使用 LINE 登入」→ client log `[onboard] redirect to LINE login {"reason":"id_token_stale",...,"expiredAgoSec":7203}` → 跳 mock LINE 授權頁（`GET /oauth2/v2.1/authorize?...redirect_uri=.../onboard?shop=...&key=...`）→ 自動導回 `/onboard?...&code=...` → 自動換 token、POST `/api/onboard/line` 200 → server log：
+  - **修正後 A（同一個殘留過期 token 的瀏覽器，mock LIFF 比照正式 `liff.state` 流程）**：按一次「使用 LINE 登入」→ client log `[onboard] redirect to LINE login {"reason":"id_token_stale",...,"expiredAgoSec":7204}` → 跳 mock LINE 授權頁（`GET /oauth2/v2.1/authorize?...redirect_uri=...%3Fliff.state%3D%252Fonboard...`）→ 導回根目錄 `/?liff.state=%2Fonboard%3Fshop%3D...%26key%3D...&code=...` → `POST /oauth2/v2.1/token` 換 token → SDK/Provider 導回 `/onboard?shop=...&key=...` → 靠 pending 旗標自動送 `POST /api/onboard/line` 200（過程中沒有 `POST /api/auth/line`）→ server log：
     ```text
     [line-auth] LINE verify ok
     [line-auth] onboard session created {"lineUserId":"U_m76_owner","hasAccessToken":true}
     [onboard/friend-check] {"shopId":"<測試店>","step":"friendship_status","method":"linked_bot","linkedBot":true,"status":200,"following":false,"loginLineUserId":"U_m76_owner"}
     ```
     進第 2 步「2 加好友／已使用 LINE 登入」且保留 Email 連結的一次性金鑰提示；URL 已清掉 `code/state/liffClientId`；沒有誤跳會員手機綁定彈窗；截圖 `.screenshots/m76/01-stale-token-relogin-step2.png`。
-  - **修正後 B（全新外部瀏覽器、無 LIFF localStorage）**：點 `/onboard?shop=...&key=...` → 按一次「使用 LINE 登入」→ 跳 LINE 授權 → 自動導回並自動完成登入進第 2 步（不需按第二次），log `reason:"not_logged_in"`、`LINE login session created`；截圖 `.screenshots/m76/02-fresh-browser-auto-step2.png`。
+  - **修正後 B（全新外部瀏覽器、無 LIFF localStorage）**：點 `/onboard?shop=...&key=...` → 按一次「使用 LINE 登入」→ 跳 LINE 授權 → 經根目錄 `liff.state` 導回並自動完成登入進第 2 步（不需按第二次），log `reason:"not_logged_in"`、`LINE login session created`；截圖 `.screenshots/m76/02-fresh-browser-auto-step2.png`。
   - **修正後 C（LINE 授權取消 callback `?error=access_denied...`）**：自動清除 callback 參數並顯示「LINE 登入已取消或未完成，請重新登入。」；截圖 `.screenshots/m76/03-auth-cancelled-clean.png`。
-  - 備註：正式 LINE 帳號授權需實機手機操作，本機以 mock LINE Login/LIFF 模擬外部瀏覽器完整流程；正式站部署後再以實機/外部瀏覽器確認。
+  - **正式站檢查（部署 M76 修正後）**：外部手機視窗（390×844）開 `https://beauty-liff-product.vercel.app/onboard?shop=<歐妮美學>`，client log `[onboard] redirect to LINE login {"reason":"not_logged_in",...}`，點「使用 LINE 登入」實際跳轉到 `https://access.line.me/oauth2/v2.1/login?...client_id=2013350901...redirect_uri=https%3A%2F%2Fbeauty-liff-product.vercel.app%3Fliff.state%3D%252Fonboard...`（正式 LINE 授權頁）；截圖 `.screenshots/m76/04-production-line-authorize-redirect.png`。
+  - 備註：正式 LINE 帳號授權需實機手機操作，本機以符合正式 `liff.state` 行為的 mock LINE Login/LIFF 驗證完整流程；正式站已確認實際跳轉 LINE 授權 URL，最後登入需由店家在手機完成（無法以自動化代登入真實 LINE 帳號）。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
 ## Migration 清單（最新）
@@ -1108,7 +1110,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
-- M76 開通 LINE 登入跳轉修正：外部瀏覽器殘留過期 LIFF ID token（access token 30 天、ID token 1 小時）導致 `isLoggedIn()` 為 true 不跳 LINE、直接送過期 token 被 LINE verify 400 拒絕；改為登入前檢查 `exp`、過期先 `logout` 再跳 LINE 授權、callback 自動續登進第 2 步並清除網址參數，全站會員登入 Provider 不再攔截 `/onboard`；已用 production build + mock LINE/LIFF 重現舊錯誤並驗證修復後進第 2 步（截圖 4 張），詳見 M76 段落。
+- M76 開通 LINE 登入跳轉修正：外部瀏覽器殘留過期 LIFF ID token（access token 30 天、ID token 1 小時）導致 `isLoggedIn()` 為 true 不跳 LINE、直接送過期 token 被 LINE verify 400 拒絕；改為登入前檢查 `exp`、過期先 `logout` 再跳 LINE 授權、callback／正式 LIFF `liff.state` 回根目錄導回後都自動續登進第 2 步並清除網址參數，全站會員登入 Provider 不再攔截 `/onboard`；已用 production build + mock LINE/LIFF（含 `liff.state`）重現舊錯誤並驗證修復後進第 2 步、正式站確認跳轉 LINE 授權頁（截圖 5 張），詳見 M76 段落。
 - M75 修正 Webhook 狀態查詢：LINE `GET /v2/bot/channel/webhook/endpoint` 回 404（尚未設定 URL）視為 `unconfigured`，平台卡片改顯示「LINE 店家頻道尚未設定 Webhook URL。」與「一鍵補設 Webhook」；已用 mock GET 404→PUT→GET active 流程驗證成功並截圖，詳見 M75 段落。
 - M74 平台卡片精簡：移除 LINE Webhook URL 複製區塊，只留毛玻璃「Webhook 自動設定狀態」、失敗原因與「一鍵補設／重新設定 Webhook」按鈕，文案改為系統自動設定不用手動貼；截圖自檢與 build+lint+tsc 通過，詳見 M74 段落。
 - M73 平台開通自動設 Webhook：`createShopOnboardingAction` 建立店家後以該店 Channel Access Token 呼叫 LINE `PUT /v2/bot/channel/webhook/endpoint` 設定本店 URL 並以 `GET` 驗證 `active=true`；平台卡片即時顯示 Webhook 狀態（已啟用／未生效／原因），失敗可看原因並按「一鍵補設 Webhook」重試，已開通店家也適用；已用平台 UI 建測試店驗證自動設定、簽章 webhook 驗證碼解鎖進 `/admin/setup`、失敗重試成功，詳見 M73 段落。

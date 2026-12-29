@@ -13,7 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import { useGlobalLoading } from "@/components/global-loading";
-import { buildLiffStateTargetUrl } from "@/lib/liff-path";
+import { buildLiffStateTargetUrl, parseLiffStatePath } from "@/lib/liff-path";
 import { clearClientDataCache } from "@/lib/client-data-cache";
 import styles from "./line-auth.module.css";
 
@@ -461,9 +461,13 @@ export default function LineAuthProvider({
   useEffect(() => {
     if (!enabled || !liffId || loggedIn || startedResume.current) return;
     // 開通頁有自己的 LINE 登入流程；避免全站會員登入邏輯攔截開通 callback
+    // （包含正式 LIFF 授權後回到根目錄、liff.state 指向 /onboard 的情況）
     if (
       window.location.pathname === "/onboard" ||
-      window.location.pathname.startsWith("/onboard/")
+      window.location.pathname.startsWith("/onboard/") ||
+      parseLiffStatePath(
+        new URLSearchParams(window.location.search).get("liff.state"),
+      )?.startsWith("/onboard")
     ) {
       return;
     }
