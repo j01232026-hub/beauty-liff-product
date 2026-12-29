@@ -68,6 +68,17 @@ export async function getShopWebhookStatus(
     const data = (await response.json().catch(() => null)) as
       | (LineErrorBody & { endpoint?: unknown; active?: unknown })
       | null;
+    // LINE 的 GET endpoint 在頻道尚未設定 Webhook URL 時會回 404「Webhook endpoint not found」，
+    // 這屬於「尚未設定」而不是 API 異常，應讓平台卡片顯示未設定並提供一鍵補設。
+    if (response.status === 404) {
+      return {
+        state: "unconfigured",
+        endpoint: null,
+        expectedUrl,
+        active: false,
+        reason: "LINE 店家頻道尚未設定 Webhook URL。",
+      };
+    }
     if (!response.ok || !data) {
       return {
         state: "error",
