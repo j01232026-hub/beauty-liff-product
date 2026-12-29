@@ -958,6 +958,23 @@
   - 筆記：本機 `.env.local` 沒有 `RESEND_API_KEY` 或 `EMAIL_FROM`，所以實際寄信走 skipped（畫面與 PROGRESS 已如實記錄），但 Email 模板內容與登入連結已用實際函式驗證，正式環境若已設定寄信金鑰即可直接收到同內容信件。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M71 開通連結金鑰改存 sessionStorage，加好友後解鎖自動填入
+- **問題**：點 `/onboard?shop=&key=` 後，若經 LINE 登入／跳去加好友（新分頁或 redirect）回來時 query 參數遺失，金鑰沒有保留；且第 2 步加好友前金鑰欄位不可用。
+- **修法**（`src/app/onboard/onboard-flow.tsx`）：
+  - 進頁（mount）即讀取網址 `key` 或 server 傳入 `initialKey`，正規化（trim、轉大寫、格式檢查）後寫入 `sessionStorage` 的 `nuna:onboard:key:{shopId}`；同時 `focus`／`pageshow`／`visibilitychange` 事件會再嘗試從網址或 sessionStorage 還原，處理使用者跳去 LINE 加好友後返回分頁、或 LINE 登入 redirect 掉參數的情況。
+  - 金鑰欄位改為 controlled input：第 3 步（好友檢查通過）解鎖後若尚未手動編輯，自動填入 sessionStorage 內保留的金鑰；標題顯示「金鑰已自動帶入」，提示「不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通（仍可手動修改金鑰）」。
+  - 手動輸入仍可：`onChange` 標記 `manualEditRef`，後續 focus/pageshow 不會覆蓋使用者手改的值；`disabled`/`readOnly` 皆為 false。
+  - 第 2 步加好友時若已保留金鑰，顯示毛玻璃提示「已保留 Email 連結中的一次性金鑰，加入好友完成後會自動帶入金鑰欄位，不需重新輸入或複製貼上。」
+- **驗證（本機 production + mock LINE API 控制好友狀態＋實際建立測試店，測後刪除）**：
+  - 平台建立「M71 測試店」，金鑰 `SSCQ-JV4F-AJHS-SS5A`，連結 `/onboard?shop=6911a442-...&key=SSCQ-JV4F-AJHS-SS5A`。
+  - 點連結（尚未 LINE 登入）→ step1「先使用 LINE 登入」，`sessionStorage["nuna:onboard:key:{shopId}"]="SSCQ-JV4F-AJHS-SS5A"` 已寫入；截圖 `.screenshots/m71/00-step1-key-stored.png`。
+  - 模擬登入後、好友狀態 false，並導向**掉參數**的 `/onboard?shop={shopId}`（`search` 只剩 `?shop=...`）：step2「請先加入官方帳號好友」仍顯示保留金鑰提示，`sessionStorage` 金鑰仍在；截圖 `.screenshots/m71/01-step2-key-reserved.png`。
+  - 好友完成（mock following=true）按「我已加入，重新檢查」→ step3 解鎖，`input[name=key].value="SSCQ-JV4F-AJHS-SS5A"`、`disabled:false`、`readOnly:false`、標題「金鑰已自動帶入」，URL 仍無 `key=` 參數；截圖 `.screenshots/m71/02-step3-autofill-after-friend.png`。
+  - 手動修改測試：可控 input 改成 `manual-key-1234` → 值同步變更；還原 `SSCQ-JV4F-AJHS-SS5A`；`MANUAL_EDIT={"typed":"manual-key-1234","restored":"SSCQ-JV4F-AJHS-SS5A"}`。
+  - 不複製貼上直接送出 → 成功進入 `/admin/setup`；DB：`shop_activation_keys.status=used, used_by_line_user_id=U_m71_test`、`shops.owner_line_user_id=U_m71_test, onboarding_status=key_verified, setup_completed=false`、`shop_admins` 建立 owner；截圖 `.screenshots/m71/03-completed-shop-setup.png`；console logs `[]`。
+  - 測試店以 REST DELETE 清理（204），DB 僅保留正式店家「生活美學」。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -979,6 +996,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M71 開通連結金鑰改存 sessionStorage：進頁即保存 `key`（以 shopId 隔離），LINE 登入或跳去加好友回來即使 query 參數遺失也能還原；加好友通過解鎖後自動填入並顯示「金鑰已自動帶入」，手動輸入仍可；端到端測試（點連結→加好友→回來自動填好→送出進 `/admin/setup`）與清理測試店完成，截圖與 build+lint+tsc 通過，詳見 M71 段落。
 - M70 開通金鑰信改自動帶入：開通信／重新產生金鑰信登入連結帶 `/onboard?shop={shopId}&key={key}`，金鑰後註明「（點連結自動帶入金鑰）」；開通頁自動填入金鑰、不需複製貼上，直接送出即可完成開通（一次性 7 天有效、URL 不含 token）；端到端建立測試店→點連結→自動填寫→完成開通與重新產生金鑰皆通過，測試店已清理，截圖與 build+lint+tsc 皆完成，詳見 M70 段落。
 - M69 平台開通補 Webhook：每店 URL `https://beauty-liff-product.vercel.app/api/line/webhook?shop={shopId}`，平台卡片與 LINE 連線頁顯示網址＋複製按鈕＋LINE Developers Console 設定說明；`POST /api/line/webhook` 驗 `x-line-signature`（HMAC-SHA256/decrypt channel secret）、記錄事件摘要並回 200（不做客服回覆）；簽章/404/400 測試與複製剪貼簿、截圖、build+lint+tsc 全通過，詳見 M69 段落。
 - M68 平台頁 `/platform` 改版完成：標題「美業通mini平台管理」、已開通帳號卡片（共 N 間・待綁定 M 間＋按鈕才展開開通表單）、每店卡片完整欄位與操作、毛玻璃奶茶色、字體 ≥15px／點擊區 ≥44px；截圖自檢與 build+lint+tsc 通過，詳見 M68 段落。

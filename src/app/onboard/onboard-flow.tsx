@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import {
@@ -80,6 +80,10 @@ export default function OnboardFlow({
   const [loginBusy, setLoginBusy] = useState(false);
   const [checkBusy, setCheckBusy] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [keyValue, setKeyValue] = useState(initialKey);
+  const [autoFilled, setAutoFilled] = useState(Boolean(initialKey));
+  const manualEditRef = useRef(false);
+  const storageKey = `nuna:onboard:key:${shopId}`;
   const [keyState, keyAction] = useActionState(
     activateOnboardingKeyAction,
     INITIAL_KEY_STATE,
@@ -87,6 +91,53 @@ export default function OnboardFlow({
 
   const following = friendStatus?.ok === true && friendStatus.following;
   const step = !onboardUser ? 1 : !following ? 2 : 3;
+  const showAutoFilled = autoFilled && keyValue.trim().length > 0;
+
+  // 進頁先保留 Email 連結帶入的金鑰；LINE 登入或跳去加好友回來若 query 參數遺失，
+  // 仍可從 sessionStorage 還原，等加好友完成解鎖金鑰欄位後自動填入。
+  useEffect(() => {
+    const normalizeKey = (value: string | null | undefined) => {
+      const normalized = (value ?? "").trim().toUpperCase();
+      return /^[A-Z0-9-]{4,40}$/.test(normalized) ? normalized : "";
+    };
+    let cancelled = false;
+
+    const hydrateStoredKey = () => {
+      if (cancelled) return;
+      let stored = "";
+      try {
+        stored = normalizeKey(window.sessionStorage.getItem(storageKey));
+      } catch {
+        stored = "";
+      }
+      const fromUrl = normalizeKey(
+        new URLSearchParams(window.location.search).get("key"),
+      );
+      const candidate =
+        fromUrl || stored || normalizeKey(initialKey);
+      if (!candidate) return;
+      try {
+        window.sessionStorage.setItem(storageKey, candidate);
+      } catch {
+        // sessionStorage 不可用時仍保留網址帶入的 initialKey
+      }
+      if (!manualEditRef.current) {
+        setKeyValue((current) => (current ? current : candidate));
+        setAutoFilled(true);
+      }
+    };
+
+    hydrateStoredKey();
+    window.addEventListener("focus", hydrateStoredKey);
+    window.addEventListener("pageshow", hydrateStoredKey);
+    document.addEventListener("visibilitychange", hydrateStoredKey);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", hydrateStoredKey);
+      window.removeEventListener("pageshow", hydrateStoredKey);
+      document.removeEventListener("visibilitychange", hydrateStoredKey);
+    };
+  }, [initialKey, storageKey]);
 
   async function handleLineLogin() {
     setClientError(null);
@@ -220,6 +271,11 @@ export default function OnboardFlow({
             <p className={styles.hint}>
               完成加入 {shopName} 官方帳號好友後，按下方「重新檢查」，通過才能輸入開通金鑰。
             </p>
+            {autoFilled && (
+              <p className={styles.notice}>
+                已保留 Email 連結中的一次性金鑰，加入好友完成後會自動帶入金鑰欄位，不需重新輸入或複製貼上。
+              </p>
+            )}
             {friendStatus && !friendStatus.ok && (
               <p className={styles.error} role="alert">
                 {friendStatus.error}
@@ -295,11 +351,11 @@ export default function OnboardFlow({
             ) : (
               <>
                 <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-                  {initialKey ? "金鑰已自動帶入" : "輸入一次性開通金鑰"}
+                  {showAutoFilled ? "金鑰已自動帶入" : "輸入一次性開通金鑰"}
                 </h2>
                 <p className={styles.hint}>
-                  {initialKey
-                    ? "已從 Email 連結自動帶入一次性金鑰，不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通。"
+                  {showAutoFilled
+                    ? "已從 Email 連結自動帶入一次性金鑰，不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通（仍可手動修改金鑰）。"
                     : "請輸入 Email 中的金鑰。驗證成功後會進入全新後台，先填寫店家資料（不需再填官方帳號欄位）。"}
                 </p>
                 {friendStatus && !friendStatus.ok && (
@@ -319,7 +375,11 @@ export default function OnboardFlow({
                     required
                     autoComplete="off"
                     spellCheck={false}
-                    defaultValue={initialKey}
+                    value={keyValue}
+                    onChange={(event) => {
+                      manualEditRef.current = true;
+                      setKeyValue(event.target.value);
+                    }}
                     placeholder="XXXX-XXXX-XXXX-XXXX"
                     className={styles.keyInput}
                   />
