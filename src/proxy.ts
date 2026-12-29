@@ -27,6 +27,10 @@ import {
   CUSTOMER_SHOP_SOURCE_HEADER,
   normalizeShopIdParam,
 } from "@/lib/shop-context-cookie";
+import {
+  PLATFORM_ROUTE_HEADER,
+  isPlatformPath,
+} from "@/lib/platform-route";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -45,6 +49,7 @@ export async function proxy(request: NextRequest) {
   // 防止外部自行偽造情境 header，一律由 proxy 覆寫
   customerRequestHeaders.delete(CUSTOMER_SHOP_HEADER);
   customerRequestHeaders.delete(CUSTOMER_SHOP_SOURCE_HEADER);
+  customerRequestHeaders.delete(PLATFORM_ROUTE_HEADER);
   if (customerShopId) {
     customerRequestHeaders.set(CUSTOMER_SHOP_HEADER, customerShopId);
     customerRequestHeaders.set(CUSTOMER_SHOP_SOURCE_HEADER, shopSource);
@@ -69,7 +74,14 @@ export async function proxy(request: NextRequest) {
   };
 
   // 平台最高管理員區（與單店 /admin 分開）
-  if (pathname === PLATFORM_LOGIN_PATH) {
+  if (isPlatformPath(pathname)) {
+    const platformHeaders = new Headers(request.headers);
+    platformHeaders.delete(PLATFORM_ROUTE_HEADER);
+    platformHeaders.delete(CUSTOMER_SHOP_HEADER);
+    platformHeaders.delete(CUSTOMER_SHOP_SOURCE_HEADER);
+    platformHeaders.set(PLATFORM_ROUTE_HEADER, "1");
+    const nextPlatform = () =>
+      NextResponse.next({ request: { headers: platformHeaders } });
     const platformSecret = getPlatformSessionSecret();
     const platformAuthed =
       !!platformSecret &&
@@ -77,20 +89,13 @@ export async function proxy(request: NextRequest) {
         request.cookies.get(PLATFORM_SESSION_COOKIE)?.value,
         platformSecret,
       );
+    if (pathname === PLATFORM_LOGIN_PATH) {
+      return platformAuthed
+        ? NextResponse.redirect(new URL("/platform", request.url))
+        : nextPlatform();
+    }
     return platformAuthed
-      ? NextResponse.redirect(new URL("/platform", request.url))
-      : NextResponse.next();
-  }
-  if (pathname === "/platform" || pathname.startsWith("/platform/")) {
-    const platformSecret = getPlatformSessionSecret();
-    const platformAuthed =
-      !!platformSecret &&
-      verifyPlatformSessionToken(
-        request.cookies.get(PLATFORM_SESSION_COOKIE)?.value,
-        platformSecret,
-      );
-    return platformAuthed
-      ? NextResponse.next()
+      ? nextPlatform()
       : NextResponse.redirect(new URL(PLATFORM_LOGIN_PATH, request.url));
   }
 
@@ -99,7 +104,12 @@ export async function proxy(request: NextRequest) {
     return nextWithShop();
   }
 
-  // 單店後台 /admin
+  // 單店後台 /admin：不沿用平台固定主題 header（避免外部偽造）
+  const adminRequestHeaders = new Headers(request.headers);
+  adminRequestHeaders.delete(PLATFORM_ROUTE_HEADER);
+  const nextAdmin = () =>
+    NextResponse.next({ request: { headers: adminRequestHeaders } });
+
   const adminSecret = process.env.ADMIN_SESSION_SECRET;
   const adminSession = adminSecret
     ? readSessionTokenPayload(
@@ -129,7 +139,7 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/admin/login") {
     return adminAuthed
       ? NextResponse.redirect(new URL("/admin", request.url))
-      : NextResponse.next();
+      : nextAdmin();
   }
 
   if (!adminAuthed && !platformView) {
@@ -147,14 +157,14 @@ export async function proxy(request: NextRequest) {
   // 後台首次 HTML 載入時，以實際管理店家更新 shell cookie，讓根 layout 的
   // 載入畫面（Logo／店名／底色）在首屏就套用正確店家，不先閃公開店家配色。
   if ((method === "GET" || method === "HEAD") && request.headers.get("rsc") !== "1") {
-    const response = NextResponse.next();
+    const response = nextAdmin();
     const targetShopId =
       adminContext?.shopId ?? adminSession?.shopId ?? null;
     await attachAdminShellCookie(response, targetShopId);
     return response;
   }
 
-  return NextResponse.next();
+  return nextAdmin();
 }
 
 type ShopShellRow = {

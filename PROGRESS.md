@@ -1211,6 +1211,19 @@
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 - **部署後提醒**：歐妮目前 Use webhook 仍為關閉（LINE 端 `active:false`），需到 LINE Developers Console 將「Use webhook」打開（並確認 OAM 回應設定 Webhook 開啟），再回平台卡片按「重新檢查 Webhook」，即會顯示「已啟用」。
 
+### M84 平台管理頁／登入頁固定美業通 mini 奶茶可可品牌色，不讀店家配色
+- **問題**：根 layout 依目前店家（`nuna_shop`／預設公開店家）注入 `<html>` 主題變數，平台 `/platform`、`/platform/login` 共用根 layout，因此平台頁面、底色與載入畫面會跟著目前店家變成歐妮鼠尾草／粉紅等配色；平台有多間不同配色店家時不知道跟誰。
+- **修法**：
+  - 新增 `src/lib/platform-route.ts`：`PLATFORM_ROUTE_HEADER`（`x-nuna-platform-route`）與 `isPlatformPath`（`/platform`、`/platform/*`）。
+  - `src/proxy.ts`：平台路由一律注入 `x-nuna-platform-route: 1`，並清除外部偽造的 `x-nuna-shop-id`／`x-nuna-shop-source`；非平台路由（客人端與 `/admin`）清除平台 header，避免偽造；平台登入頁未登入時、平台後台已登入時都帶固定 header。
+  - `src/app/layout.tsx`：以 request header 判斷平台路由；平台路由**不呼叫 `getCurrentShopSettings()`**、`themeVars` 固定用 `buildThemeCssVars(null)`（奶茶可可預設 `#4a372f`／`#c48f88`／`#faf6f2`），`data-platform-route="1"`、`data-shop-id=""`；`generateMetadata` 標題固定「美業通mini平台管理」；平台載入畫面固定顯示「美業通mini平台管理」與字首「美」，不載入店家 Logo／店名。店家後台與客人端維持原本各店主題（`/admin` 由 proxy 注入 admin shell，客人端依 `?shop=`／cookie）。
+- **驗證（本機 production build + 真實 Supabase，LINE API 指向 mock；截圖 `.screenshots/m84/`）**：
+  - **平台管理頁**：帶 `nuna_shop=歐妮` cookie 進 `/platform`，仍為 `data-platform-route="1"`、`data-shop-id=""`、標題「美業通mini平台管理」，`--brand=#4a372f`、`--bg=#faf6f2`、body 背景 `rgb(250, 246, 242)`；截圖 `01-platform-milk-tea.png`。
+  - **平台登入頁**：帶 `nuna_shop=歐妮` cookie 進 `/platform/login`，同樣固定奶茶可可 `--brand=#4a372f`、`--bg=#faf6f2`、body `rgb(250, 246, 242)`；截圖 `02-platform-login-milk-tea.png`。
+  - **歐妮後台維持各店配色**：測試時 DB 歐妮原為乾燥玫瑰 `#5c3640`（`#faf3f4`），透過後台設定切為「鼠尾草綠」儲存後，後台 `--brand=#3f5646`、`--bg=#f5f8f4`、body `rgb(245, 248, 244)`；截圖 `03-onni-admin-sage.png`。客人端 `/?shop=歐妮` 同期同為 `#3f5646`；截圖 `04-onni-customer-sage.png`。
+  - 測試後已透過後台切回測試前的「乾燥玫瑰」並確認 DB 欄位還原（`theme_color=#5c3640`、`accent_color=#c98c96`、`background_color=#faf3f4`、`category_colors` 與測試前一致），後台 `--brand` 回到 `#5c3640`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1232,6 +1245,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M84 平台頁／平台登入固定品牌色：新增 `x-nuna-platform-route`（proxy 注入並清除外部偽造 header）；根 layout 偵測平台路由後不讀店家設定，固定套用美業通 mini 奶茶可可 `#4a372f`／`#c48f88`／`#faf6f2`，標題與載入畫面固定「美業通mini平台管理」，`data-shop-id=""`；店家後台與客人端仍跟隨各店配色（已驗證歐妮後台切鼠尾草綠 `#3f5646` 截圖、客人端 `/?shop=` 同色，並已把歐妮後台還原為測試前乾燥玫瑰 `#5c3640`；平台帶 `nuna_shop=歐妮` cookie 仍奶茶可可），截圖 `.screenshots/m84/`，build／lint／tsc 通過。
 - M83 Webhook 一鍵補設：查證 LINE 官方 Messaging API 只有 `PUT /v2/bot/channel/webhook/endpoint`（body 僅 `endpoint`）與 `GET`，沒有可用 Token 開啟 Use webhook 的 API（真實歐妮實測 PUT `{endpoint, active:true}` 仍 `active:false`）。改為誠實引導＋重檢：一鍵補設仍自動設定 URL；未啟用時卡片顯示 Console／OAM 開啟步驟與直達連結、按鈕改「重新檢查 Webhook」，log 輸出 `enable_required` 證據；手動開啟後按重檢即驗證 `active:true` 顯示「已啟用」與 `webhook_ready` log（已用 mock LINE 驗證，截圖 `.screenshots/m83/`，build／lint／tsc 通過）。**歐妮需先到 LINE Developers Console 開啟 Use webhook（並確認 OAM 回應設定 Webhook 開啟）一次，再按平台卡片「重新檢查 Webhook」。**
 - M82 後台圖文選單按鈕：按鈕改名「套用內建圖文選單」，不再限制只有自訂圖狀態才能按，官帳沒有選單時也能隨時按目前配色上傳內建圖；成功／失敗都有明確結果訊息與 `[rich-menu-auto]` log（已用 mock LINE 驗證成功上傳鼠尾草綠 415,160 bytes 七區固定座標含 `?shop=`，及斷線失敗紅字提示；截圖 `.screenshots/m82/`），build／lint／tsc 通過。
 - M81 客人端多店分辨：採「圖文選單連結帶 `?shop=<shopId>` + `nuna_shop` cookie」而非伺服器端靠 LIFF ID（`?shop=` 在第一次文件請求即可由 proxy 注入，根 layout／載入頁／metadata／所有頁面與 API 同一請求就拿到正確店家；LIFF ID 初始請求看不到且各店 Provider 不同會先閃錯店）。四色內建與平台／後台所有圖文選單產生器已自動附 `?shop=`；proxy header＋cookie 延續同店，`getCurrentShopSettings`／`getShopSettingsCached` 改為 request-aware 並輸出 `[shop-resolve]` log；client 快取依 `data-shop-id` 隔離、會員 session 驗證 `sid`、LINE 登入與通知／候補／ICS 改抓目前或對應店家。已驗證歐妮鼠尾草綠蝴蝶 Logo／載入頁首幀、生活美學奶茶色 58 服務 7 作品、同瀏覽器切換不互串、mock 上傳選單連結均帶 `?shop=`（截圖 `.screenshots/m81/`），build／lint／tsc 通過；無新增 migration。**既有已上傳 LINE 圖文選單需重新上傳／按後台「恢復內建圖」一次，才會帶上 `?shop=` 參數。**

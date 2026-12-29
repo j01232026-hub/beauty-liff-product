@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Suspense, type CSSProperties } from "react";
 import { getCurrentCustomer } from "@/lib/customer-session";
+import { PLATFORM_ROUTE_HEADER } from "@/lib/platform-route";
 import {
   getLineLoginConfig,
   LINE_LOGIN_DISABLED_MESSAGE,
@@ -87,6 +89,13 @@ function buildLoadingInnerHtml(
 }
 
 export async function generateMetadata(): Promise<Metadata> {
+  const requestHeaders = await headers();
+  if (requestHeaders.get(PLATFORM_ROUTE_HEADER) === "1") {
+    return {
+      title: "美業通mini平台管理",
+      description: "美業通mini平台管理",
+    };
+  }
   const shop = await getCurrentShopSettings();
   return {
     title: displayName(shop),
@@ -99,18 +108,26 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const shop = await getCurrentShopSettings();
-  const loadingShopName = shop?.name?.trim() || "線上服務";
-  const loadingFirstChar = Array.from(loadingShopName)[0] ?? "店";
-  const loadingLogoUrl = shop
-    ? resolveShopLogoUrl({
-        source: shop.logoSource,
-        customUrl: shop.logoUrl,
-        builtinCode: shop.logoBuiltin,
-      })
-    : "";
+  const requestHeaders = await headers();
+  const isPlatformRoute = requestHeaders.get(PLATFORM_ROUTE_HEADER) === "1";
+  const shop = isPlatformRoute ? null : await getCurrentShopSettings();
+  const loadingShopName = isPlatformRoute
+    ? "美業通mini平台管理"
+    : shop?.name?.trim() || "線上服務";
+  const loadingFirstChar = isPlatformRoute
+    ? "美"
+    : Array.from(loadingShopName)[0] ?? "店";
+  const loadingLogoUrl =
+    !isPlatformRoute && shop
+      ? resolveShopLogoUrl({
+          source: shop.logoSource,
+          customUrl: shop.logoUrl,
+          builtinCode: shop.logoBuiltin,
+        })
+      : "";
+  // 平台管理區固定使用美業通 mini 品牌色（奶茶可可），不讀目前店家配色
   const themeVars = buildThemeCssVars(
-    shop
+    !isPlatformRoute && shop
       ? {
           primary: shop.themeColor,
           secondary: shop.accentColor,
@@ -136,7 +153,8 @@ export default async function RootLayout({
   return (
     <html
       lang="zh-Hant"
-      data-shop-id={shop?.id ?? ""}
+      data-shop-id={isPlatformRoute ? "" : shop?.id ?? ""}
+      data-platform-route={isPlatformRoute ? "1" : undefined}
       suppressHydrationWarning
       style={
         {
