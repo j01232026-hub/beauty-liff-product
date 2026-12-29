@@ -4,7 +4,7 @@ import { buildCustomerHeaderShop } from "@/lib/customer-header";
 import { getCurrentCustomer } from "@/lib/customer-session";
 import { buildPublicTree, loadCatalogRows } from "@/lib/customer-catalog";
 import { buildWallPortfolio, type WallPortfolio } from "@/lib/home-wall-data";
-import { getLineLoginConfig } from "@/lib/line-config";
+import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 import { loadPublishedPortfolio } from "@/lib/portfolio";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -67,7 +67,7 @@ export async function GET() {
     getShopSettingsCached(),
     getCurrentCustomer(),
   ]);
-  const lineLogin = getLineLoginConfig();
+  const lineLogin = await getCurrentShopLineLoginConfig();
   const shop = shopSettings ? buildCustomerHeaderShop(shopSettings) : null;
   const headers = { "Cache-Control": "private, no-store" };
   const base = {

@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getLineLoginConfig } from "./line-config";
+import {
+  getCurrentShopLineLoginConfig,
+  getShopLineLoginConfigById,
+} from "./shop-line-config";
 import { getCurrentShopSettings } from "./shop-settings-server";
 import type { CurrentCustomer } from "./customer-session";
 
@@ -55,8 +58,11 @@ function peekIdTokenPayload(token: string): IdTokenPeek | null {
 export async function verifyLineAccessTokenOwner(
   accessToken: string,
   expectedLineUserId: string,
+  options?: { shopId?: string },
 ): Promise<boolean> {
-  const config = getLineLoginConfig();
+  const config = options?.shopId
+    ? await getShopLineLoginConfigById(options.shopId)
+    : await getCurrentShopLineLoginConfig();
   const token = String(accessToken ?? "").trim();
   if (!config.enabled || !token || !expectedLineUserId) return false;
   try {
@@ -109,8 +115,13 @@ export async function loadActiveShop(
 }
 
 // 只信任 LINE 官方 verify API 的結果，絕不使用前端傳來的 userId
-export async function verifyLineIdToken(idToken: string): Promise<LineVerifyResult> {
-  const config = getLineLoginConfig();
+export async function verifyLineIdToken(
+  idToken: string,
+  options?: { shopId?: string },
+): Promise<LineVerifyResult> {
+  const config = options?.shopId
+    ? await getShopLineLoginConfigById(options.shopId)
+    : await getCurrentShopLineLoginConfig();
   if (!config.enabled) {
     return {
       ok: false,

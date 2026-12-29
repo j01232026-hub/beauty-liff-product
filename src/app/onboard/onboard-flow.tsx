@@ -405,7 +405,7 @@ export default function OnboardFlow({
         const response = await fetch("/api/onboard/line", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken, accessToken }),
+          body: JSON.stringify({ idToken, accessToken, shopId }),
         });
         const data = (await response.json().catch(() => null)) as {
           ok?: boolean;
@@ -486,7 +486,7 @@ export default function OnboardFlow({
         setLoginBusy(false);
       }
     },
-    [liffId, liffSdkUrl, lineLoginEnabled, reloginGuardKey, router],
+    [liffId, liffSdkUrl, lineLoginEnabled, reloginGuardKey, router, shopId],
   );
 
   // 從 LINE 授權頁導回時自動完成登入：可能是直接帶 code/state 回 /onboard，

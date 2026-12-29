@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentCustomer } from "@/lib/customer-session";
-import { getLineLoginConfig } from "@/lib/line-config";
+import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 
 export async function GET() {
   const customer = await getCurrentCustomer();
-  const lineLogin = getLineLoginConfig();
+  const lineLogin = await getCurrentShopLineLoginConfig();
   return NextResponse.json(
     {
       customer: customer

@@ -4,7 +4,8 @@ import {
   getCustomerSessionSecret,
   setCustomerSessionCookie,
 } from "@/lib/customer-session";
-import { getLineLoginConfig, LINE_LOGIN_DISABLED_MESSAGE } from "@/lib/line-config";
+import { LINE_LOGIN_DISABLED_MESSAGE } from "@/lib/line-config";
+import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 import {
   findBoundLineCustomer,
   isValidCustomerPhone,
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
 }
 
 async function handlePost(request: Request) {
-  const config = getLineLoginConfig();
+  const config = await getCurrentShopLineLoginConfig();
   if (!config.enabled) {
     return NextResponse.json(
       { ok: false, code: "line_not_configured", error: LINE_LOGIN_DISABLED_MESSAGE },

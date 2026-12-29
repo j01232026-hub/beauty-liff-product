@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentCustomer } from "@/lib/customer-session";
-import { getLineLoginConfig } from "@/lib/line-config";
+import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -16,7 +16,7 @@ export async function GET() {
     getShopSettingsCached(),
     getCurrentCustomer(),
   ]);
-  const lineLogin = getLineLoginConfig();
+  const lineLogin = await getCurrentShopLineLoginConfig();
   const base = {
     shopName: shop?.name ?? "",
     lineLoginEnabled: lineLogin.enabled,

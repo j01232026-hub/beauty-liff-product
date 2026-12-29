@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { getLineLoginConfig } from "@/lib/line-config";
+import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import {
   ONBOARD_SESSION_COOKIE,
   getOnboardSessionSecret,
@@ -145,7 +145,7 @@ export default async function OnboardPage({
       }
     : null;
 
-  const lineConfig = getLineLoginConfig();
+  const lineConfig = await getShopLineLoginConfigById(shop.id);
   const oaAddFriendUrl = shop.line_oa_url?.trim()
     ? shop.line_oa_url.trim()
     : buildOaAddFriendUrl(shop.line_oa_id ?? "");

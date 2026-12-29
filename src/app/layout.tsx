@@ -7,10 +7,8 @@ import {
   ADMIN_SHOP_HEADER,
   PLATFORM_ROUTE_HEADER,
 } from "@/lib/platform-route";
-import {
-  getLineLoginConfig,
-  LINE_LOGIN_DISABLED_MESSAGE,
-} from "@/lib/line-config";
+import { LINE_LOGIN_DISABLED_MESSAGE } from "@/lib/line-config";
+import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
 import {
   getCurrentShopSettings,
@@ -229,7 +227,7 @@ export default async function RootLayout({
 // 會員狀態與頁面資料都在 Loading 靜態區塊之後才串流輸出，不阻塞首次回應
 async function AppShell({ children }: { children: React.ReactNode }) {
   const customer = await getCurrentCustomer();
-  const lineLogin = getLineLoginConfig();
+  const lineLogin = await getCurrentShopLineLoginConfig();
 
   return (
     <GlobalLoadingProvider>

@@ -22,11 +22,16 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     idToken?: unknown;
     accessToken?: unknown;
+    shopId?: unknown;
   } | null;
   const idToken = typeof body?.idToken === "string" ? body.idToken : "";
   const accessToken =
     typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
-  const verified = await verifyLineIdToken(idToken);
+  const shopId = typeof body?.shopId === "string" ? body.shopId.trim() : "";
+  const verified = await verifyLineIdToken(
+    idToken,
+    shopId ? { shopId } : undefined,
+  );
   if (!verified.ok) {
     console.warn(
       "[onboard/line] verify rejected",
@@ -41,7 +46,11 @@ export async function POST(request: Request) {
   let lineAccessTokenEnc: string | undefined;
   if (
     accessToken &&
-    (await verifyLineAccessTokenOwner(accessToken, verified.lineUserId))
+    (await verifyLineAccessTokenOwner(
+      accessToken,
+      verified.lineUserId,
+      shopId ? { shopId } : undefined,
+    ))
   ) {
     try {
       lineAccessTokenEnc = encryptSecret(accessToken);
