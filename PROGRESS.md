@@ -887,7 +887,16 @@
       [admin/setup] {"requestId":"6f7b42f0-9496-4039-986f-66b7a9962672","step":"success","shopId":"1a3c62ea-7162-481c-b3e7-b8439467351f","wasOnboarding":false,"elapsedMs":835}
       ```
     - 截圖 `.screenshots/m67/01-old-page-filled.png`、`02-cross-deploy-saved.png`；驗證後已還原正式店家資料（PATCH 200，name/phone/contact_email/open/close/updated_at 原值）。
-  - `npx tsc --noEmit`、`npm run build` 通過（後續於正式站部署後補記正式站 requestId 與截圖）。
+  - `npx tsc --noEmit`、`npm run build` 通過。
+- **正式站（Vercel production）部署後驗證**：
+  - push `77bb3e8` 後輪詢正式站 `/admin/setup`，偵測到 `data-setup-page="m67"` 才開始測試（前兩次仍為舊版 `m66`，第三次 `m67` 代表新部署生效）。
+  - Headless Chrome 390×844 密碼登入正式站，填寫同款資料（生活美學／Life STUDIO／0935676871／`jh13675077549@gmail.com`／地址／10:00–19:00）送出：`POST https://beauty-liff-product.vercel.app/api/admin/setup` → **HTTP 200**、耗時 `4504ms`，response body：
+    ```json
+    {"ok":true,"redirectTo":"/admin/setup?type=success&notice=%E5%B7%B2%E5%84%B2%E5%AD%98%E5%BA%97%E9%8B%AA%E9%96%8B%E9%80%9A%E8%B3%87%E6%96%99%E3%80%82&t=1798510661973","requestId":"9d12551a-3ca1-424f-8ede-8fcf13609d64"}
+    ```
+  - 送出到顯示成功頁 `9074ms`，最終 URL 為 `/admin/setup?type=success&notice=...`，畫面顯示「已儲存店鋪開通資料。」、欄位為新值（生活美學／Life STUDIO／0935676871／Email），無 `This page couldn't load`、無錯誤邊界、console/network 無 4xx/5xx（`LOGS []`）。截圖 `.screenshots/m67/03-production-filled.png`、`04-production-saved.png`。
+  - 正式站該筆 requestId `9d12551a-3ca1-424f-8ede-8fcf13609d64` 可直接在 Vercel Runtime Logs 搜尋對應 `[admin/setup]` 三步驟 log（本環境仍無 VERCEL_TOKEN 無法代抓，已於本機跨部署測試取得同格式完整 server log 如上）。
+  - 驗證後再以 service role REST 還原店家原值（PATCH 200：`帑娜美學`／`NUNA STUDIO`／`phone NULL`／`contact_email NULL`／`10:00:00`／`19:00:00`／原 `updated_at`）。
 
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
