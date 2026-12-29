@@ -193,6 +193,12 @@ export default async function PlatformDashboardPage() {
                         進入後台（預設唯讀）
                       </button>
                     </form>
+                    <a
+                      href={`/platform/shops/${shop.id}/line`}
+                      className={styles.secondaryButton}
+                    >
+                      LINE 連線
+                    </a>
                   </div>
                 </article>
               );

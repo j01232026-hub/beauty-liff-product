@@ -4,7 +4,6 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAdminAccess } from "@/lib/admin-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { HEX_COLOR_PATTERN, DEFAULT_THEME } from "@/lib/theme";
 import type { ShopSetupState } from "@/lib/platform-types";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -23,7 +22,7 @@ export async function completeShopSetupAction(
     redirect("/admin/login");
   }
   if (access.mode !== "owner" && !access.editable) {
-    return { error: "目前為平台唯讀檢視，無法修改店家資料。" };
+    return { error: "目前為平台唯讀檢視，無法修改店鋪開通資料。" };
   }
   const shopId = access.shopId;
   if (!shopId) {
@@ -40,9 +39,15 @@ export async function completeShopSetupAction(
 
   const nameEn = text(formData, "name_en");
   const phone = text(formData, "phone");
+  if (!phone) return { error: "請輸入店家電話。" };
   const address = text(formData, "address");
-  const openTime = text(formData, "open_time") || "10:00";
-  const closeTime = text(formData, "close_time") || "20:00";
+  if (!address) return { error: "請輸入店家地址。" };
+
+  const openTime = text(formData, "open_time");
+  const closeTime = text(formData, "close_time");
+  if (!openTime || !closeTime) {
+    return { error: "請填寫開始與結束營業時間。" };
+  }
   if (!TIME_PATTERN.test(openTime) || !TIME_PATTERN.test(closeTime)) {
     return { error: "營業時間格式需為 HH:MM。" };
   }
@@ -55,59 +60,75 @@ export async function completeShopSetupAction(
     return { error: "聯絡 Email 格式不正確。" };
   }
 
-  const themeColor = text(formData, "theme_color") || DEFAULT_THEME.primary;
-  const accentColor = text(formData, "accent_color") || DEFAULT_THEME.secondary;
-  const backgroundColor =
-    text(formData, "background_color") || DEFAULT_THEME.background;
-  if (
-    !HEX_COLOR_PATTERN.test(themeColor) ||
-    !HEX_COLOR_PATTERN.test(accentColor) ||
-    !HEX_COLOR_PATTERN.test(backgroundColor)
-  ) {
-    return { error: "顏色格式需為 #RRGGBB。" };
-  }
-
   const closedWeekdays = Array.from(
     new Set(
       formData
         .getAll("closed_weekdays")
         .map((value) => Number(String(value)))
-        .filter(
-          (day) => Number.isInteger(day) && day >= 0 && day <= 6,
-        ),
+        .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6),
     ),
   ).sort((a, b) => a - b);
+
+  const { data: existing, error: loadError } = await supabase
+    .from("shops")
+    .select("setup_completed, onboarded_at")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (loadError || !existing) {
+    return { error: "找不到店家資料，請確認資料庫連線。" };
+  }
+  const wasOnboarding = existing.setup_completed === false;
 
   const nowIso = new Date().toISOString();
   const { error: updateError } = await supabase
     .from("shops")
     .update({
       name,
-      name_en: nameEn,
+      name_en: nameEn || null,
       phone,
       address,
       open_time: openTime,
       close_time: closeTime,
       closed_weekdays: closedWeekdays,
       contact_email: contactEmail || null,
-      theme_color: themeColor.toLowerCase(),
-      accent_color: accentColor.toLowerCase(),
-      background_color: backgroundColor.toLowerCase(),
-      setup_completed: true,
-      onboarding_status: "active",
-      is_active: true,
-      onboarded_at: nowIso,
+      ...(wasOnboarding
+        ? {
+            setup_completed: true,
+            onboarding_status: "active",
+            is_active: true,
+            onboarded_at: existing.onboarded_at ?? nowIso,
+          }
+        : {}),
       updated_at: nowIso,
     })
     .eq("id", shopId);
 
   if (updateError) {
-    return { error: "儲存店家資料失敗，請稍後再試。" };
+    const message = updateError.message ?? "";
+    const missingColumn =
+      updateError.code === "42703" ||
+      updateError.code === "PGRST204" ||
+      /column .* does not exist|could not find the .* column/i.test(message);
+    return {
+      error: missingColumn
+        ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
+        : "儲存開通資料失敗，請稍後再試。",
+    };
   }
 
   updateTag("shop-settings");
   updateTag(`shop-settings:${shopId}`);
   revalidatePath("/admin/setup");
   revalidatePath("/admin");
-  redirect("/admin");
+  revalidatePath("/");
+
+  if (wasOnboarding) {
+    redirect("/admin");
+  }
+  const query = new URLSearchParams({
+    type: "success",
+    notice: "已儲存店鋪開通資料。",
+    t: String(Date.now()),
+  });
+  redirect(`/admin/setup?${query.toString()}`);
 }

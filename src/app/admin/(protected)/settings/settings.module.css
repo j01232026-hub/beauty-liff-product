@@ -50,6 +50,47 @@
   background: var(--color-latte);
 }
 
+.settingsTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  width: fit-content;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+}
+
+.settingsTab,
+.settingsTabActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.settingsTab {
+  color: var(--color-cocoa);
+  background: transparent;
+}
+
+.settingsTab:hover {
+  background: var(--glass-bg-hover);
+}
+
+.settingsTabActive {
+  color: #ffffff;
+  background: var(--glass-brand-bg);
+  border: 1px solid color-mix(in srgb, #ffffff 26%, transparent);
+}
+
 .noticeSuccess,
 .noticeError {
   border-radius: 14px;

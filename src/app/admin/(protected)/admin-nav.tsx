@@ -104,7 +104,8 @@ const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/products", title: "商品管理" },
   { prefix: "/admin/services", title: "服務管理" },
   { prefix: "/admin/staff", title: "人員與班表" },
-  { prefix: "/admin/settings", title: "店家設定" },
+  { prefix: "/admin/setup", title: "店鋪開通" },
+  { prefix: "/admin/settings", title: "店鋪設定" },
 ];
 
 function getPageTitle(pathname: string): string {

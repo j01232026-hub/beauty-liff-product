@@ -530,6 +530,9 @@
 
 .enterButton,
 .secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 38px;
   padding: 0 14px;
   border-radius: 999px;
@@ -537,6 +540,7 @@
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .enterButton {
@@ -585,6 +589,233 @@
   backdrop-filter: var(--glass-blur-soft);
   border: 1px solid var(--glass-border);
   color: var(--color-cocoa-soft);
+}
+
+/* 平台管理店家 LINE 連線 */
+.lineWrap {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 8px 16px 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lineBackLink {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--color-cocoa);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
+  text-decoration: none;
+}
+
+.lineBackLink:hover {
+  background: var(--glass-bg-hover);
+}
+
+.lineHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lineForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.formTitle {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-cocoa);
+  letter-spacing: 0.03em;
+}
+
+.formHint {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.65;
+}
+
+.formError {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #a3463d;
+  background: color-mix(in srgb, #fbf0ee 84%, transparent);
+  border: 1px solid #efd3cf;
+}
+
+.notice {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #3f6b4b;
+  background: color-mix(in srgb, #eff6f0 86%, transparent);
+  border: 1px solid #cfe3d3;
+}
+
+.lineHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.badgeOn,
+.badgeOff {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid var(--glass-border);
+}
+
+.badgeOn {
+  color: #3f6b4b;
+  background: color-mix(in srgb, #eff6f0 80%, var(--glass-bg));
+}
+
+.badgeOff {
+  color: #a35a4a;
+  background: color-mix(in srgb, #fbf0ee 80%, var(--glass-bg));
+}
+
+.lineTokenLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lineTokenHint {
+  font-size: 12px;
+  color: var(--color-cocoa-soft);
+}
+
+.secretNote {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand-soft) 18%, var(--glass-bg));
+  border: 1px solid var(--glass-border);
+}
+
+.lineActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lineActions .primaryButton {
+  margin-top: 0;
+}
+
+.lineDivider {
+  height: 1px;
+  background: var(--glass-border);
+  margin: 4px 0;
+}
+
+.richMenuBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.richMenuBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--color-cocoa-soft);
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border);
+}
+
+.richMenuPick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--glass-bg-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px dashed var(--glass-border);
+  cursor: pointer;
+}
+
+.richMenuFileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.richMenuPickLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: #ffffff;
+  background: var(--glass-brand-bg);
+}
+
+.richMenuPickName {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-cocoa-soft);
+  word-break: break-all;
+}
+
+.richMenuPreviewWrap {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border);
+}
+
+.richMenuPreview {
+  width: 100%;
+  max-width: 380px;
+  height: auto;
+  border-radius: 10px;
+  display: block;
 }
 
 @media (max-width: 640px) {

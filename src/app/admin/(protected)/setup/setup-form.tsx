@@ -15,9 +15,6 @@ type SetupInitial = {
   closeTime: string;
   closedWeekdays: number[];
   contactEmail: string;
-  themeColor: string;
-  accentColor: string;
-  backgroundColor: string;
 };
 
 const INITIAL_STATE: ShopSetupState = { error: null };
@@ -32,7 +29,13 @@ const WEEKDAYS = [
   { value: 0, label: "週日" },
 ];
 
-export default function SetupForm({ initial }: { initial: SetupInitial }) {
+export default function SetupForm({
+  initial,
+  onboarding,
+}: {
+  initial: SetupInitial;
+  onboarding: boolean;
+}) {
   const [state, action] = useActionState(
     completeShopSetupAction,
     INITIAL_STATE,
@@ -49,6 +52,7 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
           name="name"
           type="text"
           required
+          maxLength={80}
           defaultValue={initial.name}
           className={styles.input}
           placeholder="例如：帑娜美學"
@@ -63,6 +67,7 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
           id="setup-name-en"
           name="name_en"
           type="text"
+          maxLength={80}
           defaultValue={initial.nameEn}
           className={styles.input}
           placeholder="例如：NUNA BEAUTY"
@@ -72,12 +77,14 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
       <div className={styles.row}>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="setup-phone">
-            聯絡電話
+            店家電話 <span className={styles.required}>*</span>
           </label>
           <input
             id="setup-phone"
             name="phone"
             type="tel"
+            required
+            maxLength={40}
             defaultValue={initial.phone}
             className={styles.input}
             placeholder="02-1234-5678"
@@ -91,6 +98,7 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
             id="setup-email"
             name="contact_email"
             type="email"
+            maxLength={200}
             defaultValue={initial.contactEmail}
             className={styles.input}
             placeholder="hello@example.com"
@@ -100,12 +108,14 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
 
       <div className={styles.field}>
         <label className={styles.label} htmlFor="setup-address">
-          店家地址
+          店家地址 <span className={styles.required}>*</span>
         </label>
         <input
           id="setup-address"
           name="address"
           type="text"
+          required
+          maxLength={200}
           defaultValue={initial.address}
           className={styles.input}
           placeholder="門市完整地址"
@@ -115,24 +125,26 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
       <div className={styles.row}>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="setup-open">
-            開始營業時間
+            開始營業時間 <span className={styles.required}>*</span>
           </label>
           <input
             id="setup-open"
             name="open_time"
             type="time"
+            required
             defaultValue={initial.openTime}
             className={styles.input}
           />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="setup-close">
-            結束營業時間
+            結束營業時間 <span className={styles.required}>*</span>
           </label>
           <input
             id="setup-close"
             name="close_time"
             type="time"
+            required
             defaultValue={initial.closeTime}
             className={styles.input}
           />
@@ -156,36 +168,6 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
         </div>
       </fieldset>
 
-      <div className={styles.colors}>
-        <label className={styles.colorItem}>
-          <span className={styles.label}>主色</span>
-          <input
-            type="color"
-            name="theme_color"
-            defaultValue={initial.themeColor}
-            className={styles.colorInput}
-          />
-        </label>
-        <label className={styles.colorItem}>
-          <span className={styles.label}>輔色</span>
-          <input
-            type="color"
-            name="accent_color"
-            defaultValue={initial.accentColor}
-            className={styles.colorInput}
-          />
-        </label>
-        <label className={styles.colorItem}>
-          <span className={styles.label}>背景色</span>
-          <input
-            type="color"
-            name="background_color"
-            defaultValue={initial.backgroundColor}
-            className={styles.colorInput}
-          />
-        </label>
-      </div>
-
       {state.error && (
         <p className={styles.error} role="alert">
           {state.error}
@@ -193,7 +175,7 @@ export default function SetupForm({ initial }: { initial: SetupInitial }) {
       )}
 
       <BusyButton type="submit" className={styles.submitButton}>
-        完成設定，進入後台
+        {onboarding ? "完成開通，進入後台" : "儲存開通資料"}
       </BusyButton>
     </form>
   );

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { isPlatformAuthenticated } from "@/lib/platform-auth";
 import { getLineLiffId } from "@/lib/line-config";
 import { loadLineConnectionRow } from "@/lib/line-connection-server";
 import { normalizeLineOaId } from "@/lib/line-consult";
@@ -9,29 +9,49 @@ import {
 } from "@/lib/line-rich-menu-server";
 import { RICH_MENU_MAX_BYTES } from "@/lib/line-rich-menu";
 import { decryptSecret } from "@/lib/secret-crypto";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isPlatformAuthenticated())) {
     return NextResponse.json(
-      { ok: false, error: "請先登入管理後台。" },
+      { ok: false, error: "請先登入平台最高管理員。" },
       { status: 401, headers: NO_STORE },
     );
   }
 
-  const shop = await getCurrentShopSettings();
   const supabase = getSupabaseAdmin();
-  if (!shop || !supabase) {
+  if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "找不到店家資料或系統尚未完成設定。" },
+      { ok: false, error: "系統尚未完成設定。" },
       { status: 500, headers: NO_STORE },
     );
   }
 
-  const lineRow = await loadLineConnectionRow(supabase, shop.id);
+  const formData = await request.formData().catch(() => null);
+  const shopIdRaw = formData?.get("shopId");
+  const shopId = typeof shopIdRaw === "string" ? shopIdRaw.trim() : "";
+  if (!shopId) {
+    return NextResponse.json(
+      { ok: false, error: "找不到要上傳圖文選單的店家。" },
+      { status: 400, headers: NO_STORE },
+    );
+  }
+
+  const { data: shop, error: shopError } = await supabase
+    .from("shops")
+    .select("id, name")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (shopError || !shop) {
+    return NextResponse.json(
+      { ok: false, error: "找不到店家資料。" },
+      { status: 404, headers: NO_STORE },
+    );
+  }
+
+  const lineRow = await loadLineConnectionRow(supabase, shopId);
   if (!lineRow.ok) {
     return NextResponse.json(
       { ok: false, error: lineRow.error },
@@ -74,7 +94,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const formData = await request.formData().catch(() => null);
   const file = formData?.get("image");
   if (!(file instanceof File)) {
     return NextResponse.json(
@@ -100,7 +119,7 @@ export async function POST(request: Request) {
 
   const uploadResult = await createDefaultRichMenu({
     token: storedToken,
-    shopName: shop.name,
+    shopName: String(shop.name),
     liffId,
     oaId,
     image: buffer,

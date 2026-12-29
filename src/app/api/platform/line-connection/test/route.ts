@@ -1,37 +1,49 @@
 import { NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { isPlatformAuthenticated } from "@/lib/platform-auth";
 import {
   fetchLineBotInfo,
   resolveLineAccessTokenForTest,
 } from "@/lib/line-connection-server";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isPlatformAuthenticated())) {
     return NextResponse.json(
-      { ok: false, error: "請先登入管理後台。" },
+      { ok: false, error: "請先登入平台最高管理員。" },
       { status: 401, headers: NO_STORE },
     );
   }
 
   const body = (await request.json().catch(() => ({}))) as {
+    shopId?: unknown;
     token?: unknown;
   };
-  const shop = await getCurrentShopSettings();
+  const shopId = typeof body.shopId === "string" ? body.shopId.trim() : "";
   const supabase = getSupabaseAdmin();
-  if (!shop || !supabase) {
+  if (!shopId || !supabase) {
     return NextResponse.json(
       { ok: false, error: "找不到店家資料或系統尚未完成設定。" },
-      { status: 500, headers: NO_STORE },
+      { status: 400, headers: NO_STORE },
+    );
+  }
+
+  const { data: shop, error: shopError } = await supabase
+    .from("shops")
+    .select("id")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (shopError || !shop) {
+    return NextResponse.json(
+      { ok: false, error: "找不到店家資料。" },
+      { status: 404, headers: NO_STORE },
     );
   }
 
   const tokenResult = await resolveLineAccessTokenForTest(
     supabase,
-    shop.id,
+    shopId,
     typeof body.token === "string" ? body.token : "",
   );
   if (!tokenResult.ok) {

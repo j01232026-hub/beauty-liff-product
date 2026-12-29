@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-} from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
   resolveHeaderBanner,
   type HeaderBackgroundSource,
@@ -27,11 +21,6 @@ import {
   type ProductMode,
 } from "@/lib/products";
 import {
-  RICH_MENU_HEIGHT,
-  RICH_MENU_MAX_BYTES,
-  RICH_MENU_WIDTH,
-} from "@/lib/line-rich-menu";
-import {
   DEFAULT_THEME,
   THEME_PRESETS,
   type ThemeColors,
@@ -42,38 +31,24 @@ import HeaderBackgroundField from "../header-background-field";
 import ShopLogoField from "../shop-logo-field";
 import styles from "./settings.module.css";
 
-const WEEKDAYS = [
-  { value: 0, label: "日" },
-  { value: 1, label: "一" },
-  { value: 2, label: "二" },
-  { value: 3, label: "三" },
-  { value: 4, label: "四" },
-  { value: 5, label: "五" },
-  { value: 6, label: "六" },
-];
-
 type SectionId =
-  | "settings-basic"
   | "settings-products"
   | "settings-appearance"
-  | "settings-hours"
   | "settings-peak"
   | "settings-waitlist-deposit"
   | "settings-topup"
+  | "settings-return"
   | "settings-notifications"
-  | "settings-line"
   | "settings-preview";
 
 const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
-  { id: "settings-basic", label: "基本資料" },
   { id: "settings-products", label: "商品" },
   { id: "settings-appearance", label: "外觀" },
-  { id: "settings-hours", label: "營業" },
   { id: "settings-peak", label: "旺季" },
   { id: "settings-waitlist-deposit", label: "候補與訂金" },
   { id: "settings-topup", label: "儲值方案" },
+  { id: "settings-return", label: "回客" },
   { id: "settings-notifications", label: "通知" },
-  { id: "settings-line", label: "LINE 連線" },
   { id: "settings-preview", label: "預覽" },
 ];
 
@@ -110,20 +85,11 @@ function ChevronIcon({ open }: { open: boolean }) {
   );
 }
 
-type LineConnectionInitial = {
-  oaId: string;
-  tokenMask: string;
-  configured: boolean;
-  migrationMissing: boolean;
-};
-
 export default function SettingsForm({
   initial,
-  lineConnection,
   savedNotice = null,
 }: {
   initial: ShopSettings;
-  lineConnection: LineConnectionInitial;
   savedNotice?: string | null;
 }) {
   const [state, formAction, pending] = useActionState(
@@ -138,187 +104,8 @@ export default function SettingsForm({
     setSaveFeedback(null);
   };
 
-  const handleRichMenuFileChange = async (
-    event: ChangeEvent<HTMLInputElement>,
-  ) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0] ?? null;
-    setRichMenuResult(null);
-    if (!file) {
-      setRichMenuFile(null);
-      return;
-    }
-    if (file.size > RICH_MENU_MAX_BYTES) {
-      input.value = "";
-      setRichMenuFile(null);
-      setRichMenuResult({
-        ok: false,
-        message: "圖片檔案超過 1MB 上限，請壓縮後再上傳。",
-      });
-      return;
-    }
-    if (!/^image\/(jpeg|jpg|png)$/i.test(file.type)) {
-      input.value = "";
-      setRichMenuFile(null);
-      setRichMenuResult({
-        ok: false,
-        message: "圖片格式僅支援 JPG 或 PNG。",
-      });
-      return;
-    }
-    try {
-      const dimensions = await new Promise<{ width: number; height: number }>(
-        (resolve, reject) => {
-          const url = URL.createObjectURL(file);
-          const image = new Image();
-          image.onload = () => {
-            const result = {
-              width: image.naturalWidth,
-              height: image.naturalHeight,
-            };
-            URL.revokeObjectURL(url);
-            resolve(result);
-          };
-          image.onerror = () => {
-            URL.revokeObjectURL(url);
-            reject(new Error("decode_failed"));
-          };
-          image.src = url;
-        },
-      );
-      if (
-        dimensions.width !== RICH_MENU_WIDTH ||
-        dimensions.height !== RICH_MENU_HEIGHT
-      ) {
-        input.value = "";
-        setRichMenuFile(null);
-        setRichMenuResult({
-          ok: false,
-          message: `圖片尺寸需為 ${RICH_MENU_WIDTH}×${RICH_MENU_HEIGHT}（目前 ${dimensions.width}×${dimensions.height}）。`,
-        });
-        return;
-      }
-    } catch {
-      input.value = "";
-      setRichMenuFile(null);
-      setRichMenuResult({
-        ok: false,
-        message: "無法讀取圖片尺寸，請確認檔案為有效的 JPG 或 PNG。",
-      });
-      return;
-    }
-    setRichMenuFile(file);
-    setRichMenuPreview(URL.createObjectURL(file));
-  };
-
-  const handleRichMenuUpload = async () => {
-    if (richMenuUploading) return;
-    if (!lineConnection.configured || !lineConnection.oaId.trim()) {
-      setRichMenuResult({
-        ok: false,
-        message:
-          "請先填寫官方帳號 ID 與 Messaging API Access Token，並儲存設定後再上傳圖文選單。",
-      });
-      return;
-    }
-    if (!richMenuFile) {
-      setRichMenuResult({
-        ok: false,
-        message:
-          "請先選擇要上傳的圖文選單圖片（JPG／PNG、2500×1686、≤1MB）。",
-      });
-      return;
-    }
-    setRichMenuUploading(true);
-    setRichMenuResult(null);
-    try {
-      const formData = new FormData();
-      formData.append("image", richMenuFile);
-      const response = await fetch("/api/admin/line-connection/rich-menu", {
-        method: "POST",
-        body: formData,
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { ok: true; richMenuId: string; uploadedAt: string }
-        | { ok: false; error?: string }
-        | null;
-      if (!response.ok || !data || !data.ok) {
-        setRichMenuResult({
-          ok: false,
-          message:
-            data && "error" in data && data.error
-              ? data.error
-              : "上傳圖文選單失敗，請稍後再試。",
-        });
-        return;
-      }
-      const uploadedAt = new Date(data.uploadedAt);
-      const timeText = Number.isNaN(uploadedAt.getTime())
-        ? data.uploadedAt
-        : uploadedAt.toLocaleString("zh-TW", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-            hour12: false,
-          });
-      setRichMenuResult({
-        ok: true,
-        message: `圖文選單上傳成功｜richMenuId：${data.richMenuId}｜時間：${timeText}`,
-      });
-    } catch {
-      setRichMenuResult({
-        ok: false,
-        message: "上傳圖文選單失敗，請檢查網路後再試。",
-      });
-    } finally {
-      setRichMenuUploading(false);
-    }
-  };
-
-  const handleLineTest = async () => {
-    if (lineTestPending) return;
-    setLineTestPending(true);
-    setLineTestResult(null);
-    try {
-      const response = await fetch("/api/admin/line-connection/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: lineToken }),
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { ok: true; displayName: string; basicId?: string }
-        | { ok: false; error?: string }
-        | null;
-      if (!response.ok || !data || !data.ok) {
-        setLineTestResult({
-          ok: false,
-          message:
-            data && "error" in data && data.error
-              ? data.error
-              : "測試連線失敗，請稍後再試。",
-        });
-        return;
-      }
-      const basicId = data.basicId ? `（${data.basicId}）` : "";
-      setLineTestResult({
-        ok: true,
-        message: `測試連線成功：${data.displayName}${basicId}`,
-      });
-    } catch {
-      setLineTestResult({
-        ok: false,
-        message: "測試連線失敗，請檢查網路後再試。",
-      });
-    } finally {
-      setLineTestPending(false);
-    }
-  };
-
-  const [name, setName] = useState(initial.name);
-  const [nameEn, setNameEn] = useState(initial.nameEn);
+  const name = initial.name;
+  const nameEn = initial.nameEn;
   const [primary, setPrimary] = useState(initial.themeColor);
   const [secondary, setSecondary] = useState(initial.accentColor);
   const [background, setBackground] = useState(initial.backgroundColor);
@@ -332,9 +119,6 @@ export default function SettingsForm({
   );
   const [productWallEnabled, setProductWallEnabled] = useState(
     initial.productWallEnabled,
-  );
-  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
-    initial.closedWeekdays,
   );
   const [topupPlans, setTopupPlans] = useState<
     { amount: string; bonus: string }[]
@@ -395,7 +179,7 @@ export default function SettingsForm({
   );
 
   const [activeSection, setActiveSection] =
-    useState<SectionId>("settings-basic");
+    useState<SectionId>("settings-products");
   const [openAppearance, setOpenAppearance] = useState<AppearanceRow | null>(
     null,
   );
@@ -403,29 +187,8 @@ export default function SettingsForm({
   const [openTopup, setOpenTopup] = useState(false);
   const [openNotifications, setOpenNotifications] = useState(false);
   const [openPreview, setOpenPreview] = useState(false);
-  const [lineOaId, setLineOaId] = useState(lineConnection.oaId);
-  const [lineToken, setLineToken] = useState("");
-  const [lineTestPending, setLineTestPending] = useState(false);
-  const [lineTestResult, setLineTestResult] = useState<{
-    ok: boolean;
-    message: string;
-  } | null>(null);
-  const [richMenuFile, setRichMenuFile] = useState<File | null>(null);
-  const [richMenuPreview, setRichMenuPreview] = useState<string | null>(null);
-  const [richMenuUploading, setRichMenuUploading] = useState(false);
-  const [richMenuResult, setRichMenuResult] = useState<{
-    ok: boolean;
-    message: string;
-  } | null>(null);
   const quickNavRef = useRef<HTMLElement | null>(null);
   const scrollLockRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!richMenuPreview) return;
-    return () => {
-      URL.revokeObjectURL(richMenuPreview);
-    };
-  }, [richMenuPreview]);
 
   useEffect(() => {
     let ticking = false;
@@ -534,15 +297,6 @@ export default function SettingsForm({
     setSecondary(presetColors.secondary);
     setBackground(presetColors.background);
     setCategoryColors([...presetColors.categoryColors]);
-  };
-
-  const toggleWeekday = (day: number) => {
-    markDirty();
-    setClosedWeekdays((prev) =>
-      prev.includes(day)
-        ? prev.filter((value) => value !== day)
-        : [...prev, day].sort((a, b) => a - b),
-    );
   };
 
   const setCategoryColorAt = (index: number, value: string) => {
@@ -657,93 +411,6 @@ export default function SettingsForm({
           })}
         </div>
       </nav>
-
-      <section id="settings-basic" className={styles.card}>
-        <h2 className={styles.sectionTitle}>基本資料</h2>
-        <div className={styles.fieldGroup}>
-          <div className={styles.fieldPair}>
-            <label className={styles.field}>
-              <span>店名</span>
-              <input
-                name="name"
-                value={name}
-                onChange={(event) => {
-                  markDirty();
-                  setName(event.target.value);
-                }}
-                className={styles.input}
-                required
-                maxLength={80}
-                placeholder="例如：帑娜美學"
-              />
-            </label>
-            <label className={styles.field}>
-              <span>英文副標</span>
-              <input
-                name="name_en"
-                value={nameEn}
-                onChange={(event) => {
-                  markDirty();
-                  setNameEn(event.target.value);
-                }}
-                className={styles.input}
-                maxLength={80}
-                placeholder="例如：NUNA STUDIO（可留空）"
-              />
-            </label>
-          </div>
-
-          <div className={styles.fieldPair}>
-            <label className={styles.field}>
-              <span>電話</span>
-              <input
-                name="phone"
-                type="tel"
-                defaultValue={initial.phone}
-                className={styles.input}
-                maxLength={40}
-                placeholder="可留空"
-              />
-            </label>
-            <label className={styles.field}>
-              <span>久未回店天數</span>
-              <input
-                name="return_visit_days"
-                type="number"
-                min={1}
-                max={365}
-                step={1}
-                required
-                defaultValue={initial.returnVisitDays}
-                className={styles.input}
-              />
-            </label>
-          </div>
-
-          <label className={styles.field}>
-            <span>地址</span>
-            <input
-              name="address"
-              defaultValue={initial.address}
-              className={styles.input}
-              maxLength={200}
-              placeholder="可留空"
-            />
-          </label>
-
-          <label className={styles.field}>
-            <span>聯絡 Email（信件回覆地址）</span>
-            <input
-              name="contact_email"
-              type="email"
-              defaultValue={initial.contactEmail}
-              className={styles.input}
-              maxLength={200}
-              placeholder="例如：hello@nuna.tw（可留空，不設 Reply-To）"
-            />
-          </label>
-        </div>
-      </section>
 
       <section id="settings-products" className={styles.card}>
         <h2 className={styles.sectionTitle}>商品設定</h2>
@@ -1212,57 +879,6 @@ export default function SettingsForm({
         </div>
       </section>
 
-      <section id="settings-hours" className={styles.card}>
-        <h2 className={styles.sectionTitle}>營業資訊</h2>
-        <div className={styles.fieldGroup}>
-          <div className={styles.fieldPair}>
-            <label className={styles.field}>
-              <span>開始營業</span>
-              <input
-                name="open_time"
-                type="time"
-                defaultValue={initial.openTime}
-                className={styles.input}
-              />
-            </label>
-            <label className={styles.field}>
-              <span>結束營業</span>
-              <input
-                name="close_time"
-                type="time"
-                defaultValue={initial.closeTime}
-                className={styles.input}
-              />
-            </label>
-          </div>
-
-          <div className={styles.field}>
-            <span>公休日</span>
-            <div className={styles.weekdayChips}>
-              {WEEKDAYS.map((day) => {
-                const checked = closedWeekdays.includes(day.value);
-                return (
-                  <label
-                    key={day.value}
-                    className={checked ? styles.chipActive : styles.chip}
-                  >
-                    <input
-                      type="checkbox"
-                      name="closed_weekdays"
-                      value={day.value}
-                      checked={checked}
-                      onChange={() => toggleWeekday(day.value)}
-                      className={styles.hiddenCheckbox}
-                    />
-                    {day.label}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section id="settings-peak" className={styles.card}>
         <div className={styles.titleSwitchRow}>
           <h2 className={styles.sectionTitleInline}>旺季模式</h2>
@@ -1620,6 +1236,28 @@ export default function SettingsForm({
         </div>
       </section>
 
+      <section id="settings-return" className={styles.card}>
+        <h2 className={styles.sectionTitle}>回客設定</h2>
+        <p className={styles.sectionHintTight}>
+          設定多久未回店的客人會列入回客清單，方便安排關懷與優惠提醒。
+        </p>
+        <div className={styles.fieldGroup}>
+          <label className={styles.field}>
+            <span>久未回店天數</span>
+            <input
+              name="return_visit_days"
+              type="number"
+              min={1}
+              max={365}
+              step={1}
+              required
+              defaultValue={initial.returnVisitDays}
+              className={styles.input}
+            />
+          </label>
+        </div>
+      </section>
+
       <section
         id="settings-notifications"
         className={`${styles.card} ${styles.collapseCard}`}
@@ -1735,171 +1373,6 @@ export default function SettingsForm({
                 <span className={styles.switchTrack} />
               </span>
             </label>
-          </div>
-        </div>
-      </section>
-
-      <section id="settings-line" className={styles.card}>
-        <div className={styles.lineHead}>
-          <div>
-            <h2 className={styles.sectionTitleInline}>LINE 連線</h2>
-            <p className={styles.sectionHintTight}>
-              設定官方帳號 ID 與 Messaging API Access Token；客人端「先諮詢」會開啟 LINE 官方帳號並帶入預填訊息。
-            </p>
-          </div>
-          <span
-            className={
-              lineConnection.configured
-                ? styles.lineBadgeOn
-                : styles.lineBadgeOff
-            }
-          >
-            {lineConnection.configured ? "Token 已設定" : "Token 未設定"}
-          </span>
-        </div>
-        {lineConnection.migrationMissing && (
-          <p className={styles.lineMigrationHint} role="alert">
-            尚未套用 LINE 連線 migration（20261223_0030_line_connection.sql），儲存後才會生效。
-          </p>
-        )}
-        <div className={styles.fieldGroup}>
-          <label className={styles.field}>
-            <span>官方帳號 ID（@開頭）</span>
-            <input
-              name="line_oa_id"
-              value={lineOaId}
-              onChange={(event) => {
-                markDirty();
-                setLineOaId(event.target.value);
-                setLineTestResult(null);
-              }}
-              className={styles.input}
-              maxLength={80}
-              placeholder="例如 @nuna_beauty"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.lineTokenLabelRow}>
-              <span>Messaging API Access Token</span>
-              <span className={styles.lineTokenHint}>
-                {lineConnection.configured
-                  ? "留空表示不變更"
-                  : "尚未設定，請輸入 Token"}
-              </span>
-            </span>
-            <input
-              name="line_messaging_token"
-              type="password"
-              value={lineToken}
-              onChange={(event) => {
-                markDirty();
-                setLineToken(event.target.value);
-                setLineTestResult(null);
-              }}
-              className={styles.input}
-              maxLength={500}
-              placeholder={
-                lineConnection.tokenMask
-                  ? lineConnection.tokenMask
-                  : lineConnection.configured
-                    ? "已設定（無法顯示末碼，建議重新輸入）"
-                    : "請輸入 Messaging API Access Token"
-              }
-              autoComplete="new-password"
-              spellCheck={false}
-            />
-          </label>
-          <p className={styles.lineSecretNote}>
-            Token 以 AES-256-GCM 加密儲存，只顯示末碼，客人端與頁面原始碼都看不到完整 Token。
-          </p>
-          <div className={styles.lineTestRow}>
-            <BusyButton
-              type="button"
-              className={styles.lineTestButton}
-              busy={lineTestPending}
-              busyText="測試中…"
-              onClick={() => void handleLineTest()}
-            >
-              測試連線
-            </BusyButton>
-            {lineTestResult && (
-              <p
-                className={
-                  lineTestResult.ok
-                    ? styles.lineTestSuccess
-                    : styles.lineTestError
-                }
-                role={lineTestResult.ok ? "status" : "alert"}
-              >
-                {lineTestResult.message}
-              </p>
-            )}
-          </div>
-          <div className={styles.lineDivider} />
-          <div className={styles.richMenuBlock}>
-            <div className={styles.richMenuHead}>
-              <h3 className={styles.richMenuTitle}>上傳圖文選單</h3>
-              <span className={styles.richMenuBadge}>2500×1686</span>
-            </div>
-            <p className={styles.richMenuHint}>
-              上傳 JPG／PNG（≤1MB）。系統會用已儲存的 Access Token
-              先刪除舊選單，再建立新選單、上傳圖片並設為預設。若剛修改官方帳號
-              ID 或 Token，請先按下方「儲存設定」。
-            </p>
-            <p className={styles.richMenuTargets}>
-              固定七個點擊區：作品牆、線上預約、好物推薦、我的預約、會員中心、優惠活動、先諮詢。
-            </p>
-            <label className={styles.richMenuPick}>
-              <input
-                type="file"
-                accept="image/jpeg,image/png"
-                className={styles.richMenuFileInput}
-                disabled={richMenuUploading}
-                aria-label="選擇圖文選單圖片"
-                onChange={(event) => void handleRichMenuFileChange(event)}
-              />
-              <span className={styles.richMenuPickLabel}>選擇圖片</span>
-              <span className={styles.richMenuPickName}>
-                {richMenuFile
-                  ? `${richMenuFile.name}（${Math.round(richMenuFile.size / 1024)} KB）`
-                  : "JPG／PNG、2500×1686、≤1MB"}
-              </span>
-            </label>
-            {richMenuPreview && (
-              <div className={styles.richMenuPreviewWrap}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={richMenuPreview}
-                  alt="圖文選單預覽"
-                  className={styles.richMenuPreview}
-                />
-              </div>
-            )}
-            <div className={styles.lineTestRow}>
-              <BusyButton
-                type="button"
-                className={styles.richMenuUploadButton}
-                busy={richMenuUploading}
-                busyText="上傳中…"
-                onClick={() => void handleRichMenuUpload()}
-              >
-                上傳圖文選單
-              </BusyButton>
-              {richMenuResult && (
-                <p
-                  className={
-                    richMenuResult.ok
-                      ? styles.lineTestSuccess
-                      : styles.lineTestError
-                  }
-                  role={richMenuResult.ok ? "status" : "alert"}
-                >
-                  {richMenuResult.message}
-                </p>
-              )}
-            </div>
           </div>
         </div>
       </section>

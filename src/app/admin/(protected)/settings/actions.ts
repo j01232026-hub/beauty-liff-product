@@ -3,8 +3,6 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { isValidLineOaIdInput } from "@/lib/line-consult";
-import { encryptSecret } from "@/lib/secret-crypto";
 import {
   deleteHeaderBackgroundByUrl,
   isHeaderBackgroundPublicUrl,
@@ -33,7 +31,6 @@ import {
 import { normalizeProductMode, PRODUCT_MODE_OPTIONS } from "@/lib/products";
 import type { SettingsFormState } from "./form-state";
 
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MIGRATION_HINT =
   "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql、supabase/migrations/20261222_0021_shop_logo.sql、supabase/migrations/20261222_0024_line_login_and_notification_queue.sql、supabase/migrations/20261222_0025_products_inventory.sql、supabase/migrations/20261223_0029_customer_notify_prefs.sql 與 supabase/migrations/20261223_0030_line_connection.sql。";
 
@@ -123,18 +120,6 @@ export async function updateShopSettingsAction(
     header_bg_image_url: string | null;
   };
 
-  const name = text(formData, "name");
-  if (!name) return { error: "請輸入店名。" };
-
-  const openTime = text(formData, "open_time");
-  const closeTime = text(formData, "close_time");
-  if (openTime && !TIME_PATTERN.test(openTime)) {
-    return { error: "開始營業時間格式需為 HH:MM。" };
-  }
-  if (closeTime && !TIME_PATTERN.test(closeTime)) {
-    return { error: "結束營業時間格式需為 HH:MM。" };
-  }
-
   const rawPrimary = text(formData, "theme_color");
   const rawSecondary = text(formData, "accent_color");
   const rawBackground = text(formData, "background_color");
@@ -194,25 +179,6 @@ export async function updateShopSettingsAction(
   const topupPlans = (parsedTopupPlans as { amount: number; bonus: number }[]).map(
     (row) => ({ amount: Number(row.amount), bonus: Number(row.bonus) }),
   );
-
-  const closedWeekdays = Array.from(
-    new Set(
-      formData
-        .getAll("closed_weekdays")
-        .map((value) => Number(String(value)))
-        .filter(
-          (day) => Number.isInteger(day) && day >= 0 && day <= 6,
-        ),
-    ),
-  ).sort((a, b) => a - b);
-
-  const contactEmail = text(formData, "contact_email");
-  if (
-    contactEmail &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)
-  ) {
-    return { error: "聯絡 Email 格式不正確。" };
-  }
 
   const rawReturnDays = text(formData, "return_visit_days");
   const returnVisitDays = Number(rawReturnDays);
@@ -401,41 +367,9 @@ export async function updateShopSettingsAction(
   const urlError = validateUrl(messengerUrl, "Messenger 連結");
   if (urlError) return { error: urlError };
 
-  const lineOaIdProvided = formData.has("line_oa_id");
-  const rawLineOaId = lineOaIdProvided ? text(formData, "line_oa_id") : "";
-  if (lineOaIdProvided && !isValidLineOaIdInput(rawLineOaId)) {
-    return {
-      error: "LINE 官方帳號 ID 需以 @ 開頭，例如 @nuna_beauty。",
-    };
-  }
-  const rawLineToken = formData.has("line_messaging_token")
-    ? text(formData, "line_messaging_token")
-    : "";
-  let lineTokenEncrypted: string | null = null;
-  if (rawLineToken) {
-    try {
-      lineTokenEncrypted = encryptSecret(rawLineToken);
-    } catch {
-      return {
-        error: "系統尚未設定伺服器加密金鑰，無法儲存 LINE Token，請聯絡系統管理員。",
-      };
-    }
-  }
-
   const { error: updateError } = await supabase
     .from("shops")
     .update({
-      ...(lineOaIdProvided ? { line_oa_id: rawLineOaId || null } : {}),
-      ...(lineTokenEncrypted
-        ? { line_messaging_token_enc: lineTokenEncrypted }
-        : {}),
-      name,
-      name_en: text(formData, "name_en") || null,
-      phone: text(formData, "phone") || null,
-      address: text(formData, "address") || null,
-      open_time: openTime ? `${openTime}:00` : null,
-      close_time: closeTime ? `${closeTime}:00` : null,
-      closed_weekdays: closedWeekdays,
       theme_color: normalizedPrimary,
       accent_color: normalizedSecondary,
       background_color: normalizedBackground,
@@ -446,7 +380,6 @@ export async function updateShopSettingsAction(
       notification_aftercare: formData.get("notification_aftercare") === "on",
       notification_entitlement_expiry:
         formData.get("notification_entitlement_expiry") === "on",
-      contact_email: contactEmail || null,
       return_visit_days: returnVisitDays,
       peak_mode: formData.get("peak_mode") === "on",
       peak_start_date: peakStartDate || null,
@@ -523,7 +456,7 @@ export async function updateShopSettingsAction(
 
   const query = new URLSearchParams({
     type: "success",
-    notice: "已儲存店家設定。",
+    notice: "已儲存店鋪設定。",
     t: String(Date.now()),
   });
   redirect(`/admin/settings?${query.toString()}`);

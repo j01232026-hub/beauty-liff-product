@@ -1,6 +1,5 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { loadLineConnectionPublic } from "@/lib/line-connection-server";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import SettingsForm from "./settings-form";
@@ -26,25 +25,12 @@ export default async function AdminSettingsPage({
 
   const supabase = getSupabaseAdmin();
   const settings = await getAdminShopSettings();
-  const loadedLineConnection =
-    supabase && settings
-      ? await loadLineConnectionPublic(supabase, settings.id)
-      : {
-          oaId: "",
-          tokenMask: "",
-          configured: false,
-          migrationMissing: false,
-        };
-  const lineConnection = {
-    ...loadedLineConnection,
-    oaId: loadedLineConnection.oaId || settings?.lineOaId || "",
-  };
 
   return (
     <div className={styles.content}>
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.pageTitle}>店家設定</h1>
+          <h1 className={styles.pageTitle}>店鋪設定</h1>
           {settings?.name && (
             <p className={styles.pageSubtitle}>{settings.name}</p>
           )}
@@ -54,6 +40,19 @@ export default async function AdminSettingsPage({
           查看客人端 ↗
         </a>
       </div>
+
+      <nav className={styles.settingsTabs} aria-label="店家設定分類">
+        <a href="/admin/setup" className={styles.settingsTab}>
+          店鋪開通
+        </a>
+        <a
+          href="/admin/settings"
+          aria-current="page"
+          className={styles.settingsTabActive}
+        >
+          店鋪設定
+        </a>
+      </nav>
 
       {notice && (
         <p
@@ -68,13 +67,12 @@ export default async function AdminSettingsPage({
 
       {!supabase || !settings ? (
         <section className={styles.noticeError} role="alert">
-          目前無法讀取店家設定，請確認資料庫連線與店家資料。
+          目前無法讀取店鋪設定，請確認資料庫連線與店家資料。
         </section>
       ) : (
         <SettingsForm
           key={notice ? `${noticeType}:${params.t ?? ""}` : "settings-form"}
           initial={settings}
-          lineConnection={lineConnection}
           savedNotice={noticeType === "success" ? notice : null}
         />
       )}

@@ -825,6 +825,12 @@
   4. 重跑完整流程：重新執行 migration（安全）→ `/platform/login` 登入 → 開通新店家（記下一次性金鑰與 `/onboard?shop=...`）→ 無痕視窗開 `/onboard?shop=...` → LINE 登入 → 加官方帳號好友並重新檢查 → 輸入金鑰 → `/admin/setup` 填資料 → 自動進 `/admin`；再回 `/platform` 進同一店後台確認預設唯讀、POST 寫入 403、按啟用編輯後可編輯、返回平台後失效。測試後跑上方清理 SQL。金鑰已用過不可重用，要重測金鑰須重建店家或於 DB 將舊 key 設 `revoked` 後重新產生。
 - **驗證**：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全數通過；production 站（第 3413 埠）Headless Chrome 截圖自檢 `.screenshots/m62/01-platform-login.png`～`07-admin-editable.png`（平台登入／平台總覽＋開通表單、onboard 步驟 1 LINE 登入／步驟 2 加好友檢查／步驟 3、後台平台檢視唯讀與已啟用編輯橫幅，皆為毛玻璃）；實測未登入 `/admin` 307 導 `/admin/login`、唯讀平台檢視 POST `/admin/settings` 回 403 JSON、`/api/platform/admin-view/edit`／`readonly` 303 並重設 context cookie、`/admin` 唯讀渲染含 `<fieldset disabled>`；以 mock LINE API＋簽章 `nuna_onboard_session` 驗證好友未加／已加兩步驟切換。因遠端 DB 尚未套用 migration，完整「開通→寄信→LINE 好友→金鑰→`/admin/setup`→完整 `/admin`」端到端需套用 SQL 後補驗。
 
+### M63 店家設定拆兩塊：店鋪開通／店鋪設定，LINE 連線歸平台
+- **店鋪開通 `/admin/setup`**：移到後台 `(protected)` 版面內，與單店後台共用表頭／導覽／平台唯讀欄位鎖定；頁面加「店鋪開通／店鋪設定」兩個毛玻璃分頁。內容只保留基本資料：店名（必填）、英文名稱、電話（必填）、聯絡 Email、地址（必填）、開始／結束營業時間（必填，HH:MM、結束需晚於開始）、公休日；**移除主題顏色欄位**（外觀歸店鋪設定）。首次開通（`setup_completed=false`）儲存後會一併設為 `setup_completed=true`、`onboarding_status='active'`、`is_active=true`、`onboarded_at` 並導向完整 `/admin`；已開通店家可再進來編輯基本資料，儲存後留在原頁顯示成功提示，不再被導回 `/admin`。動作會 `updateTag('shop-settings')`＋`updateTag('shop-settings:{shopId}')`＋revalidate。
+- **店鋪設定 `/admin/settings`**：頁面改名「店鋪設定」，保留商品、外觀（主題色／Logo／表頭背景）、旺季、候補與訂金、儲值方案、Email 通知、即時預覽；原本基本資料、營業資訊與 LINE 連線區塊移除。新增「回客設定」卡片收納 `return_visit_days`（久未回店天數），快速導覽改為商品／外觀／旺季／候補與訂金／儲值方案／回客／通知／預覽。`updateShopSettingsAction` 不再驗證或覆寫 name／phone／address／open_time／close_time／closed_weekdays／contact_email／LINE 欄位，只更新店鋪設定範圍。
+- **LINE 連線改由平台管理**：單店後台完全移除 LINE 連線設定與測試／圖文選單上傳 UI；舊 `/api/admin/line-connection/test`、`/api/admin/line-connection/rich-menu` 已刪除（回 404）。平台總覽店家卡片新增「LINE 連線」按鈕，進入 `/platform/shops/[shopId]/line`（毛玻璃「LINE 連線」頁）：平台最高管理員可編輯官方帳號 ID、Messaging API Access Token（留空不變更，`encryptSecret` AES-256-GCM 加密入庫、只顯示末碼）、測試連線、上傳 2500×1686 圖文選單；API 改為 `/api/platform/line-connection/test` 與 `/api/platform/line-connection/rich-menu`，一律驗平台 session 且以 request 的 `shopId` 為範圍（未登入回 401）。
+- **驗證**：`npm run build`、`npm run lint`、`npx tsc --noEmit` 全數通過；production 站（第 3413 埠）Headless Chrome 截圖自檢 `.screenshots/m63/01-platform-dashboard.png`～`05-admin-settings-return.png`：平台總覽含 LINE 連線按鈕、平台 LINE 連線頁（OA／Token 遮罩／測試／圖文選單）、店鋪開通頁（兩分頁、基本資料必填、無顏色與 LINE 欄位）、店鋪設定頁（無基本資料與 LINE 欄位、含回客設定），皆為毛玻璃；另以請求實測未登入平台 LINE API 回 401、舊單店 LINE API 回 404、未登入 `/admin/setup` 307 導向登入。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -846,6 +852,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M63 店家設定拆分：`/admin/setup` 改為店鋪開通（店名／電話／地址／營業時間等基本資料，開通必填，已開通可回來編輯），`/admin/settings` 改為店鋪設定（外觀、訂金、通知、付款、回客等其他設定），兩頁以毛玻璃分頁切換；LINE 連線與圖文選單管理從單店後台移到平台 `/platform/shops/[shopId]/line`，舊單店 LINE API 已移除；build／lint／tsc 與 5 張截圖自檢通過，詳細見 M63 段落。
 - M62 平台開通層：新增平台最高管理員專用 `/platform`（獨立 session、與單店後台分離）、加密 LINE 憑證開通表單與一次性金鑰（只寄金鑰＋登入連結）、客戶 `/onboard` LINE 登入＋加好友檢查＋輸入金鑰、新店家 `/admin/setup` 首次填店家資料（無官帳欄位）完成後進完整 `/admin`；平台檢視別店後台預設唯讀、可啟用編輯，自己店主可直接編輯；全頁毛玻璃；migration `20261229_0031_platform_onboarding.sql` 附 SQL 且待套用（清理與重跑步驟見 M62 段落）；tsc／lint／build 與 7 張截圖自檢通過，完整端到端待套用 migration 後補驗。
 - M61.1 首頁瀑布流間距調整：膠囊列（含標籤列）與第一排作品卡之間由 16px 改為 8px（實測 8.2px），保留少量空氣；lint／build 與截圖自檢通過。
 - M61 首頁瀑布流間距：分類膠囊列（含標籤列）與第一排作品卡之間增加 16px 空氣（實測 16.2px），不再貼死；lint／build 與截圖自檢通過。
