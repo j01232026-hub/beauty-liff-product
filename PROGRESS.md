@@ -915,6 +915,29 @@
   - 截圖：`.screenshots/m68/01-platform-collapsed.png`（初始清單＋開通按鈕）、`02-platform-expanded.png`（展開表單）。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M69 平台開通補 LINE Webhook URL 與接收端點
+- **每店自動生成 Webhook URL**：新增 `src/lib/line-webhook.ts`，`buildShopWebhookUrl(shopId)` 產生 `https://beauty-liff-product.vercel.app/api/line/webhook?shop={shopId}`（可用 `NEXT_PUBLIC_APP_URL` 覆寫 base；預設正式站網址）；網址由 shopId 推導，開通新店後自動有專屬 URL，無需另存欄位。
+- **平台卡片與 LINE 連線頁 UI**：
+  - 新增共用毛玻璃元件 `src/app/platform/(protected)/webhook-url-box.tsx`（`WebhookUrlBox`）：顯示「LINE Webhook URL」、完整 mono 網址（可選取、自動換行）、「複製 URL」按鈕（點擊變「已複製」約 2.2 秒，支援 `navigator.clipboard` 與 `execCommand('copy')` fallback），以及說明「請貼到 LINE Developers Console 該店 Messaging API channel 的 Webhook URL，並開啟『Use webhook』。」。
+  - 平台卡片（`shop-card.tsx`）在詳情與已綁定區塊間加入 Webhook URL 區塊；LINE 連線頁（`line/page.tsx` → `line-form.tsx`）在頁首官方帳號資訊後加入同元件，兩處字體 ≥15px、複製按鈕高度 ≥44px、維持毛玻璃奶茶色。
+- **Webhook 接收端點**：新增 `src/app/api/line/webhook/route.ts`（`POST /api/line/webhook?shop={shopId}`）：
+  - 驗證 query shop、查 `shops.line_channel_secret_enc` 並用 `decryptSecret` 解密；以 Node `crypto` HMAC-SHA256（raw body）＋ `timingSafeEqual` 驗證 `x-line-signature`；缺 shop 400、找不到店 404、缺 secret 400、簽章錯誤 401。
+  - 驗章成功解析 `events`、以結構化 log `[line/webhook] {"shopId","step":"event_received","verified":true,"eventCount":N,"events":[...]}` 記錄事件摘要（type/mode/timestamp/webhookEventId/replyTokenPresent/source/message，訊息文字截斷 200 字；不記錄 replyToken 值），回 HTTP 200 `{ ok:true, verified:true, eventCount }`；空 events（LINE Verify 按鈕）也回 200。**先不做客服回覆**。
+- **驗證**：
+  - 本機 production 建立臨時測試店（uuid `6390454c-...`，加密 channel secret）測試後刪除（DB 現僅存正式店家，DELETE 204）：
+    - 有效簽章 message event → **200** `{"ok":true,"verified":true,"eventCount":1}`；server log 確實記錄事件摘要。
+    - 有效簽章空 events（Verify）→ **200** `eventCount:0`。
+    - 錯誤簽章／缺簽章 → **401**，log `invalid_signature`；缺 shop → **400**；不存在 shop → **404**。
+    - 實際 server log 節錄：
+      ```text
+      [line/webhook] {"shopId":"6390454c-749e-4b5c-aefd-90b64390e54f","step":"event_received","verified":true,"eventCount":1,"events":[{"type":"message","mode":"active","timestamp":1798513593041,"webhookEventId":"evt_m69_test","replyTokenPresent":true,"source":{"type":"user","userId":"UtestUser69","groupId":null,"roomId":null},"message":{"id":"msg_m69","type":"text","text":"美業通mini webhook 測試訊息"}}]}
+      [line/webhook] {"shopId":"6390454c-749e-4b5c-aefd-90b64390e54f","step":"event_received","verified":true,"eventCount":0,"events":[]}
+      [line/webhook] {"shopId":"6390454c-749e-4b5c-aefd-90b64390e54f","step":"verify_signature","result":"invalid_signature"}
+      ```
+  - Headless Chrome 390×844 平台頁與 LINE 連線頁：顯示 `https://beauty-liff-product.vercel.app/api/line/webhook?shop=1a3c62ea-7162-481c-b3e7-b8439467351f` 與完整說明；點「複製 URL」按鈕文字變「已複製」，實際讀取剪貼簿內容與 URL 一致；平台頁字體 <15px 數 0、可點擊元件 <44px 數 0、console logs `[]`。
+  - 截圖 `.screenshots/m69/01-platform-card-webhook.png`、`02-platform-copy-feedback.png`、`03-line-page-webhook.png`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -936,6 +959,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M69 平台開通補 Webhook：每店 URL `https://beauty-liff-product.vercel.app/api/line/webhook?shop={shopId}`，平台卡片與 LINE 連線頁顯示網址＋複製按鈕＋LINE Developers Console 設定說明；`POST /api/line/webhook` 驗 `x-line-signature`（HMAC-SHA256/decrypt channel secret）、記錄事件摘要並回 200（不做客服回覆）；簽章/404/400 測試與複製剪貼簿、截圖、build+lint+tsc 全通過，詳見 M69 段落。
 - M68 平台頁 `/platform` 改版完成：標題「美業通mini平台管理」、已開通帳號卡片（共 N 間・待綁定 M 間＋按鈕才展開開通表單）、每店卡片完整欄位與操作、毛玻璃奶茶色、字體 ≥15px／點擊區 ≥44px；截圖自檢與 build+lint+tsc 通過，詳見 M68 段落。
 - M67 `/admin/setup` 存檔改穩定 API Route（`POST /api/admin/setup`）：修正真因「Server Action ID 綁定建置，M66 推了第二次 PROGRESS commit 部署正好落在使用者 10:07 操作窗口」；DB 未更新、錯誤邊界接住即為證據；改 fetch API route 後跨部署 BUILD_ID A→B 舊頁面送出仍 HTTP 200 成功（requestId `6f7b42f0-9496-4039-986f-66b7a9962672`，server log 三步驟）；保留舊 action 過渡相容；細節與 log 見 M67 段落。
 - M66 `/admin/setup` 存檔錯誤：影片確認是瀏覽器端無 digest 的 Next 內建全域錯誤（部署切換窗口的 stale bundle／RSC 導向失敗）；新增後台毛玻璃 `error.tsx`、root `global-error.tsx` 與 stale 錯誤自動重載一次，Server Action 成功改回傳結果由前端整頁導向，不再於 action 內 redirect；本機 production 實測可開可存且無錯誤，部署站驗證詳見 M66 段落（Vercel CLI 無憑證無法讀 Runtime Logs，已如實記錄）。

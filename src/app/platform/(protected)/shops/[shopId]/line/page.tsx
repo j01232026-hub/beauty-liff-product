@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requirePlatform } from "@/lib/platform-auth";
 import { loadLineConnectionPublic } from "@/lib/line-connection-server";
+import { buildShopWebhookUrl } from "@/lib/line-webhook";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import PlatformLineForm from "./line-form";
 import styles from "@/app/platform/platform.module.css";
@@ -84,6 +85,7 @@ export default async function PlatformShopLinePage({
       <PlatformLineForm
         shopId={shop.id}
         shopName={shop.name}
+        webhookUrl={buildShopWebhookUrl(shop.id)}
         initial={lineConnection}
       />
     </div>

@@ -17,6 +17,7 @@ import {
   updatePlatformShopLineAction,
   type PlatformLineState,
 } from "@/app/platform/line-actions";
+import WebhookUrlBox from "@/app/platform/(protected)/webhook-url-box";
 import styles from "@/app/platform/platform.module.css";
 
 type LineConnectionInitial = {
@@ -31,10 +32,12 @@ const INITIAL_STATE: PlatformLineState = { error: null, success: null };
 export default function PlatformLineForm({
   shopId,
   shopName,
+  webhookUrl,
   initial,
 }: {
   shopId: string;
   shopName: string;
+  webhookUrl: string;
   initial: LineConnectionInitial;
 }) {
   const router = useRouter();
@@ -267,6 +270,8 @@ export default function PlatformLineForm({
           {initial.configured ? "Token 已設定" : "Token 未設定"}
         </span>
       </div>
+
+      <WebhookUrlBox url={webhookUrl} />
 
       {initial.migrationMissing && (
         <p className={styles.formError} role="alert">

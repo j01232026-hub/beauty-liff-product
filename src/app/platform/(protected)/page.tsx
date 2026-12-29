@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { requirePlatform } from "@/lib/platform-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { decryptSecret } from "@/lib/secret-crypto";
+import { buildShopWebhookUrl } from "@/lib/line-webhook";
 import PlatformOnboardingForm from "./onboarding-form";
 import PlatformShopCard from "./shop-card";
 import styles from "../platform.module.css";
@@ -210,6 +211,7 @@ export default async function PlatformDashboardPage() {
                   keyLabel,
                   bound: bound.bound,
                   boundInfo: bound.text,
+                  webhookUrl: buildShopWebhookUrl(shop.id),
                 }}
               />
             );

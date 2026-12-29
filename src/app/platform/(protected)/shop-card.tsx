@@ -10,6 +10,7 @@ import {
   updateShopDetailsAction,
 } from "../actions";
 import type { OnboardingResult } from "@/lib/platform-types";
+import WebhookUrlBox from "./webhook-url-box";
 import styles from "../platform.module.css";
 
 export type PlatformShopCardData = {
@@ -23,6 +24,7 @@ export type PlatformShopCardData = {
   keyLabel: string | null;
   bound: boolean;
   boundInfo: string;
+  webhookUrl: string;
 };
 
 type ModalKind = "edit" | "delete" | "regen" | null;
@@ -204,6 +206,8 @@ export default function PlatformShopCard({
           </div>
         )}
       </dl>
+
+      <WebhookUrlBox url={shop.webhookUrl} />
 
       {notice && (
         <p className={styles.cardNotice} role="status">
