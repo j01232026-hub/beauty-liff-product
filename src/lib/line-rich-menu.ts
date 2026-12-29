@@ -73,19 +73,31 @@ export const RICH_MENU_TARGETS: RichMenuAreaTarget[] = [
   },
 ];
 
-export function buildLiffUrl(liffId: string, path = "/"): string {
+export function buildLiffUrl(
+  liffId: string,
+  path = "/",
+  shopId?: string,
+): string {
   const id = liffId.trim();
-  const base = `https://liff.line.me/${id}`;
-  if (!path || path === "/") return base;
-  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+  const normalizedPath =
+    !path || path === "/" ? "" : path.startsWith("/") ? path : `/${path}`;
+  const base = `https://liff.line.me/${id}${normalizedPath}`;
+  const cleanShopId = (shopId ?? "").trim();
+  if (!cleanShopId) return base;
+  const query = `shop=${encodeURIComponent(cleanShopId)}`;
+  return base.includes("?") ? `${base}&${query}` : `${base}?${query}`;
 }
 
-export function buildRichMenuAreas(liffId: string, oaId: string) {
+export function buildRichMenuAreas(
+  liffId: string,
+  oaId: string,
+  shopId?: string,
+) {
   return RICH_MENU_TARGETS.map((target) => {
     const uri =
       target.kind === "oaMessage"
         ? buildLineConsultUrl(oaId, "")
-        : buildLiffUrl(liffId, target.path ?? "/");
+        : buildLiffUrl(liffId, target.path ?? "/", shopId);
     if (!uri) {
       throw new Error("無法產生圖文選單連結");
     }
@@ -104,6 +116,7 @@ export function buildRichMenuBody(
   shopName: string,
   liffId: string,
   oaId: string,
+  shopId?: string,
 ) {
   const name = `${shopName.trim() || "店家"} 圖文選單`.slice(0, 300);
   return {
@@ -111,6 +124,6 @@ export function buildRichMenuBody(
     selected: true,
     name,
     chatBarText: "選單",
-    areas: buildRichMenuAreas(liffId, oaId),
+    areas: buildRichMenuAreas(liffId, oaId, shopId),
   };
 }

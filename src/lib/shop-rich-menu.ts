@@ -366,6 +366,7 @@ export async function applyBuiltinRichMenuToShop(
     shopName,
     liffId,
     oaId,
+    shopId,
     image: image.buffer,
     mime: image.mime,
   });
@@ -488,6 +489,7 @@ export async function applyCustomRichMenuToShop(params: {
     shopName,
     liffId,
     oaId,
+    shopId,
     image,
     mime: validation.mime,
   });

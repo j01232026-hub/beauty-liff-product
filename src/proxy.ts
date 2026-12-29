@@ -20,11 +20,53 @@ import {
   getPlatformSessionSecret,
   verifyPlatformSessionToken,
 } from "@/lib/platform-session";
+import {
+  CUSTOMER_SHOP_COOKIE,
+  CUSTOMER_SHOP_COOKIE_MAX_AGE,
+  CUSTOMER_SHOP_HEADER,
+  CUSTOMER_SHOP_SOURCE_HEADER,
+  normalizeShopIdParam,
+} from "@/lib/shop-context-cookie";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();
   const isRead = method === "GET" || method === "HEAD" || method === "OPTIONS";
+
+  // 客人端店家情境：圖文選單連結帶 ?shop=<shopId>，第一次進站寫入 cookie，
+  // 之後所有頁面／API／Server Action 由 cookie 延續同一店家，彼此不串資料。
+  const shopQuery = normalizeShopIdParam(request.nextUrl.searchParams.get("shop"));
+  const shopCookie = normalizeShopIdParam(
+    request.cookies.get(CUSTOMER_SHOP_COOKIE)?.value,
+  );
+  const customerShopId = shopQuery ?? shopCookie ?? null;
+  const shopSource = shopQuery ? "query" : shopCookie ? "cookie" : "default";
+  const customerRequestHeaders = new Headers(request.headers);
+  // 防止外部自行偽造情境 header，一律由 proxy 覆寫
+  customerRequestHeaders.delete(CUSTOMER_SHOP_HEADER);
+  customerRequestHeaders.delete(CUSTOMER_SHOP_SOURCE_HEADER);
+  if (customerShopId) {
+    customerRequestHeaders.set(CUSTOMER_SHOP_HEADER, customerShopId);
+    customerRequestHeaders.set(CUSTOMER_SHOP_SOURCE_HEADER, shopSource);
+  }
+  const isHttps =
+    request.nextUrl.protocol === "https:" ||
+    request.headers.get("x-forwarded-proto") === "https";
+  const nextWithShop = () => {
+    const response = NextResponse.next({
+      request: { headers: customerRequestHeaders },
+    });
+    if (shopQuery) {
+      response.cookies.set(CUSTOMER_SHOP_COOKIE, shopQuery, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isHttps,
+        path: "/",
+        maxAge: CUSTOMER_SHOP_COOKIE_MAX_AGE,
+      });
+    }
+    return response;
+  };
 
   // 平台最高管理員區（與單店 /admin 分開）
   if (pathname === PLATFORM_LOGIN_PATH) {
@@ -50,6 +92,11 @@ export async function proxy(request: NextRequest) {
     return platformAuthed
       ? NextResponse.next()
       : NextResponse.redirect(new URL(PLATFORM_LOGIN_PATH, request.url));
+  }
+
+  // 非 /admin 的客人端頁面、API、Server Action：直接帶著店家情境往下走
+  if (pathname !== "/admin" && !pathname.startsWith("/admin/")) {
+    return nextWithShop();
   }
 
   // 單店後台 /admin
@@ -183,9 +230,6 @@ async function attachAdminShellCookie(
 
 export const config = {
   matcher: [
-    "/admin",
-    "/admin/:path*",
-    "/platform",
-    "/platform/:path*",
+    "/((?!_next/static|_next/image|favicon.ico|logos/|rich-menu/|banners/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|woff2?)$).*)",
   ],
 };

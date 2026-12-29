@@ -192,13 +192,14 @@ export async function createDefaultRichMenu(params: {
   shopName: string;
   liffId: string;
   oaId: string;
+  shopId?: string;
   image: Buffer;
   mime: "image/jpeg" | "image/png";
 }): Promise<
   | { ok: true; richMenuId: string }
   | { ok: false; error: string }
 > {
-  const { token, shopName, liffId, oaId, image, mime } = params;
+  const { token, shopName, liffId, oaId, shopId, image, mime } = params;
   const apiBase = getLineApiBaseUrl();
   const dataApiBase = getLineDataApiBaseUrl();
 
@@ -253,7 +254,7 @@ export async function createDefaultRichMenu(params: {
     }
   }
 
-  const body = buildRichMenuBody(shopName, liffId, oaId);
+  const body = buildRichMenuBody(shopName, liffId, oaId, shopId);
   const createResult = await requestLineApi(
     token,
     `${apiBase}/v2/bot/richmenu`,

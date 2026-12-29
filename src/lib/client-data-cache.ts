@@ -20,6 +20,18 @@ type CacheEntry = {
 const store = new Map<string, CacheEntry>();
 // 每次寫入／強制刷新都會遞增版本；較舊的 in-flight 回應不可覆蓋較新的樂觀更新。
 const versions = new Map<string, number>();
+let activeShopScope: string | null = null;
+
+// 依目前頁面店家（root layout data-shop-id）隔離 client 快取，
+// 避免從歐妮切到生活美學時先顯示上一家店的舊資料。
+function ensureShopScope(): void {
+  if (typeof document === "undefined") return;
+  const scope = document.documentElement.dataset.shopId || "default";
+  if (scope === activeShopScope) return;
+  activeShopScope = scope;
+  store.clear();
+  versions.clear();
+}
 
 function bumpVersion(key: string): number {
   const next = (versions.get(key) ?? 0) + 1;
@@ -28,12 +40,14 @@ function bumpVersion(key: string): number {
 }
 
 export function peekCachedData<T>(key: string): T | null {
+  ensureShopScope();
   const entry = store.get(key);
   if (!entry || entry.data === undefined) return null;
   return entry.data as T;
 }
 
 export function isCachedDataFresh(key: string, maxAgeMs: number): boolean {
+  ensureShopScope();
   const entry = store.get(key);
   return Boolean(
     entry &&
@@ -44,12 +58,14 @@ export function isCachedDataFresh(key: string, maxAgeMs: number): boolean {
 }
 
 export function setCachedData<T>(key: string, data: T): void {
+  ensureShopScope();
   bumpVersion(key);
   store.set(key, { data, at: Date.now() });
 }
 
 // 保留目前畫面可立即使用的資料，但標記為過期，讓下一次背景抓取校正快取。
 export function markCachedDataStale(key: string): void {
+  ensureShopScope();
   bumpVersion(key);
   const entry = store.get(key);
   if (entry?.data !== undefined) {
@@ -60,6 +76,7 @@ export function markCachedDataStale(key: string): void {
 }
 
 export function invalidateCachedData(key: string): void {
+  ensureShopScope();
   bumpVersion(key);
   store.delete(key);
 }
@@ -67,6 +84,7 @@ export function invalidateCachedData(key: string): void {
 export function clearClientDataCache(): void {
   store.clear();
   versions.clear();
+  activeShopScope = null;
 }
 
 export async function fetchJsonWithCache<T>(
@@ -78,6 +96,7 @@ export async function fetchJsonWithCache<T>(
     init?: RequestInit;
   },
 ): Promise<T> {
+  ensureShopScope();
   const maxAgeMs = options?.maxAgeMs ?? 30_000;
   const force = options?.force ?? false;
   const existing = store.get(key);
@@ -136,6 +155,7 @@ export async function fetchJsonWithCache<T>(
 
 export function prefetchJson(key: string, url: string): void {
   if (typeof window === "undefined") return;
+  ensureShopScope();
   void fetchJsonWithCache(key, url).catch(() => {
     // 預載失敗不影響目前頁面，實際進入時會再嘗試
   });

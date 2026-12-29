@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getLineLoginConfig } from "./line-config";
+import { getCurrentShopSettings } from "./shop-settings-server";
 import type { CurrentCustomer } from "./customer-session";
 
 export type LineVerifyFailureReason =
@@ -97,6 +98,12 @@ export function isValidCustomerPhone(value: string): boolean {
 export async function loadActiveShop(
   supabase: SupabaseClient,
 ): Promise<{ id: string; name: string } | null> {
+  // 優先使用目前請求的店家情境（?shop=／cookie／header），避免 LINE 登入
+  // 永遠綁到最早建立的公開店家。
+  const current = await getCurrentShopSettings();
+  if (current?.isActive) {
+    return { id: current.id, name: current.name };
+  }
   const { data, error } = await supabase
     .from("shops")
     .select("id, name")

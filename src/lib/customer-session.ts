@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "./supabase-admin";
+import { resolveCurrentShop } from "./shop-settings-server";
 import { normalizeNotifyPrefs, type NotifyPrefs } from "./notify-prefs";
 
 export const CUSTOMER_SESSION_COOKIE = "nuna_customer_session";
@@ -160,6 +161,12 @@ export const getCurrentCustomer = cache(async (): Promise<CurrentCustomer | null
     secret,
   );
   if (!payload || payload.typ !== "customer" || !payload.cid || !payload.sid) {
+    return null;
+  }
+  // 會員 session 只屬於登入當下的店家；切換到另一店家（例如歐妮 ↔ 生活美學）
+  // 時不可沿用對方會員身分與資料。
+  const currentShop = await resolveCurrentShop();
+  if (currentShop.shop && currentShop.shop.id !== payload.sid) {
     return null;
   }
   const supabase = getSupabaseAdmin();

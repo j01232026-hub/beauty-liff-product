@@ -35,7 +35,7 @@ import {
   daysBetween,
 } from "./return-list";
 import { normalizeNotifyPrefs, type NotifyPrefKey, type NotifyPrefs } from "./notify-prefs";
-import { loadShopSettings } from "./shop-settings";
+import { loadShopSettingsById } from "./shop-settings";
 import {
   expireOverdueWaitlistEntries,
   offerNextWaitlistForReleasedSlot,
@@ -414,7 +414,7 @@ async function dispatchNotificationRow(
   }
 
   const [shop, customer] = await Promise.all([
-    loadShopSettings(supabase),
+    loadShopSettingsById(supabase, row.shop_id),
     row.customer_id
       ? loadCustomerContact(supabase, row.customer_id)
       : Promise.resolve(null),
@@ -930,7 +930,7 @@ export async function scheduleBookingCreatedNotifications(
   try {
     if (!input.customerId) return;
     const [shop, customer] = await Promise.all([
-      loadShopSettings(supabase),
+      loadShopSettingsById(supabase, input.shopId),
       loadCustomerContact(supabase, input.customerId),
     ]);
     if (!shop || shop.id !== input.shopId || !customer) return;
@@ -1029,7 +1029,7 @@ export async function handleAppointmentRescheduled(
 
     if (!input.customerId) return;
     const [shop, customer] = await Promise.all([
-      loadShopSettings(supabase),
+      loadShopSettingsById(supabase, input.shopId),
       loadCustomerContact(supabase, input.customerId),
     ]);
     if (!shop || shop.id !== input.shopId || !customer) return;
@@ -1083,7 +1083,7 @@ export async function scheduleCheckoutNotifications(
   try {
     if (!input.customerId) return;
     const [shop, customer] = await Promise.all([
-      loadShopSettings(supabase),
+      loadShopSettingsById(supabase, input.shopId),
       loadCustomerContact(supabase, input.customerId),
     ]);
     if (!shop || shop.id !== input.shopId || !customer) return;

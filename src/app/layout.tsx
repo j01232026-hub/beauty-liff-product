@@ -13,6 +13,10 @@ import LineAuthProvider from "@/components/line-auth-provider";
 import RouteFeedback from "./route-feedback";
 import "./globals.css";
 
+// 根 layout 需依客人端 ?shop=／cookie 解析目前店家（載入頁、主題、Logo 與 metadata
+// 都要同步），因此允許 blocking dynamic render。
+export const instant = false;
+
 // 後台首屏：在第一次繪製前同步套用目前管理店家的 shell cookie（主題底色、標題），
 // 避免重新整理時先閃公開店家的奶茶色底。
 const ROOT_BOOT_SCRIPT = String.raw`(function(){try{var r=document.documentElement;if(location.pathname.indexOf('/admin')===0){r.setAttribute('data-admin-route','1');var m=document.cookie.match(/(?:^|;\s*)nuna_admin_shell=([^;]+)/);if(m){var s=JSON.parse(decodeURIComponent(m[1]));if(s&&s.themeVars){for(var k in s.themeVars){if(Object.prototype.hasOwnProperty.call(s.themeVars,k)&&/^#[0-9a-fA-F]{6}$/.test(s.themeVars[k])){r.style.setProperty(k,s.themeVars[k]);}}}if(s&&typeof s.bg==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.bg)){r.style.backgroundColor=s.bg;var st=document.createElement('style');st.id='admin-shell-theme';st.textContent='html[data-admin-route="1"],html[data-admin-route="1"] body{background-color:'+s.bg+'!important}';document.head.appendChild(st);}if(s&&typeof s.title==='string'&&s.title){document.title=s.title;}window.__adminShell=s;}}if(sessionStorage.getItem('route_progress_pending')){r.classList.add('route-enter');r.setAttribute('data-skip-initial-loading','1')}}catch(e){}})();`;
@@ -132,6 +136,7 @@ export default async function RootLayout({
   return (
     <html
       lang="zh-Hant"
+      data-shop-id={shop?.id ?? ""}
       suppressHydrationWarning
       style={
         {

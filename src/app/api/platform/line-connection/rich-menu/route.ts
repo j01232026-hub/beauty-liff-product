@@ -125,6 +125,7 @@ export async function POST(request: Request) {
     shopName: String(shop.name),
     liffId,
     oaId,
+    shopId,
     image: buffer,
     mime: imageCheck.mime,
   });

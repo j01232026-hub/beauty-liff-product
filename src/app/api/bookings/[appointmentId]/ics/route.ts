@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { loadShopSettings } from "@/lib/shop-settings";
+import { loadShopSettingsById } from "@/lib/shop-settings";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 function toIcsUtc(dateIso: string): string {
@@ -42,7 +42,7 @@ export async function GET(
   }
 
   const [shop, staffResult] = await Promise.all([
-    loadShopSettings(supabase),
+    loadShopSettingsById(supabase, String(appointment.shop_id ?? "")),
     appointment.staff_id
       ? supabase
           .from("staff_members")

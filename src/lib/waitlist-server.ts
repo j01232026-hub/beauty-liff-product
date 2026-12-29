@@ -13,7 +13,7 @@ import { isEmailConfigured, sendEmail } from "./email";
 import { resolveAppBaseUrl } from "./email-links";
 import { renderWaitlistOfferEmail } from "./email-templates";
 import { enqueueWaitlistClaimLineNotification } from "./line-queue";
-import { loadShopSettings } from "./shop-settings";
+import { loadShopSettingsById } from "./shop-settings";
 
 export type WaitlistEntryRow = {
   id: string;
@@ -292,7 +292,7 @@ async function sendWaitlistOfferEmail(
   },
 ): Promise<void> {
   try {
-    const shop = await loadShopSettings(supabase);
+    const shop = await loadShopSettingsById(supabase, input.shopId);
     if (!shop || shop.id !== input.shopId) return;
 
     const { data: customer } = await supabase

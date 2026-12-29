@@ -15,6 +15,7 @@ import { normalizeProductMode, type ProductMode } from "./products";
 
 export type ShopSettings = {
   id: string;
+  isActive: boolean;
   name: string;
   nameEn: string;
   phone: string;
@@ -111,6 +112,7 @@ function mapRow(row: Row): ShopSettings {
   });
   return {
     id: String(row.id ?? ""),
+    isActive: row.is_active !== false,
     name: text(row.name),
     nameEn: text(row.name_en),
     phone: text(row.phone),
