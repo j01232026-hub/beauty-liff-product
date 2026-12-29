@@ -4,6 +4,7 @@ import {
   ADMIN_CONTEXT_COOKIE,
   ADMIN_CONTEXT_MAX_AGE,
   ADMIN_CONTEXT_PATH,
+  LEGACY_ADMIN_CONTEXT_COOKIE,
   createAdminContextToken,
   verifyAdminContextToken,
 } from "@/lib/admin-context";
@@ -17,7 +18,8 @@ export async function POST(request: Request) {
   const store = await cookies();
   const context = secret
     ? verifyAdminContextToken(
-        store.get(ADMIN_CONTEXT_COOKIE)?.value,
+        store.get(ADMIN_CONTEXT_COOKIE)?.value ??
+          store.get(LEGACY_ADMIN_CONTEXT_COOKIE)?.value,
         secret,
       )
     : null;

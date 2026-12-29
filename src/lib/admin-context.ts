@@ -1,9 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// 這顆 cookie 限定 path=/admin，只會隨 /admin 請求送出，
-// 因此不會影響客人端（/、/services、/me…）的店家設定快取。
-export const ADMIN_CONTEXT_COOKIE = "nuna_admin_context";
-export const ADMIN_CONTEXT_PATH = "/admin";
+// v2 使用 path=/，讓 /admin 頁面與 /api/admin/* API 都能讀到同一個已簽章管理店家情境；
+// 舊版 nuna_admin_context（path=/admin）由 proxy 在後台頁面自動遷移並清除。
+export const ADMIN_CONTEXT_COOKIE = "nuna_admin_context_v2";
+export const LEGACY_ADMIN_CONTEXT_COOKIE = "nuna_admin_context";
+export const ADMIN_CONTEXT_PATH = "/";
+export const LEGACY_ADMIN_CONTEXT_PATH = "/admin";
 export const ADMIN_CONTEXT_MAX_AGE = 60 * 60 * 8;
 
 export type AdminContextPayload = {

@@ -8,7 +8,13 @@ import styles from "./login.module.css";
 
 const initialState: LoginState = { error: null };
 
-export default function LoginForm() {
+export default function LoginForm({
+  shops,
+  defaultShopId,
+}: {
+  shops: { id: string; name: string }[];
+  defaultShopId: string;
+}) {
   const [state, formAction, isPending] = useActionState(
     loginAction,
     initialState,
@@ -39,6 +45,31 @@ export default function LoginForm() {
         loadingRef.current = beginLoading();
       }}
     >
+      {shops.length > 1 ? (
+        <>
+          <label className={styles.label} htmlFor="admin-shop">
+            店家
+          </label>
+          <select
+            id="admin-shop"
+            name="shopId"
+            className={`${styles.input} ${styles.select}`}
+            defaultValue={defaultShopId}
+            required
+          >
+            <option value="" disabled>
+              請選擇要登入的店家
+            </option>
+            {shops.map((shop) => (
+              <option key={shop.id} value={shop.id}>
+                {shop.name}
+              </option>
+            ))}
+          </select>
+        </>
+      ) : shops.length === 1 ? (
+        <input type="hidden" name="shopId" value={shops[0].id} />
+      ) : null}
       <label className={styles.label} htmlFor="admin-code">
         管理密碼
       </label>

@@ -98,21 +98,14 @@ export function isValidCustomerPhone(value: string): boolean {
 export async function loadActiveShop(
   supabase: SupabaseClient,
 ): Promise<{ id: string; name: string } | null> {
-  // 優先使用目前請求的店家情境（?shop=／cookie／header），避免 LINE 登入
-  // 永遠綁到最早建立的公開店家。
+  void supabase;
+  // 一律使用目前請求已解析的店家情境（?shop=／cookie／header）；
+  // 指定到無效店家時 getCurrentShopSettings() 回 null，不再 fallback 最早店家。
   const current = await getCurrentShopSettings();
   if (current?.isActive) {
     return { id: current.id, name: current.name };
   }
-  const { data, error } = await supabase
-    .from("shops")
-    .select("id, name")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error || !data) return null;
-  return { id: String(data.id), name: String(data.name ?? "") };
+  return null;
 }
 
 // 只信任 LINE 官方 verify API 的結果，絕不使用前端傳來的 userId
@@ -361,6 +354,7 @@ async function bindExistingCustomer(
   supabase: SupabaseClient,
   customerId: string,
   input: {
+    shopId: string;
     lineUserId: string;
     displayName: string;
     pictureUrl: string;
@@ -376,6 +370,7 @@ async function bindExistingCustomer(
       updated_at: nowIso,
     })
     .eq("id", customerId)
+    .eq("shop_id", input.shopId)
     .is("line_user_id", null)
     .select(CUSTOMER_SELECT)
     .maybeSingle();
@@ -456,6 +451,7 @@ export async function resolveLineCustomer(
       }
       const target = candidates[0];
       const bindResult = await bindExistingCustomer(supabase, target.id, {
+        shopId: input.shopId,
         lineUserId: input.lineUserId,
         displayName: input.displayName,
         pictureUrl: input.pictureUrl,

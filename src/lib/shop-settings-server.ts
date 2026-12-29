@@ -1,12 +1,9 @@
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { getRequestShopContext } from "./customer-shop-context";
-import { ADMIN_CONTEXT_COOKIE, verifyAdminContextToken } from "./admin-context";
-import {
-  ADMIN_SESSION_COOKIE,
-  readSessionTokenPayload,
-} from "./admin-session";
+import { getAdminAccess } from "./admin-auth";
+import { REQUEST_PATH_HEADER } from "./platform-route";
 import {
   loadShopSettings,
   loadShopSettingsById,
@@ -44,12 +41,13 @@ export const getShopSettingsById = cache(
 export type ResolvedCustomerShop = {
   shop: ShopSettings | null;
   requestedShopId: string | null;
-  source: "query" | "cookie" | "header" | "default" | "fallback_default";
+  source: "query" | "cookie" | "header" | "default" | "invalid";
   resolvedByShopParam: boolean;
 };
 
 // 客人端店家解析：優先 ?shop=／proxy cookie header 指定的 active 店家；
-// 找不到或店家已停用時才退回預設公開店家（最早建立的 active 店家）。
+// 指定了不存在／已停用的店家時一律視為 invalid，不回退任何最早店家；
+// 完全沒有指定店家線索時才使用公開預設店家（/=目前公開入口）。
 // 同一請求內快取並輸出 [shop-resolve] log，方便追蹤是否分辨到正確店家。
 export const resolveCurrentShop = cache(
   async (): Promise<ResolvedCustomerShop> => {
@@ -65,35 +63,33 @@ export const resolveCurrentShop = cache(
         source = context.source;
       } else {
         invalidRequestedShopId = context.requestedShopId;
+        source = "invalid";
       }
-    }
-
-    if (!shop) {
+    } else {
       shop = await loadShopSettingsCached();
-      source = context.requestedShopId ? "fallback_default" : "default";
+      source = "default";
     }
 
-    if (shop) {
-      console.info(
-        "[shop-resolve]",
-        JSON.stringify({
-          event: "resolved",
-          requestedShopId: context.requestedShopId,
-          requestedSource: context.source,
-          invalidRequestedShopId,
-          resolvedShopId: shop.id,
-          resolvedShopName: shop.name,
-          source,
-          valid: Boolean(context.requestedShopId) && invalidRequestedShopId === null,
-        }),
-      );
-    }
+    console.info(
+      "[shop-resolve]",
+      JSON.stringify({
+        event: "resolved",
+        requestedShopId: context.requestedShopId,
+        requestedSource: context.source,
+        invalidRequestedShopId,
+        resolvedShopId: shop?.id ?? null,
+        resolvedShopName: shop?.name ?? null,
+        source,
+        valid: Boolean(context.requestedShopId) && invalidRequestedShopId === null,
+      }),
+    );
 
     return {
       shop,
       requestedShopId: context.requestedShopId,
       source,
-      resolvedByShopParam: Boolean(context.requestedShopId) && invalidRequestedShopId === null,
+      resolvedByShopParam:
+        Boolean(context.requestedShopId) && invalidRequestedShopId === null,
     };
   },
 );
@@ -111,26 +107,43 @@ export async function getShopSettingsCached(): Promise<ShopSettings | null> {
   return getCurrentShopSettings();
 }
 
-// 後台專用：依 /admin 範圍的 admin context cookie 決定目前檢視的店家；
-// owner 管理員＝自己店家，平台最高管理員＝被檢視的別店（預設唯讀）。
-export async function getAdminShopSettings(): Promise<ShopSettings | null> {
-  const secret = process.env.ADMIN_SESSION_SECRET;
-  if (secret) {
-    const cookieStore = await cookies();
-    const context = verifyAdminContextToken(
-      cookieStore.get(ADMIN_CONTEXT_COOKIE)?.value,
-      secret,
-    );
-    if (context?.shopId) {
-      return getShopSettingsById(context.shopId);
+// 後台專用：一律由已驗證的 admin access（平台檢視或 owner context／session shopId）
+// 決定目前店家；找不到 shopId 時回傳 null，絕不回退公開預設或最早建立店家。
+export const getAdminShopSettings = cache(
+  async (): Promise<ShopSettings | null> => {
+    const access = await getAdminAccess();
+    const shopId = access?.shopId ?? null;
+    let pathname: string | null = null;
+    try {
+      pathname = (await headers()).get(REQUEST_PATH_HEADER);
+    } catch {
+      pathname = null;
     }
-    const adminPayload = readSessionTokenPayload(
-      cookieStore.get(ADMIN_SESSION_COOKIE)?.value,
-      secret,
-    );
-    if (adminPayload?.shopId) {
-      return getShopSettingsById(adminPayload.shopId);
+    if (!shopId) {
+      console.warn(
+        "[admin-shop-resolve]",
+        JSON.stringify({
+          event: "missing_shop",
+          pathname,
+          accessMode: access?.mode ?? null,
+          shopId: null,
+        }),
+      );
+      return null;
     }
-  }
-  return getCurrentShopSettings();
-}
+    const shop = await getShopSettingsById(shopId);
+    console.info(
+      "[admin-shop-resolve]",
+      JSON.stringify({
+        event: "resolved",
+        pathname,
+        accessMode: access?.mode ?? null,
+        editable: access?.editable ?? false,
+        shopId,
+        shopName: shop?.name ?? null,
+        found: Boolean(shop),
+      }),
+    );
+    return shop;
+  },
+);

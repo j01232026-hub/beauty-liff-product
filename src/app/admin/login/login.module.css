@@ -48,6 +48,10 @@
   text-align: left;
 }
 
+.select {
+  margin-bottom: 16px;
+}
+
 .label {
   font-size: 15px;
   color: var(--color-cocoa-soft);

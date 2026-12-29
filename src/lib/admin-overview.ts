@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { loadReturnCards } from "./return-list";
-import { getCurrentShopSettings } from "./shop-settings-server";
+import { getShopSettingsById } from "./shop-settings-server";
 import { getSupabaseAdmin } from "./supabase-admin";
 
 export type AdminNavBadgeCounts = {
@@ -23,8 +23,8 @@ export const loadAdminNavBadgeCounts = cache(
     if (!shopId) return EMPTY_ADMIN_NAV_BADGE_COUNTS;
     const supabase = getSupabaseAdmin();
     if (!supabase) return EMPTY_ADMIN_NAV_BADGE_COUNTS;
-    const shop = await getCurrentShopSettings();
-    if (!shop || shop.id !== shopId) return EMPTY_ADMIN_NAV_BADGE_COUNTS;
+    const shop = await getShopSettingsById(shopId);
+    if (!shop) return EMPTY_ADMIN_NAV_BADGE_COUNTS;
 
     const [depositResult, waitlistResult, returnCards, notificationResult] =
       await Promise.all([

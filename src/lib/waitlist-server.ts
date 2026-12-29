@@ -263,6 +263,7 @@ async function getServiceDurationMinutes(
       const { data: staffService } = await supabase
         .from("staff_services")
         .select("duration_minutes")
+        .eq("shop_id", shopId)
         .eq("staff_id", staffId)
         .eq("service_id", serviceId)
         .maybeSingle();
@@ -312,6 +313,7 @@ async function sendWaitlistOfferEmail(
     const { data: service } = await supabase
       .from("services")
       .select("name")
+      .eq("shop_id", input.shopId)
       .eq("id", input.serviceId)
       .maybeSingle();
     const serviceName =
@@ -323,6 +325,7 @@ async function sendWaitlistOfferEmail(
       const { data: staff } = await supabase
         .from("staff_members")
         .select("display_name")
+        .eq("shop_id", input.shopId)
         .eq("id", input.staffId)
         .maybeSingle();
       staffName = String(
@@ -344,6 +347,7 @@ async function sendWaitlistOfferEmail(
     const { data: existing } = await supabase
       .from("notifications")
       .select("id")
+      .eq("shop_id", input.shopId)
       .eq("waitlist_entry_id", input.entryId)
       .eq("kind", "waitlist_offer")
       .maybeSingle();
@@ -374,7 +378,8 @@ async function sendWaitlistOfferEmail(
           error: appUrl.error.slice(0, 500),
           updated_at: new Date().toISOString(),
         })
-        .eq("id", notificationId);
+        .eq("id", notificationId)
+        .eq("shop_id", input.shopId);
       console.error("[waitlist] 未寄出候補通知，保留 pending 待網站網址設定修正", {
         notificationId,
         error: appUrl.error,
@@ -409,7 +414,8 @@ async function sendWaitlistOfferEmail(
           error: null,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", notificationId);
+        .eq("id", notificationId)
+        .eq("shop_id", input.shopId);
     } else if (result.status === "failed") {
       await supabase
         .from("notifications")
@@ -419,7 +425,8 @@ async function sendWaitlistOfferEmail(
           attempts: 1,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", notificationId);
+        .eq("id", notificationId)
+        .eq("shop_id", input.shopId);
     }
   } catch {
     // 寄信失敗不影響候補狀態
@@ -528,6 +535,7 @@ export async function offerNextWaitlistForReleasedSlot(
           .from("waitlist_entries")
           .update({ status: "expired", updated_at: new Date().toISOString() })
           .eq("id", raw.id)
+          .eq("shop_id", input.shopId)
           .eq("status", "waiting");
         continue;
       }
@@ -551,6 +559,7 @@ export async function offerNextWaitlistForReleasedSlot(
           updated_at: new Date().toISOString(),
         })
         .eq("id", raw.id)
+        .eq("shop_id", input.shopId)
         .eq("status", "waiting")
         .select("id");
       if (updateError || !updated || updated.length === 0) continue;
@@ -628,6 +637,7 @@ export async function closeOfferedWaitlistEntry(
     .from("waitlist_entries")
     .update({ status: nextStatus, updated_at: new Date().toISOString() })
     .eq("id", entry.id)
+    .eq("shop_id", entry.shop_id)
     .eq("status", "offered")
     .select("id");
   if (error || !updated || updated.length === 0) {
@@ -675,6 +685,7 @@ export async function findFreeSlotForWaitlistEntry(
         supabase
           .from("staff_services")
           .select("staff_id")
+          .eq("shop_id", shop.id)
           .eq("service_id", entry.service_id),
       ]);
       const activeIds = new Set(
@@ -735,6 +746,7 @@ export async function findFreeSlotForWaitlistEntry(
       const { data: workingRows } = await supabase
         .from("staff_working_hours")
         .select("start_time, end_time, is_working")
+        .eq("shop_id", shop.id)
         .eq("staff_id", staffId)
         .eq("weekday", parsedDate.weekday);
       const working = (workingRows ?? []) as {
@@ -856,6 +868,7 @@ export async function manualOfferWaitlistEntry(
       updated_at: new Date().toISOString(),
     })
     .eq("id", entry.id)
+    .eq("shop_id", entry.shop_id)
     .eq("status", "waiting")
     .select("id");
   if (error || !updated || updated.length === 0) {

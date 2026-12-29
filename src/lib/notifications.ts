@@ -161,12 +161,14 @@ type CustomerContact = {
 
 async function loadCustomerContact(
   supabase: SupabaseClient,
+  shopId: string,
   customerId: string,
 ): Promise<CustomerContact | null> {
   const extended = await supabase
     .from("customers")
     .select("name, email, notify_prefs")
     .eq("id", customerId)
+    .eq("shop_id", shopId)
     .maybeSingle();
   let row: Record<string, unknown> | null = null;
   if (!extended.error) {
@@ -177,6 +179,7 @@ async function loadCustomerContact(
       .from("customers")
       .select("name, email")
       .eq("id", customerId)
+      .eq("shop_id", shopId)
       .maybeSingle();
     if (fallback.error || !fallback.data) return null;
     row = fallback.data as Record<string, unknown>;
@@ -285,12 +288,14 @@ type AppointmentContext = {
 
 async function loadAppointmentContext(
   supabase: SupabaseClient,
+  shopId: string,
   appointmentId: string,
 ): Promise<AppointmentContext | null> {
   const { data, error } = await supabase
     .from("appointments")
     .select("id, service_name, service_id, staff_id, starts_at, ends_at, status")
     .eq("id", appointmentId)
+    .eq("shop_id", shopId)
     .maybeSingle();
   if (error || !data) return null;
   const row = data as {
@@ -309,6 +314,7 @@ async function loadAppointmentContext(
       .from("staff_members")
       .select("display_name")
       .eq("id", row.staff_id)
+      .eq("shop_id", shopId)
       .maybeSingle();
     if (staff) {
       staffName = String((staff as { display_name?: string }).display_name ?? "");
@@ -370,7 +376,7 @@ async function dispatchNotificationRow(
 
     if (REMINDER_KINDS.includes(kind)) {
       const reminderAppointment = row.appointment_id
-        ? await loadAppointmentContext(supabase, row.appointment_id)
+        ? await loadAppointmentContext(supabase, row.shop_id, row.appointment_id)
         : null;
       if (!reminderAppointment) {
         await markCancelled(supabase, row.id, "找不到預約資料");
@@ -416,7 +422,7 @@ async function dispatchNotificationRow(
   const [shop, customer] = await Promise.all([
     loadShopSettingsById(supabase, row.shop_id),
     row.customer_id
-      ? loadCustomerContact(supabase, row.customer_id)
+      ? loadCustomerContact(supabase, row.shop_id, row.customer_id)
       : Promise.resolve(null),
   ]);
 
@@ -479,7 +485,11 @@ async function dispatchNotificationRow(
       await markCancelled(supabase, row.id, "缺少預約資料");
       return "cancelled";
     }
-    const appointment = await loadAppointmentContext(supabase, row.appointment_id);
+    const appointment = await loadAppointmentContext(
+      supabase,
+      row.shop_id,
+      row.appointment_id,
+    );
     if (!appointment) {
       await markCancelled(supabase, row.id, "找不到預約資料");
       return "cancelled";
@@ -931,7 +941,7 @@ export async function scheduleBookingCreatedNotifications(
     if (!input.customerId) return;
     const [shop, customer] = await Promise.all([
       loadShopSettingsById(supabase, input.shopId),
-      loadCustomerContact(supabase, input.customerId),
+      loadCustomerContact(supabase, input.shopId, input.customerId),
     ]);
     if (!shop || shop.id !== input.shopId || !customer) return;
     const { confirmationNotificationId } =
@@ -979,7 +989,7 @@ export async function handleAppointmentCancelled(
       .in("kind", REMINDER_KINDS);
 
     if (!input.customerId) return;
-    const customer = await loadCustomerContact(supabase, input.customerId);
+    const customer = await loadCustomerContact(supabase, input.shopId, input.customerId);
     if (!customer) return;
 
     const inserted = await insertNotificationRows(supabase, [
@@ -1030,7 +1040,7 @@ export async function handleAppointmentRescheduled(
     if (!input.customerId) return;
     const [shop, customer] = await Promise.all([
       loadShopSettingsById(supabase, input.shopId),
-      loadCustomerContact(supabase, input.customerId),
+      loadCustomerContact(supabase, input.shopId, input.customerId),
     ]);
     if (!shop || shop.id !== input.shopId || !customer) return;
 
@@ -1084,7 +1094,7 @@ export async function scheduleCheckoutNotifications(
     if (!input.customerId) return;
     const [shop, customer] = await Promise.all([
       loadShopSettingsById(supabase, input.shopId),
-      loadCustomerContact(supabase, input.customerId),
+      loadCustomerContact(supabase, input.shopId, input.customerId),
     ]);
     if (!shop || shop.id !== input.shopId || !customer) return;
 
@@ -1152,7 +1162,7 @@ export async function scheduleWalletChangeNotification(
 ): Promise<void> {
   try {
     if (!input.customerId || input.changes.length === 0) return;
-    const customer = await loadCustomerContact(supabase, input.customerId);
+    const customer = await loadCustomerContact(supabase, input.shopId, input.customerId);
     if (!customer) return;
 
     const inserted = await insertNotificationRows(supabase, [
@@ -1267,6 +1277,7 @@ export async function scheduleEntitlementExpiryNotifications(
       const { data: customers, error: customersError } = await supabase
         .from("customers")
         .select("id, email")
+        .eq("shop_id", rawShop.id)
         .in("id", customerIds);
       if (customersError || !customers) continue;
 
@@ -1289,6 +1300,7 @@ export async function scheduleEntitlementExpiryNotifications(
         const { data: existing } = await supabase
           .from("notifications")
           .select("id")
+          .eq("shop_id", rawShop.id)
           .eq("entitlement_id", entitlement.id)
           .eq("kind", "entitlement_expiry")
           .maybeSingle();
@@ -1346,7 +1358,7 @@ export async function scheduleDepositNotification(
 ): Promise<void> {
   if (!input.customerId) return;
   try {
-    const contact = await loadCustomerContact(supabase, input.customerId);
+    const contact = await loadCustomerContact(supabase, input.shopId, input.customerId);
     if (!contact) return;
     const inserted = await insertNotificationRows(supabase, [
       {

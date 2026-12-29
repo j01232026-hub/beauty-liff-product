@@ -484,11 +484,13 @@ export async function updateServiceAction(
 // 預留：未來建立預約資料表後，改為檢查該服務是否有預約歷史；有紀錄時只能停用不可刪除
 async function checkAppointmentHistory(
   supabase: SupabaseClient,
+  shopId: string,
   serviceId: string,
 ): Promise<"none" | "has" | "unknown"> {
   const { count, error } = await supabase
     .from("appointments")
     .select("id", { count: "exact", head: true })
+    .eq("shop_id", shopId)
     .eq("service_id", serviceId);
 
   if (error) {
@@ -545,7 +547,7 @@ export async function deleteServiceAction(formData: FormData): Promise<void> {
     );
   }
 
-  const history = await checkAppointmentHistory(supabase, serviceId);
+  const history = await checkAppointmentHistory(supabase, shopId, serviceId);
   if (history === "has") {
     redirectToList(
       "error",

@@ -63,8 +63,8 @@ export async function POST(request: Request) {
       return json({ error: "目前為平台唯讀檢視，無法修改店鋪開通資料。" }, 403);
     }
 
-    // 單店密碼登入的舊 session 沒有 shopId，fallback 目前後台店家（主店家）
-    const settings = access.shopId ? null : await getAdminShopSettings();
+    // 一律使用已驗證的後台店家；找不到時回錯，不回退公開預設店家。
+    const settings = await getAdminShopSettings();
     const shopId = access.shopId ?? settings?.id ?? null;
     if (!shopId) {
       logError(requestId, { step: "resolve_shop", accessMode: access.mode });

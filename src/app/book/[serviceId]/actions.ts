@@ -62,7 +62,8 @@ async function upsertCustomerAfterLookup(
         email: nextEmail,
         updated_at: input.nowIso,
       })
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .eq("shop_id", input.shopId);
     if (updateError) {
       console.error("[create-booking] 客人資料更新失敗", {
         customerId: existing.id,

@@ -84,18 +84,21 @@ export default async function AdminWaitlistPage() {
       ? supabase
           .from("customers")
           .select("id, name, phone")
+          .eq("shop_id", shop.id)
           .in("id", customerIds)
       : Promise.resolve({ data: [], error: null }),
     serviceIds.length > 0
       ? supabase
           .from("services")
           .select("id, name, duration_minutes")
+          .eq("shop_id", shop.id)
           .in("id", serviceIds)
       : Promise.resolve({ data: [], error: null }),
     staffIds.length > 0
       ? supabase
           .from("staff_members")
           .select("id, display_name")
+          .eq("shop_id", shop.id)
           .in("id", staffIds)
       : Promise.resolve({ data: [], error: null }),
   ]);

@@ -166,7 +166,7 @@ export const getCurrentCustomer = cache(async (): Promise<CurrentCustomer | null
   // 會員 session 只屬於登入當下的店家；切換到另一店家（例如歐妮 ↔ 生活美學）
   // 時不可沿用對方會員身分與資料。
   const currentShop = await resolveCurrentShop();
-  if (currentShop.shop && currentShop.shop.id !== payload.sid) {
+  if (!currentShop.shop || currentShop.shop.id !== payload.sid) {
     return null;
   }
   const supabase = getSupabaseAdmin();

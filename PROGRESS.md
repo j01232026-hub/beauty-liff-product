@@ -1245,6 +1245,36 @@
   - 按「取消重選」後：overlay 數量 0、徽章回到「目前：內建・乾燥玫瑰」、按鈕只剩「選擇自己的圖」與「套用內建圖文選單」，確認按鈕消失，未送出上傳。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M87 全站多店隔離：修歐妮後台串生活美學、表頭閃錯店與跨店 fallback
+- **根源（4 個疊加問題）**：
+  1. `getAdminShopSettings()` 在沒有 admin context／session `shopId` 時呼叫 `getCurrentShopSettings()`，而客人端預設解析是最早建立的 active 店家（生活美學），因此後台頁面／Server Action 全可能讀到生活資料。
+  2. `/api/admin/reports/commission`、`/api/admin/reports/revenue` 直接用 `getCurrentShopSettings()` 決定 `shopId`（且只認寫入權限 `isAdminAuthenticated()`，平台唯讀檢視會被擋或落預設）；admin context cookie 原 path 為 `/admin`，`/api/admin/*` 請求根本帶不到，只能靠殘留 owner session 或公開預設 Life。
+  3. `getAdminAccess()` 把 owner session 放在平台檢視之前；admin 登入建立的 session 沒有 `shopId` 並刪掉 context；`loadAdminNavBadgeCounts(shopId)` 用 `getCurrentShopSettings()` 比對 `shopId`，歐妮 badge 直接回空。
+  4. 根 layout 在 `/admin` 首屏仍用 `getCurrentShopSettings()`（Life）決定 `<title>`／主題／載入畫面，之後 admin layout 才切回歐妮 → 表頭／載入頁先閃生活美學。
+  另：客人端指定無效 `?shop=` 原本 fallback 最早店家 Life；`line-auth-server.loadActiveShop` 也有最早店家 fallback；customer session 在解析不到店家時仍接受舊 payload；數個子查詢（calendar customers/services、deposits customers、waitlist customers/services/staff、services appointment count、book customer update、notifications customer/appointment/staff、waitlist staff_services/working hours 等）未帶 `shop_id`。
+- **修法**：
+  - `shop-settings-server.ts`：`getAdminShopSettings()` 改為只用 `getAdminAccess()` 的已驗證 `shopId`，找不到回 `null` 並輸出 `[admin-shop-resolve] missing_shop` log，**完全移除公開預設 fallback**；`resolveCurrentShop()` 對無效 `?shop=`／cookie 回 `shop:null, source:"invalid"`，不再退 Life，log 記錄 `resolvedShopId:null, valid:false`。
+  - `admin-auth.ts`：平台檢視（需平台 session）優先於殘留 owner session；owner 只接受已簽章 owner context `shopId` 或 session `shopId`，不回退最早店家。
+  - `admin-context.ts`：新 cookie `nuna_admin_context_v2`、path `/`（舊 `nuna_admin_context` path `/admin` 只作讀取相容，proxy 在後台頁面遷移成 v2 並清舊 cookie）；同步更新平台 admin-view enter/edit/readonly/exit、onboard、login、proxy、admin-auth。
+  - `proxy.ts`＋`platform-route.ts`：新增 `x-nuna-admin-route`／`x-nuna-admin-shop-id`／`x-nuna-request-path`（清除外部偽造）；`/admin` 與 `/api/admin/*` 都由已驗證 context/session 解析同一個管理店家；平台唯讀在 `/api/admin/*` 也擋寫入；admin shell cookie 不再 fallback 最早店家，無管理店家時清除 shell。
+  - `layout.tsx`：admin 路由依 proxy 注入的已驗證店家直接 `getShopSettingsById()` 產生首屏 `<title>`、主題、`data-shop-id`、`data-admin-route`、載入畫面（無店家時顯示中性「管理後台」，不讀 Life）；平台路由維持固定奶茶可可。
+  - `admin/login`：新增店家下拉選單（多間 active 店時必選，預設依 `?shop=`／context／cookie），登入 session 寫入 `shopId` 並設定 owner context v2 path `/` + 清除舊 path cookie；找不到所選店家／多店未選時回錯，不 fallback。
+  - `admin-overview.ts`：nav badge 改用 `getShopSettingsById(shopId)`，不再比對公開目前店家。
+  - `api/admin/reports/commission`、`revenue`：改用 `getAdminAccess()`（允許平台唯讀）＋ `getAdminShopSettings()`，找不到回 403，新增 `[admin-api/commission]`／`[admin-api/revenue]` log（含 shopId、shopName、accessMode）。
+  - `api/admin/setup`：只接受已驗證管理店家，不再 fallback 公開店家。
+  - 客人端：`line-auth-server.loadActiveShop` 只用目前請求店家；`customer-session` 在店家無效時回 null；`book/[serviceId]/actions` customer update 加 `shop_id`；補齊 calendar／deposits／waitlist／services／notifications／waitlist-server 等查詢的 `shop_id` 條件（含 appointments、customers、services、staff_members、staff_services、staff_working_hours、notifications、waitlist_entries、deposit ledger 刪除等）。
+- **驗證（本機 production build + 真實 Supabase，LINE API 指向 mock；截圖 `.screenshots/m87/`）**：
+  - **模擬真實歐妮情境**：平台 session＋舊版 `nuna_admin_context`（path `/admin`, mode platform, shopId 歐妮, edit:false）＋殘留無 shopId 的 `nuna_admin_session`。首次載入即自動遷移出 `nuna_admin_context_v2`（path `/`）。
+  - **16 個後台功能頁（總覽、行事曆/預約、客人/錢包、結帳日報、營收、抽成、抽成設定、回客、訂金、候補、通知、作品、商品、服務、人員、綠界交易）全部 200，`data-shop-id` 全是歐妮 id，brand `#5c3640`，頁面文字無「生活美學」「思容」「林怡君」「2,930／848」且顯示空狀態／0 筆；截圖 `onni-*.png`（16 張）。**
+  - **16 頁初始 HTML（不跑 JS）全部**：`<title>` 含「歐妮美學 … 管理後台」、`data-shop-id` 為歐妮、`data-admin-route="1"`、不含生活美學字樣與 Life shop id → 表頭／載入頁不再閃生活美學。
+  - **生活美學 owner（16 頁）**：全部 200 且 `data-shop-id` 為 Life，原資料保留：客人 15 位（林怡君）、抽成報表「思容・店主 業績 NT$ 2,930／抽成 NT$ 848（5 筆）」、營收 NT$ 15,129、行事曆有預約、商品/作品/通知/候補/訂金/回客/綠界交易皆原資料；截圖 `life-*.png`（16 張）。
+  - **API**：歐妮 `GET /api/admin/reports/commission` → 200 `staffList:[]`、無思容/2930/848（log shopId 歐妮、accessMode platform）；生活 `GET /api/admin/reports/commission` → 200 含思容、2,930、848（log shopId Life、accessMode owner）；營收 API 兩店皆 200 各自店家。
+  - **跨店資源**：歐妮上下文直接開生活美學客人 id／預約結帳 id → 頁面不顯示生活資料（無生活美學／思容／林怡君字樣）。
+  - **客人端**：`/?shop=歐妮` → 歐妮 id、有歐妮字樣且無生活美學；`/?shop=生活` → 生活 id；`/?shop=000...` 無效 → 顯示「目前無法載入店家資訊」、`data-shop-id=""`、無生活/歐妮字樣；`/api/home-data?shop=無效` → 500 無資料；log `[shop-resolve]` 顯示 `source:"invalid", resolvedShopId:null, valid:false`；`?shop=歐妮` log valid:true 店家歐妮。
+  - **登入**：`/admin/login?shop=歐妮` 顯示店家選單（生活美學／歐妮美學），登入後 redirect `/admin`、`data-shop-id` 歐妮、brand `#5c3640`，cookie 有 `nuna_admin_session`（shopId 歐妮）＋ `nuna_admin_context_v2` path `/`；不再落到生活美學。
+  - **log 證據**：`[admin-shop-resolve]` 共 45 筆（歐妮 29、生活 24、`missing_shop` 0），例：`{"pathname":"/admin/customers","accessMode":"platform","editable":false,"shopId":"0d5e4bbc-...","shopName":"歐妮美學","found":true}`；`[admin-api/commission]` 例：歐妮 `{"shopId":"0d5e...","shopName":"歐妮美學","accessMode":"platform"}`、生活 `{"shopId":"1a3c...","shopName":"生活美學","accessMode":"owner"}`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1266,6 +1296,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M87 全站多店隔離（緊急）：移除 `getAdminShopSettings` 回退公開最早店家 Life；admin 店別只取已驗證平台/owner context 或 session `shopId`；admin context 升級為 `nuna_admin_context_v2` path `/`（舊 path `/admin` 自動遷移），`/api/admin/*` 與 `/admin` 共用同一店家並清外部偽造 header；平台檢視優先於殘留 owner session；抽成／營收 API、nav badge、admin login（新增店家選單並寫入 session shopId）、admin 首屏 layout（直接依 header 店家產生 title/theme/載入畫面，不閃 Life）全部修正；客人端無效 shop 回 invalid 不再 fallback Life，並補齊多處子查詢 `shop_id`。已用 16 功能×歐妮（平台唯讀＋舊 session/舊 cookie）全空狀態、16 功能×生活美學原資料、跨店 ID、客人端三情境、登入流程與 log `[admin-shop-resolve]`／`[admin-api/commission]`／`[shop-resolve]` 驗證，截圖 `.screenshots/m87/`，build／lint／tsc 通過。
 - M86 後台圖文選單上傳預覽：選圖後以自製圖為底疊七區 2px 虛線外框、每區標名稱與座標，附七區比例說明文字；確認才按「確認上傳並套用」，可「取消重選」或重新選圖（取消後虛線與確認按鈕消失、回到目前圖）；已用 production build + mock LINE 驗證並截圖 `.screenshots/m86/01-upload-preview-overlay.png`，build／lint／tsc 通過。
 - M85 平台 LINE 連線頁清理：移除 Webhook URL 複製區塊與圖文選單上傳區塊（含已無使用的 `webhook-url-box.tsx`、`/api/platform/line-connection/rich-menu` 與對應 CSS）；保留官方帳號 ID、Token（password）、儲存 LINE 連線、測試連線，已用 production build + mock LINE 驗證頁面乾淨且測試連線成功（截圖 `.screenshots/m85/01-platform-line-clean.png`），build／lint／tsc 通過。
 - M84 平台頁／平台登入固定品牌色：新增 `x-nuna-platform-route`（proxy 注入並清除外部偽造 header）；根 layout 偵測平台路由後不讀店家設定，固定套用美業通 mini 奶茶可可 `#4a372f`／`#c48f88`／`#faf6f2`，標題與載入畫面固定「美業通mini平台管理」，`data-shop-id=""`；店家後台與客人端仍跟隨各店配色（已驗證歐妮後台切鼠尾草綠 `#3f5646` 截圖、客人端 `/?shop=` 同色，並已把歐妮後台還原為測試前乾燥玫瑰 `#5c3640`；平台帶 `nuna_shop=歐妮` cookie 仍奶茶可可），截圖 `.screenshots/m84/`，build／lint／tsc 通過。

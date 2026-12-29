@@ -5,6 +5,10 @@ import {
 } from "@/lib/admin-session";
 import {
   ADMIN_CONTEXT_COOKIE,
+  ADMIN_CONTEXT_MAX_AGE,
+  ADMIN_CONTEXT_PATH,
+  LEGACY_ADMIN_CONTEXT_COOKIE,
+  LEGACY_ADMIN_CONTEXT_PATH,
   verifyAdminContextToken,
 } from "@/lib/admin-context";
 import {
@@ -28,14 +32,32 @@ import {
   normalizeShopIdParam,
 } from "@/lib/shop-context-cookie";
 import {
+  ADMIN_ROUTE_HEADER,
+  ADMIN_SHOP_HEADER,
   PLATFORM_ROUTE_HEADER,
+  REQUEST_PATH_HEADER,
+  isAdminApiPath,
+  isAdminPagePath,
   isPlatformPath,
 } from "@/lib/platform-route";
+
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();
   const isRead = method === "GET" || method === "HEAD" || method === "OPTIONS";
+
+  const sanitizeHeaders = () => {
+    const headers = new Headers(request.headers);
+    // 防止外部自行偽造情境 header，一律由 proxy 覆寫
+    headers.delete(CUSTOMER_SHOP_HEADER);
+    headers.delete(CUSTOMER_SHOP_SOURCE_HEADER);
+    headers.delete(PLATFORM_ROUTE_HEADER);
+    headers.delete(ADMIN_ROUTE_HEADER);
+    headers.delete(ADMIN_SHOP_HEADER);
+    headers.delete(REQUEST_PATH_HEADER);
+    return headers;
+  };
 
   // 客人端店家情境：圖文選單連結帶 ?shop=<shopId>，第一次進站寫入 cookie，
   // 之後所有頁面／API／Server Action 由 cookie 延續同一店家，彼此不串資料。
@@ -45,11 +67,8 @@ export async function proxy(request: NextRequest) {
   );
   const customerShopId = shopQuery ?? shopCookie ?? null;
   const shopSource = shopQuery ? "query" : shopCookie ? "cookie" : "default";
-  const customerRequestHeaders = new Headers(request.headers);
-  // 防止外部自行偽造情境 header，一律由 proxy 覆寫
-  customerRequestHeaders.delete(CUSTOMER_SHOP_HEADER);
-  customerRequestHeaders.delete(CUSTOMER_SHOP_SOURCE_HEADER);
-  customerRequestHeaders.delete(PLATFORM_ROUTE_HEADER);
+  const customerRequestHeaders = sanitizeHeaders();
+  customerRequestHeaders.set(REQUEST_PATH_HEADER, pathname);
   if (customerShopId) {
     customerRequestHeaders.set(CUSTOMER_SHOP_HEADER, customerShopId);
     customerRequestHeaders.set(CUSTOMER_SHOP_SOURCE_HEADER, shopSource);
@@ -75,11 +94,9 @@ export async function proxy(request: NextRequest) {
 
   // 平台最高管理員區（與單店 /admin 分開）
   if (isPlatformPath(pathname)) {
-    const platformHeaders = new Headers(request.headers);
-    platformHeaders.delete(PLATFORM_ROUTE_HEADER);
-    platformHeaders.delete(CUSTOMER_SHOP_HEADER);
-    platformHeaders.delete(CUSTOMER_SHOP_SOURCE_HEADER);
+    const platformHeaders = sanitizeHeaders();
     platformHeaders.set(PLATFORM_ROUTE_HEADER, "1");
+    platformHeaders.set(REQUEST_PATH_HEADER, pathname);
     const nextPlatform = () =>
       NextResponse.next({ request: { headers: platformHeaders } });
     const platformSecret = getPlatformSessionSecret();
@@ -99,17 +116,6 @@ export async function proxy(request: NextRequest) {
       : NextResponse.redirect(new URL(PLATFORM_LOGIN_PATH, request.url));
   }
 
-  // 非 /admin 的客人端頁面、API、Server Action：直接帶著店家情境往下走
-  if (pathname !== "/admin" && !pathname.startsWith("/admin/")) {
-    return nextWithShop();
-  }
-
-  // 單店後台 /admin：不沿用平台固定主題 header（避免外部偽造）
-  const adminRequestHeaders = new Headers(request.headers);
-  adminRequestHeaders.delete(PLATFORM_ROUTE_HEADER);
-  const nextAdmin = () =>
-    NextResponse.next({ request: { headers: adminRequestHeaders } });
-
   const adminSecret = process.env.ADMIN_SESSION_SECRET;
   const adminSession = adminSecret
     ? readSessionTokenPayload(
@@ -118,11 +124,11 @@ export async function proxy(request: NextRequest) {
       )
     : null;
   const adminAuthed = !!adminSession;
+  const adminContextRaw =
+    request.cookies.get(ADMIN_CONTEXT_COOKIE)?.value ??
+    request.cookies.get(LEGACY_ADMIN_CONTEXT_COOKIE)?.value;
   const adminContext = adminSecret
-    ? verifyAdminContextToken(
-        request.cookies.get(ADMIN_CONTEXT_COOKIE)?.value,
-        adminSecret,
-      )
+    ? verifyAdminContextToken(adminContextRaw, adminSecret)
     : null;
   const platformSecret = getPlatformSessionSecret();
   const platformAuthed =
@@ -135,11 +141,79 @@ export async function proxy(request: NextRequest) {
     !!adminContext &&
     adminContext.mode === "platform" &&
     platformAuthed;
+  const resolvedAdminShopId = platformView
+    ? adminContext.shopId
+    : (adminSession?.shopId ??
+      (adminSession && adminContext?.mode === "owner"
+        ? adminContext.shopId
+        : null));
+
+  // /api/admin/*：與後台頁面同一套已驗證店家情境（admin context path=/ 後，
+  // API 請求也會帶到同一個簽章 cookie；不再落到客人端預設店家）。
+  if (isAdminApiPath(pathname)) {
+    if (platformView && !adminContext?.edit && !isRead) {
+      return NextResponse.json(
+        { ok: false, error: "目前為平台唯讀檢視，請先啟用編輯。" },
+        { status: 403 },
+      );
+    }
+    const adminApiHeaders = sanitizeHeaders();
+    adminApiHeaders.set(REQUEST_PATH_HEADER, pathname);
+    if (resolvedAdminShopId) {
+      adminApiHeaders.set(ADMIN_SHOP_HEADER, resolvedAdminShopId);
+    }
+    return NextResponse.next({ request: { headers: adminApiHeaders } });
+  }
+
+  // 非 /admin、/api/admin 的客人端頁面、API、Server Action：帶著店家情境往下走
+  if (!isAdminPagePath(pathname)) {
+    return nextWithShop();
+  }
+
+  // 單店後台 /admin：帶入已驗證的管理店家 header，讓根 layout 首屏即使用正確店家，
+  // 不再先渲染公開預設店家造成表頭／載入頁閃錯店。
+  const adminRequestHeaders = sanitizeHeaders();
+  adminRequestHeaders.set(REQUEST_PATH_HEADER, pathname);
+  adminRequestHeaders.set(ADMIN_ROUTE_HEADER, "1");
+  if (resolvedAdminShopId) {
+    adminRequestHeaders.set(ADMIN_SHOP_HEADER, resolvedAdminShopId);
+  }
+  const nextAdmin = () =>
+    NextResponse.next({ request: { headers: adminRequestHeaders } });
+
+  const migrateAdminContextCookie = (response: NextResponse) => {
+    if (!adminContextRaw || !adminContext) return;
+    response.cookies.set(LEGACY_ADMIN_CONTEXT_COOKIE, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isHttps,
+      path: LEGACY_ADMIN_CONTEXT_PATH,
+      maxAge: 0,
+    });
+    response.cookies.set(ADMIN_CONTEXT_COOKIE, adminContextRaw, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isHttps,
+      path: ADMIN_CONTEXT_PATH,
+      maxAge: ADMIN_CONTEXT_MAX_AGE,
+    });
+  };
 
   if (pathname === "/admin/login") {
-    return adminAuthed
-      ? NextResponse.redirect(new URL("/admin", request.url))
-      : nextAdmin();
+    if (adminAuthed) {
+      return NextResponse.redirect(new URL("/admin", request.url));
+    }
+    const response = nextAdmin();
+    // 登入頁不再套用任何殘留店家 shell，避免顯示上一個店家的配色與載入畫面
+    response.cookies.set(ADMIN_SHELL_COOKIE, "", {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: isHttps,
+      path: ADMIN_SHELL_PATH,
+      maxAge: 0,
+    });
+    migrateAdminContextCookie(response);
+    return response;
   }
 
   if (!adminAuthed && !platformView) {
@@ -158,9 +232,8 @@ export async function proxy(request: NextRequest) {
   // 載入畫面（Logo／店名／底色）在首屏就套用正確店家，不先閃公開店家配色。
   if ((method === "GET" || method === "HEAD") && request.headers.get("rsc") !== "1") {
     const response = nextAdmin();
-    const targetShopId =
-      adminContext?.shopId ?? adminSession?.shopId ?? null;
-    await attachAdminShellCookie(response, targetShopId);
+    await attachAdminShellCookie(response, resolvedAdminShopId);
+    migrateAdminContextCookie(response);
     return response;
   }
 
@@ -194,18 +267,18 @@ async function attachAdminShellCookie(
     Accept: "application/json",
   };
   try {
-    let targetShopId = shopId;
-    if (!targetShopId) {
-      const publicRes = await fetch(
-        `${restBase}/shops?select=id&is_active=eq.true&order=created_at.asc&limit=1`,
-        { headers, cache: "no-store" },
-      );
-      if (!publicRes.ok) return;
-      const publicRows = (await publicRes.json()) as { id?: unknown }[];
-      const publicId = publicRows?.[0]?.id;
-      targetShopId = typeof publicId === "string" ? publicId : null;
+    // 沒有已驗證的管理店家時不猜測、不回退最早店家；清掉舊 shell 以免顯示錯店。
+    if (!shopId) {
+      response.cookies.set(ADMIN_SHELL_COOKIE, "", {
+        httpOnly: false,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: ADMIN_SHELL_PATH,
+        maxAge: 0,
+      });
+      return;
     }
-    if (!targetShopId) return;
+    const targetShopId = shopId;
     const shopRes = await fetch(
       `${restBase}/shops?id=eq.${encodeURIComponent(targetShopId)}&select=id,name,name_en,logo_source,logo_url,logo_builtin,theme_color,accent_color,background_color,category_colors&limit=1`,
       { headers, cache: "no-store" },

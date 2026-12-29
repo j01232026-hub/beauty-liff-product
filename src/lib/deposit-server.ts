@@ -293,7 +293,11 @@ export async function waiveAppointmentDeposit(
 
   if (updateError || !updated || updated.length === 0) {
     if (refundLedgerId) {
-      await supabase.from("wallet_ledger").delete().eq("id", refundLedgerId);
+      await supabase
+        .from("wallet_ledger")
+        .delete()
+        .eq("id", refundLedgerId)
+        .eq("shop_id", input.shopId);
     }
     const message = updateError?.message ?? "";
     if (

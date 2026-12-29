@@ -118,6 +118,7 @@ export default async function AdminDepositsPage() {
     const { data: customers } = await supabase
       .from("customers")
       .select("id, email")
+      .eq("shop_id", shop.id)
       .in("id", customerIds);
     for (const customer of customers ?? []) {
       const email = String((customer as { email?: string | null }).email ?? "").trim();

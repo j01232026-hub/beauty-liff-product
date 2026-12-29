@@ -213,6 +213,7 @@ export default async function AdminCalendarPage({
     const { data: customerRows } = await supabase
       .from("customers")
       .select("id, email")
+      .eq("shop_id", shop.id)
       .in("id", appointmentCustomerIds);
     for (const customer of customerRows ?? []) {
       const email = String((customer as { email?: string | null }).email ?? "").trim();
@@ -271,10 +272,12 @@ export default async function AdminCalendarPage({
         supabase
           .from("customers")
           .select("id, name")
+          .eq("shop_id", shop.id)
           .in("id", customerIds),
         supabase
           .from("services")
           .select("id, name, duration_minutes")
+          .eq("shop_id", shop.id)
           .in("id", serviceIds),
       ]);
       const customerNameMap = new Map(

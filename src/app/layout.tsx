@@ -2,13 +2,20 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Suspense, type CSSProperties } from "react";
 import { getCurrentCustomer } from "@/lib/customer-session";
-import { PLATFORM_ROUTE_HEADER } from "@/lib/platform-route";
+import {
+  ADMIN_ROUTE_HEADER,
+  ADMIN_SHOP_HEADER,
+  PLATFORM_ROUTE_HEADER,
+} from "@/lib/platform-route";
 import {
   getLineLoginConfig,
   LINE_LOGIN_DISABLED_MESSAGE,
 } from "@/lib/line-config";
 import { resolveShopLogoUrl } from "@/lib/shop-logo";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import {
+  getCurrentShopSettings,
+  getShopSettingsById,
+} from "@/lib/shop-settings-server";
 import { buildThemeCssVars } from "@/lib/theme";
 import GlobalLoadingProvider from "@/components/global-loading";
 import LineAuthProvider from "@/components/line-auth-provider";
@@ -96,6 +103,18 @@ export async function generateMetadata(): Promise<Metadata> {
       description: "美業通mini平台管理",
     };
   }
+  if (requestHeaders.get(ADMIN_ROUTE_HEADER) === "1") {
+    const adminShopId = requestHeaders.get(ADMIN_SHOP_HEADER)?.trim() || "";
+    const adminShop = adminShopId
+      ? await getShopSettingsById(adminShopId)
+      : null;
+    return {
+      title: adminShop ? `${displayName(adminShop)} 管理後台` : "管理後台",
+      description: adminShop
+        ? `${displayName(adminShop)} 管理後台`
+        : "管理後台",
+    };
+  }
   const shop = await getCurrentShopSettings();
   return {
     title: displayName(shop),
@@ -110,10 +129,21 @@ export default async function RootLayout({
 }) {
   const requestHeaders = await headers();
   const isPlatformRoute = requestHeaders.get(PLATFORM_ROUTE_HEADER) === "1";
-  const shop = isPlatformRoute ? null : await getCurrentShopSettings();
+  const isAdminRoute = requestHeaders.get(ADMIN_ROUTE_HEADER) === "1";
+  const adminShopId = requestHeaders.get(ADMIN_SHOP_HEADER)?.trim() || "";
+  // 平台固定品牌色；後台只依 proxy 注入的已驗證管理店家，不讀公開預設店家。
+  const shop = isPlatformRoute
+    ? null
+    : isAdminRoute
+      ? adminShopId
+        ? await getShopSettingsById(adminShopId)
+        : null
+      : await getCurrentShopSettings();
   const loadingShopName = isPlatformRoute
     ? "美業通mini平台管理"
-    : shop?.name?.trim() || "線上服務";
+    : isAdminRoute && !shop
+      ? "管理後台"
+      : shop?.name?.trim() || "線上服務";
   const loadingFirstChar = isPlatformRoute
     ? "美"
     : Array.from(loadingShopName)[0] ?? "店";
@@ -155,6 +185,7 @@ export default async function RootLayout({
       lang="zh-Hant"
       data-shop-id={isPlatformRoute ? "" : shop?.id ?? ""}
       data-platform-route={isPlatformRoute ? "1" : undefined}
+      data-admin-route={isAdminRoute ? "1" : undefined}
       suppressHydrationWarning
       style={
         {

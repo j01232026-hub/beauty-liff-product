@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { ADMIN_CONTEXT_MAX_AGE, ADMIN_CONTEXT_COOKIE, ADMIN_CONTEXT_PATH, createAdminContextToken } from "@/lib/admin-context";
+import {
+  ADMIN_CONTEXT_MAX_AGE,
+  ADMIN_CONTEXT_COOKIE,
+  ADMIN_CONTEXT_PATH,
+  LEGACY_ADMIN_CONTEXT_COOKIE,
+  LEGACY_ADMIN_CONTEXT_PATH,
+  createAdminContextToken,
+} from "@/lib/admin-context";
 import { isPlatformAuthenticated } from "@/lib/platform-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -42,5 +49,12 @@ export async function POST(request: Request) {
       maxAge: ADMIN_CONTEXT_MAX_AGE,
     },
   );
+  response.cookies.set(LEGACY_ADMIN_CONTEXT_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: LEGACY_ADMIN_CONTEXT_PATH,
+    maxAge: 0,
+  });
   return response;
 }
