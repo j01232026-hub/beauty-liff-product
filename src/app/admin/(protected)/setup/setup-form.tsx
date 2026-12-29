@@ -1,9 +1,7 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import BusyButton from "@/components/busy-button";
-import { completeShopSetupAction } from "./actions";
-import type { ShopSetupState } from "@/lib/platform-types";
 import styles from "./setup.module.css";
 
 type SetupInitial = {
@@ -17,7 +15,12 @@ type SetupInitial = {
   contactEmail: string;
 };
 
-const INITIAL_STATE: ShopSetupState = { error: null };
+type SetupSaveResponse = {
+  ok?: boolean;
+  error?: string;
+  redirectTo?: string;
+  requestId?: string;
+};
 
 const WEEKDAYS = [
   { value: 1, label: "週一" },
@@ -36,11 +39,9 @@ export default function SetupForm({
   initial: SetupInitial;
   onboarding: boolean;
 }) {
-  const [state, action, pending] = useActionState(
-    completeShopSetupAction,
-    INITIAL_STATE,
-  );
-  const redirectTarget = state.ok && state.redirectTo ? state.redirectTo : null;
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [redirectTarget, setRedirectTarget] = useState<string | null>(null);
 
   useEffect(() => {
     if (!redirectTarget) return;
@@ -48,8 +49,66 @@ export default function SetupForm({
     window.location.assign(redirectTarget);
   }, [redirectTarget]);
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting || redirectTarget) return;
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+
+    setError(null);
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/admin/setup", {
+        method: "POST",
+        body: new FormData(form),
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      let data: SetupSaveResponse | null = null;
+      try {
+        data = (await response.json()) as SetupSaveResponse;
+      } catch {
+        data = null;
+      }
+      if (response.status === 401 && data?.redirectTo) {
+        window.location.assign(data.redirectTo);
+        return;
+      }
+      if (!response.ok || !data?.ok) {
+        console.error("[admin/setup] save failed", {
+          status: response.status,
+          requestId: data?.requestId ?? null,
+          error: data?.error ?? null,
+        });
+        setError(
+          data?.error ??
+            `儲存失敗（HTTP ${response.status}），資料尚未更新，請再試一次。`,
+        );
+        setSubmitting(false);
+        return;
+      }
+      if (data.redirectTo) {
+        setRedirectTarget(data.redirectTo);
+        return;
+      }
+      setError("儲存成功但找不到導向頁面，請重新整理頁面。");
+      setSubmitting(false);
+    } catch (requestError) {
+      console.error("[admin/setup] save request failed", requestError);
+      setError("網路連線或伺服器暫時異常，資料尚未儲存，請確認網路後再試一次。");
+      setSubmitting(false);
+    }
+  }
+
+  const busy = submitting || Boolean(redirectTarget);
+
   return (
-    <form action={action} className={styles.form} aria-busy={pending || undefined}>
+    <form
+      onSubmit={handleSubmit}
+      className={styles.form}
+      aria-busy={busy || undefined}
+    >
       <div className={styles.field}>
         <label className={styles.label} htmlFor="setup-name">
           店家名稱 <span className={styles.required}>*</span>
@@ -175,16 +234,16 @@ export default function SetupForm({
         </div>
       </fieldset>
 
-      {state.error && (
+      {error && (
         <p className={styles.error} role="alert">
-          {state.error}
+          {error}
         </p>
       )}
 
       <BusyButton
         type="submit"
         className={styles.submitButton}
-        busy={pending || Boolean(redirectTarget)}
+        busy={busy}
         busyText={redirectTarget ? "已儲存，正在重新整理…" : "處理中…"}
       >
         {onboarding ? "完成開通，進入後台" : "儲存開通資料"}

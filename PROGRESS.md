@@ -866,6 +866,29 @@
   - 驗證後以 service role REST 查詢並還原正式店家原始欄位：`name='帑娜美學'`、`name_en='NUNA STUDIO'`、`phone=NULL`、`contact_email=NULL`、`open_time='10:00:00'`、`close_time='19:00:00'`、`closed_weekdays=[]`、`updated_at='2026-12-23T11:46:09.94+00:00'`，PATCH 回 200 且回傳值確認已還原，其餘欄位（主題色、LINE 加密憑證、付款設定等）未動。
   - 再次記錄 Vercel log 限制：push 後仍無法透過 CLI 取得 Vercel Runtime Logs（無 `VERCEL_TOKEN`、CLI auth.json 為空、`.vercel` 未 link），因此未能附上 Vercel 端堆疊；上述正式站 HTTP/CDP 證據與影片特徵（無 digest 的 client error）為目前可取得之最大證據，若需 Vercel 端 `Failed to find Server Action` 等 log 堆疊，請提供 `VERCEL_TOKEN` 或由 Vercel Dashboard 匯出該時段 log，即可補查。
 
+### M67 `/admin/setup` 存檔改穩定 API Route，修正部署切換導致 action 失效（使用者實機再次失敗）
+- **本次真錯誤證據與根因（修掉 M66 未處理的根本路徑）**：
+  - 使用者 10:07 兩張實機截圖：第一張顯示 M66 新增的毛玻璃「頁面暫時無法載入」錯誤邊界；第二張重新載入後店家名稱回到「帑娜美學」、電話／Email 回到 placeholder，**資料未寫入**。
+  - 立即查 Supabase `shops`：`name='帑娜美學'`、`name_en='NUNA STUDIO'`、`phone=NULL`、`contact_email=NULL`、`updated_at='2026-12-23T11:46:09.94+00:00'`，確認該次 action **完全沒有執行到 DB update**。
+  - 對照 commit 時間：`ad52777`（M66 程式）10:03:14 push、`f0ec0d0`（M66 PROGRESS 驗證紀錄）**10:05:47 push**，Vercel 因此觸發第二次部署，部署完成時間正好落在使用者 10:07 操作期間。也就是：使用者頁面是 M66 版本，但送出時正式站已切到 `f0ec0d0` 的新建置；Next Server Action ID 綁定建置/部署，舊頁面的 action 被新部署拒絕，client 端拋錯被 M66 錯誤邊界接住，因此畫面有錯誤邊界但 DB 沒更新、重新載入資料未存。
+  - M66 只加了錯誤邊界與前端整頁導向，**存檔本體仍是 Server Action**，在部署切換當下仍會失效；且我在首次驗證後又 push 了 PROGRESS commit 造成第二次部署，正好打中使用者的操作窗口，這是流程與架構都要修的地方。
+- **修法（不再依賴 Server Action ID，跨部署可存）**：
+  - 新增穩定路徑 Route Handler `src/app/api/admin/setup/route.ts`（`POST /api/admin/setup`）：與原 action 相同驗證（登入／唯讀檢查／`shopId` fallback 主店家／欄位驗證／`closed_weekdays` 正規化／`setup_completed` 首次開通邏輯），更新 `shops` 後以 `revalidateTag('shop-settings', { expire: 0 })`、`revalidateTag('shop-settings:{shopId}', { expire: 0 })`、`revalidatePath('/admin/setup' | '/admin' | '/')` 立即失效快取，回傳 `{ ok, redirectTo, requestId }`；API 路徑與 request/response 契約不隨建置改變，舊頁面在部署切換後仍可打到新部署的同一個 route。
+  - `src/app/admin/(protected)/setup/setup-form.tsx` 改為 `onSubmit` + `fetch('/api/admin/setup', { method: 'POST', body: new FormData(form) })`；成功才整頁導向，失敗（含網路錯誤、HTTP 4xx/5xx）**留在原頁顯示錯誤，不重整、不丟失已填欄位**；送出期間按鈕保持「處理中…」禁用。
+  - Route Handler 加入結構化 log（不記個資）：`[admin/setup] {"requestId","step":"request_received"}`、`step:"authenticated"`（mode/shopId）、`step:"success"`（elapsedMs），DB/未預期錯誤以 `step:"load_shop"`／`update_shop`／`unhandled` 連同 error name/message/stack `console.error` 輸出，並在 JSON 回傳 `requestId` 方便對照 Vercel Runtime Logs。
+  - 保留舊 `setup/actions.ts` 不動（僅供已開著 M66 之前舊頁面的過渡相容）；M67 新頁面一律走新 API Route。
+- **驗證（含跨部署切換重現原情境）**：
+  - 本機 production 以 `BUILD_ID` A `5pq9ZssDT6n1w6esu9hI9` 開頁填好資料但不送出；關掉舊 server、重新 build 成 BUILD_ID B `AvaOn61tW_3vt3VXp4lvh`、啟動新 server 後，**直接從仍開著的舊頁面按儲存**：
+    - `POST http://127.0.0.1:3418/api/admin/setup` → **HTTP 200**，response body `{"ok":true,"redirectTo":"/admin/setup?type=success&notice=...","requestId":"6f7b42f0-9496-4039-986f-66b7a9962672"}`；送出到成功頁 `1933ms`，無 console error、無錯誤邊界。
+    - 新 server 實際 log：
+      ```text
+      [admin/setup] {"requestId":"6f7b42f0-9496-4039-986f-66b7a9962672","step":"request_received"}
+      [admin/setup] {"requestId":"6f7b42f0-9496-4039-986f-66b7a9962672","step":"authenticated","mode":"owner","editable":true,"shopId":"1a3c62ea-7162-481c-b3e7-b8439467351f"}
+      [admin/setup] {"requestId":"6f7b42f0-9496-4039-986f-66b7a9962672","step":"success","shopId":"1a3c62ea-7162-481c-b3e7-b8439467351f","wasOnboarding":false,"elapsedMs":835}
+      ```
+    - 截圖 `.screenshots/m67/01-old-page-filled.png`、`02-cross-deploy-saved.png`；驗證後已還原正式店家資料（PATCH 200，name/phone/contact_email/open/close/updated_at 原值）。
+  - `npx tsc --noEmit`、`npm run build` 通過（後續於正式站部署後補記正式站 requestId 與截圖）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -887,6 +910,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M67 `/admin/setup` 存檔改穩定 API Route（`POST /api/admin/setup`）：修正真因「Server Action ID 綁定建置，M66 推了第二次 PROGRESS commit 部署正好落在使用者 10:07 操作窗口」；DB 未更新、錯誤邊界接住即為證據；改 fetch API route 後跨部署 BUILD_ID A→B 舊頁面送出仍 HTTP 200 成功（requestId `6f7b42f0-9496-4039-986f-66b7a9962672`，server log 三步驟）；保留舊 action 過渡相容；細節與 log 見 M67 段落。
 - M66 `/admin/setup` 存檔錯誤：影片確認是瀏覽器端無 digest 的 Next 內建全域錯誤（部署切換窗口的 stale bundle／RSC 導向失敗）；新增後台毛玻璃 `error.tsx`、root `global-error.tsx` 與 stale 錯誤自動重載一次，Server Action 成功改回傳結果由前端整頁導向，不再於 action 內 redirect；本機 production 實測可開可存且無錯誤，部署站驗證詳見 M66 段落（Vercel CLI 無憑證無法讀 Runtime Logs，已如實記錄）。
 - M65 修 `/admin/setup`：修正單店密碼登入 session 無 `shopId` 造成無法儲存（fallback `getAdminShopSettings()`），頁面加入店家讀取 try/catch 與公休日／營業時間格式正規化，實際密碼登入可開可存並顯示成功提示；build／lint／tsc 與 2 張截圖自檢通過，詳見 M65 段落。
 - M64 平台商店管理：平台商店卡片可編輯店名／收件 Email／啟用停用狀態、重新產生一次性金鑰（作廢舊未使用金鑰並只寄新金鑰＋登入連結）、二次確認刪除商店（永久刪商店＋金鑰＋管理員綁定；其他營業資料不刪，若已有營業資料會被 FK 阻止並提示改用停用）；全部毛玻璃彈窗；build／lint／tsc 與臨時測試店完整流程＋8 張截圖自檢通過，詳見 M64 段落。
