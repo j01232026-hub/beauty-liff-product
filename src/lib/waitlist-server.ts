@@ -4,6 +4,7 @@ import {
   formatMinutes,
   isoToTaipeiParts,
   parseDateString,
+  resolveShopWorkingRange,
   taipeiDayRange,
   taipeiLocalToIso,
   timeToMinutes,
@@ -745,16 +746,32 @@ export async function findFreeSlotForWaitlistEntry(
 
       const { data: workingRows } = await supabase
         .from("staff_working_hours")
-        .select("start_time, end_time, is_working")
+        .select("weekday, start_time, end_time, is_working")
         .eq("shop_id", shop.id)
-        .eq("staff_id", staffId)
-        .eq("weekday", parsedDate.weekday);
+        .eq("staff_id", staffId);
       const working = (workingRows ?? []) as {
+        weekday: number;
         start_time: string;
         end_time: string;
         is_working: boolean;
       }[];
-      const activeHours = working.find((row) => row.is_working);
+      let activeHours =
+        working.find(
+          (row) =>
+            Number(row.weekday) === parsedDate.weekday && row.is_working,
+        ) ?? null;
+      if (!activeHours && working.length === 0) {
+        const defaultShift = resolveShopWorkingRange(
+          shop.openTime,
+          shop.closeTime,
+        );
+        activeHours = {
+          weekday: parsedDate.weekday,
+          start_time: defaultShift.start,
+          end_time: defaultShift.end,
+          is_working: true,
+        };
+      }
       if (!activeHours) continue;
       const shiftStart = timeToMinutes(activeHours.start_time.slice(0, 5));
       const shiftEnd = timeToMinutes(activeHours.end_time.slice(0, 5));

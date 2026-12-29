@@ -1275,6 +1275,24 @@
   - **log 證據**：`[admin-shop-resolve]` 共 45 筆（歐妮 29、生活 24、`missing_shop` 0），例：`{"pathname":"/admin/customers","accessMode":"platform","editable":false,"shopId":"0d5e4bbc-...","shopName":"歐妮美學","found":true}`；`[admin-api/commission]` 例：歐妮 `{"shopId":"0d5e...","shopName":"歐妮美學","accessMode":"platform"}`、生活 `{"shopId":"1a3c...","shopName":"生活美學","accessMode":"owner"}`。
   - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
 
+### M88 公休日星期錯位：補人員預設班表，公休只在所選星期生效
+- **查證（星期計算與時區皆正確）**：
+  - 開通表單 `WEEKDAYS` 值為 `1=週一 … 6=週六、0=週日`，實際查 DB 兩店 `closed_weekdays` 皆為 `[1]`。
+  - `parseDateString("2026-12-29")` 以 UTC 日期計算 `weekday=2`（週二），`todayInTaipei()` 回 `2026-12-29`，無時區或索引錯位。
+  - 真正原因：歐妮人員「思容」於 `2026-12-29T12:12:10Z` 建立後，`createStaffAction` 只寫入 `staff_members`，沒有建立任何 `staff_working_hours`；行事曆 `isClosedDay` 的 `staff.length > 0 && staff.every(!findWorkingHour(...)?isWorking)` 把「完全沒有班表」誤判成全週公休，因此選週一公休時，週二也顯示今日公休；總覽也顯示今日休假；預約／改期／候補等查詢同樣因無班表無法預約。
+- **修法**：
+  - `src/lib/calendar.ts`：新增 `resolveShopWorkingRange()`（讀店家營業時間，無效時回 10:00–19:00）與 `withDefaultWorkingHours()`：僅對「完全沒有任何班表列」的人員，以店家營業時間補齊週日～週六 7 天預設班表（`isWorking: true`）；已有班表者（含刻意排休）不覆蓋。
+  - `src/app/admin/(protected)/calendar/page.tsx`：行事曆載入班表後套用預設班表回填，新增 `[admin-calendar-weekday]` log 記錄 selectedWeekday、星期標籤、closedWeekdays、closedByWeekday、closedByAllStaffOff、filledDefaultStaffIds、defaultShift、hoursSource。
+  - `src/app/admin/(protected)/staff/actions.ts`：`createStaffAction` 新增人員時一併寫入 7 天預設班表（店家開場至收場時間），失敗則刪除剛建立的人員並回錯，另記 `[admin/staff] created with default schedule` log。
+  - `src/app/admin/(protected)/staff/[id]/page.tsx`：尚未有班表列的人員，編輯頁預設顯示店家營業時間且上班，避免一存檔就把全週排成休假。
+  - 同步套用相同預設班表 fallback：`admin/(protected)/page.tsx`（總覽今日班表，log `[admin-overview-hours-fallback]`）、`book/[serviceId]/page.tsx`（log `[book-hours-fallback]`）、`book/[serviceId]/actions.ts`（查全部班表列後回填，log `[create-booking-hours-fallback]`）、`my-bookings/actions.ts`（改期選項與送出，log `[reschedule-options-hours-fallback]`／`[reschedule-hours-fallback]`）、`lib/waitlist-server.ts`（候補找空位）。
+- **驗證（本機 production build + 真實 Supabase，未修改任何 DB 資料；截圖 `.screenshots/m88/`）**：
+  - 歐妮 owner session 開 `/admin/calendar?date=2026-12-28`（週一）：標題「歐妮美學 ONNI STUDIO」、`data-shop-id` 歐妮、`12月28日 星期一`、顯示「今日公休／今天為店家公休日，不提供預約時段」、無人員與空檔；截圖 `monday-closed.png`。
+  - 開 `/admin/calendar?date=2026-12-29`（週二）：`12月29日 星期二`、**不顯示今日公休**、顯示「思容 10:00–20:00・今天 0 筆／接客中」與「空檔・點此新增 10:00–20:00」；截圖 `tuesday-open.png`。
+  - 歐妮 `/admin` 總覽：思容顯示「今天 0 筆・10:00–20:00 接客中」，不再顯示今日休假。
+  - **log 證據（`m88-server.log`）**：週一 `[admin-calendar-weekday]` → `selectedDate:"2026-12-28","selectedWeekday":1,"selectedWeekdayLabel":"一","closedWeekdays":[1],"closedByWeekday":true,"closedByAllStaffOff":false,"workingStaffCount":1,"filledDefaultStaffIds":["c7d0b168-..."],"defaultShift":"10:00–20:00","hoursSource":"shop_default"`；週二 → `selectedDate:"2026-12-29","selectedWeekday":2,"selectedWeekdayLabel":"二","closedByWeekday":false,"closedByAllStaffOff":false,"workingStaffCount":1`；總覽 `[admin-overview-hours-fallback]` → `todayWeekday:2`、`filledStaffIds:["c7d0b168-..."]`。
+  - `npm run build`、`npm run lint`、`npx tsc --noEmit` 全部通過（exit 0）。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1296,6 +1314,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M88 公休日星期錯位：查證星期索引與台北時區計算正確（DB `closed_weekdays=[1]`、週二 `weekday=2`）；真因是新增人員沒有預設班表，行事曆把「無任何班表列」誤判全週公休。已新增 `withDefaultWorkingHours`／`resolveShopWorkingRange`，建立人員時寫入 7 天店家營業時間預設班表，並在行事曆、總覽、人員編輯、客人預約／改期、候補對既有無班表人員做不覆蓋的預設班表回填；歐妮週一截圖公休、週二截圖顯示思容 10:00–20:00 與空檔正常時段，log `[admin-calendar-weekday]` 逐日驗證 weekday 1／2 與 closedByWeekday true／false，截圖 `.screenshots/m88/`，build／lint／tsc 通過。
 - M87 全站多店隔離（緊急）：移除 `getAdminShopSettings` 回退公開最早店家 Life；admin 店別只取已驗證平台/owner context 或 session `shopId`；admin context 升級為 `nuna_admin_context_v2` path `/`（舊 path `/admin` 自動遷移），`/api/admin/*` 與 `/admin` 共用同一店家並清外部偽造 header；平台檢視優先於殘留 owner session；抽成／營收 API、nav badge、admin login（新增店家選單並寫入 session shopId）、admin 首屏 layout（直接依 header 店家產生 title/theme/載入畫面，不閃 Life）全部修正；客人端無效 shop 回 invalid 不再 fallback Life，並補齊多處子查詢 `shop_id`。已用 16 功能×歐妮（平台唯讀＋舊 session/舊 cookie）全空狀態、16 功能×生活美學原資料、跨店 ID、客人端三情境、登入流程與 log `[admin-shop-resolve]`／`[admin-api/commission]`／`[shop-resolve]` 驗證，截圖 `.screenshots/m87/`，build／lint／tsc 通過。
 - M86 後台圖文選單上傳預覽：選圖後以自製圖為底疊七區 2px 虛線外框、每區標名稱與座標，附七區比例說明文字；確認才按「確認上傳並套用」，可「取消重選」或重新選圖（取消後虛線與確認按鈕消失、回到目前圖）；已用 production build + mock LINE 驗證並截圖 `.screenshots/m86/01-upload-preview-overlay.png`，build／lint／tsc 通過。
 - M85 平台 LINE 連線頁清理：移除 Webhook URL 複製區塊與圖文選單上傳區塊（含已無使用的 `webhook-url-box.tsx`、`/api/platform/line-connection/rich-menu` 與對應 CSS）；保留官方帳號 ID、Token（password）、儲存 LINE 連線、測試連線，已用 production build + mock LINE 驗證頁面乾淨且測試連線成功（截圖 `.screenshots/m85/01-platform-line-clean.png`），build／lint／tsc 通過。

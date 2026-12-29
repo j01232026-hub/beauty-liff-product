@@ -1,5 +1,10 @@
 import { connection } from "next/server";
-import { addDays, taipeiLocalToIso, todayInTaipei } from "@/lib/calendar";
+import {
+  addDays,
+  taipeiLocalToIso,
+  todayInTaipei,
+  withDefaultWorkingHours,
+} from "@/lib/calendar";
 import { formatServicePrice } from "@/lib/price-format";
 import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -197,7 +202,7 @@ export default async function BookPage({ params, searchParams }: BookPageProps) 
     return <NoticePage message="目前無法載入預約時段，請稍後再試。" />;
   }
 
-  const hours: BookingWorkingHour[] = ((hoursResult.data ?? []) as {
+  const rawHours: BookingWorkingHour[] = ((hoursResult.data ?? []) as {
     staff_id: string;
     weekday: number;
     start_time: string;
@@ -205,11 +210,29 @@ export default async function BookPage({ params, searchParams }: BookPageProps) 
     is_working: boolean;
   }[]).map((row) => ({
     staffId: row.staff_id,
-    weekday: row.weekday,
+    weekday: Number(row.weekday),
     start: String(row.start_time).slice(0, 5),
     end: String(row.end_time).slice(0, 5),
     isWorking: row.is_working,
   }));
+  const { hours, filledStaffIds } = withDefaultWorkingHours(
+    rawHours,
+    staffIds,
+    shop.openTime,
+    shop.closeTime,
+  );
+  if (filledStaffIds.length > 0) {
+    console.info(
+      "[book-hours-fallback]",
+      JSON.stringify({
+        shopId: shop.id,
+        serviceId,
+        filledStaffIds,
+        shopOpen: shop.openTime,
+        shopClose: shop.closeTime,
+      }),
+    );
+  }
 
   const busy: BookingBusyItem[] = [
     ...((appointmentsResult.data ?? []) as {

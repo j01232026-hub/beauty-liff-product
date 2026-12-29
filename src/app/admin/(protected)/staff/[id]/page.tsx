@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import { resolveShopWorkingRange } from "@/lib/calendar";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import StaffEditForm, {
@@ -212,13 +213,17 @@ export default async function AdminStaffEditPage({
       end: String(row.end_time).slice(0, 5),
     });
   }
+  const defaultShift = resolveShopWorkingRange(
+    settings?.openTime,
+    settings?.closeTime,
+  );
   const hours = Array.from({ length: 7 }, (_, weekday) => {
     const row = hoursByWeekday.get(weekday);
     return {
       weekday,
-      isWorking: row?.isWorking ?? false,
-      start: row?.start ?? "10:00",
-      end: row?.end ?? "19:00",
+      isWorking: row?.isWorking ?? true,
+      start: row?.start ?? defaultShift.start,
+      end: row?.end ?? defaultShift.end,
     };
   });
 

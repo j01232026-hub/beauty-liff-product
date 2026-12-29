@@ -8,6 +8,8 @@ import {
   taipeiLocalToIso,
   timeToMinutes,
   todayInTaipei,
+  withDefaultWorkingHours,
+  type WorkingHourRow,
 } from "@/lib/calendar";
 import { isPeakDate, normalizeDepositStatus } from "@/lib/deposit";
 import { reserveWalletDepositWithBalance } from "@/lib/deposit-server";
@@ -196,8 +198,7 @@ export async function createBookingAction(input: {
       supabase
         .from("staff_working_hours")
         .select("staff_id, weekday, start_time, end_time, is_working")
-        .eq("shop_id", shopId)
-        .eq("weekday", parsedDate.weekday),
+        .eq("shop_id", shopId),
       input.knownCustomerId
         ? Promise.resolve({ data: null, error: null })
         : supabase
@@ -303,15 +304,42 @@ export async function createBookingAction(input: {
         ).getTime()
       : null;
 
-  type HourRow = {
+  const rawHours: WorkingHourRow[] = ((hoursResult.data ?? []) as {
     staff_id: string;
+    weekday: number;
     start_time: string;
     end_time: string;
     is_working: boolean;
-  };
-  const hoursByStaff = new Map<string, HourRow>();
-  for (const row of (hoursResult.data ?? []) as HourRow[]) {
-    hoursByStaff.set(row.staff_id, row);
+  }[]).map((row) => ({
+    staffId: row.staff_id,
+    weekday: Number(row.weekday),
+    start: String(row.start_time).slice(0, 5),
+    end: String(row.end_time).slice(0, 5),
+    isWorking: row.is_working,
+  }));
+  const { hours: effectiveHours, filledStaffIds } = withDefaultWorkingHours(
+    rawHours,
+    candidates.map((candidate) => candidate.id),
+    shop.openTime,
+    shop.closeTime,
+  );
+  if (filledStaffIds.length > 0) {
+    console.info(
+      "[create-booking-hours-fallback]",
+      JSON.stringify({
+        shopId,
+        date: input.date,
+        weekday: parsedDate.weekday,
+        filledStaffIds,
+        shopOpen: shop.openTime,
+        shopClose: shop.closeTime,
+      }),
+    );
+  }
+  const hoursByStaff = new Map<string, WorkingHourRow>();
+  for (const row of effectiveHours) {
+    if (row.weekday !== parsedDate.weekday) continue;
+    hoursByStaff.set(row.staffId, row);
   }
 
   type EligibleCandidate = (typeof candidates)[number] & {
@@ -322,16 +350,12 @@ export async function createBookingAction(input: {
   let sawScheduleRejection = false;
   for (const candidate of candidates) {
     const hourRow = hoursByStaff.get(candidate.id);
-    if (!hourRow || !hourRow.is_working) {
+    if (!hourRow || !hourRow.isWorking) {
       sawScheduleRejection = true;
       continue;
     }
-    const shiftStartMinutes = timeToMinutes(
-      String(hourRow.start_time).slice(0, 5),
-    );
-    const shiftEndMinutes = timeToMinutes(
-      String(hourRow.end_time).slice(0, 5),
-    );
+    const shiftStartMinutes = timeToMinutes(hourRow.start);
+    const shiftEndMinutes = timeToMinutes(hourRow.end);
     if (
       shiftStartMinutes === null ||
       shiftEndMinutes === null ||

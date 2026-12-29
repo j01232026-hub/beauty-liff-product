@@ -202,6 +202,55 @@ export function timeToMinutes(time: string): number | null {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
+export function resolveShopWorkingRange(
+  openTime: string | null | undefined,
+  closeTime: string | null | undefined,
+): { start: string; end: string } {
+  const start = String(openTime ?? "").slice(0, 5);
+  const end = String(closeTime ?? "").slice(0, 5);
+  const startMinutes = timeToMinutes(start);
+  const endMinutes = timeToMinutes(end);
+  if (
+    startMinutes === null ||
+    endMinutes === null ||
+    endMinutes <= startMinutes
+  ) {
+    return { start: "10:00", end: "19:00" };
+  }
+  return { start, end };
+}
+
+// 人員尚未建立任何班表資料時，以店家營業時間作為每週預設班表；
+// 已有班表（含刻意排休）的人員不覆蓋。
+export function withDefaultWorkingHours(
+  hours: WorkingHourRow[],
+  staffIds: string[],
+  openTime: string | null | undefined,
+  closeTime: string | null | undefined,
+): { hours: WorkingHourRow[]; filledStaffIds: string[] } {
+  const staffWithRows = new Set(hours.map((row) => row.staffId));
+  const missingStaffIds = Array.from(new Set(staffIds)).filter(
+    (staffId) => !staffWithRows.has(staffId),
+  );
+  if (missingStaffIds.length === 0) {
+    return { hours, filledStaffIds: [] };
+  }
+  const { start, end } = resolveShopWorkingRange(openTime, closeTime);
+  const filledHours = [...hours];
+  for (const staffId of missingStaffIds) {
+    for (let weekday = 0; weekday < 7; weekday += 1) {
+      filledHours.push({
+        staffId,
+        weekday,
+        start,
+        end,
+        isWorking: true,
+      });
+    }
+  }
+  return { hours: filledHours, filledStaffIds: missingStaffIds };
+}
+
 export function findWorkingHour(
   hours: WorkingHourRow[],
   staffId: string,

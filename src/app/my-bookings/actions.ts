@@ -9,6 +9,7 @@ import {
   taipeiLocalToIso,
   timeToMinutes,
   todayInTaipei,
+  withDefaultWorkingHours,
 } from "@/lib/calendar";
 import {
   isSlotAvailableForStaff,
@@ -690,7 +691,7 @@ export async function getRescheduleOptionsAction(input: {
     return { ok: false, error: "讀取可改期時段失敗，請稍後再試。" };
   }
 
-  const hours: AvailabilityHour[] = ((hoursResult.data ?? []) as {
+  const rawHours: AvailabilityHour[] = ((hoursResult.data ?? []) as {
     staff_id: string;
     weekday: number;
     start_time: string;
@@ -698,11 +699,27 @@ export async function getRescheduleOptionsAction(input: {
     is_working: boolean;
   }[]).map((row) => ({
     staffId: row.staff_id,
-    weekday: row.weekday,
+    weekday: Number(row.weekday),
     start: String(row.start_time).slice(0, 5),
     end: String(row.end_time).slice(0, 5),
     isWorking: row.is_working,
   }));
+  const { hours, filledStaffIds } = withDefaultWorkingHours(
+    rawHours,
+    [appointment.staff_id],
+    String(shop.open_time ?? "10:00"),
+    String(shop.close_time ?? "19:00"),
+  );
+  if (filledStaffIds.length > 0) {
+    console.info(
+      "[reschedule-options-hours-fallback]",
+      JSON.stringify({
+        shopId: shop.id,
+        appointmentId: appointment.id,
+        filledStaffIds,
+      }),
+    );
+  }
 
   const busy: BusyItem[] = [
     ...((appointmentsResult.data ?? []) as {
@@ -849,7 +866,7 @@ export async function rescheduleMyBookingAction(input: {
     return { ok: false, error: "改期失敗，請稍後再試。" };
   }
 
-  const hours: AvailabilityHour[] = ((hoursResult.data ?? []) as {
+  const rawHours: AvailabilityHour[] = ((hoursResult.data ?? []) as {
     staff_id: string;
     weekday: number;
     start_time: string;
@@ -857,11 +874,28 @@ export async function rescheduleMyBookingAction(input: {
     is_working: boolean;
   }[]).map((row) => ({
     staffId: row.staff_id,
-    weekday: row.weekday,
+    weekday: Number(row.weekday),
     start: String(row.start_time).slice(0, 5),
     end: String(row.end_time).slice(0, 5),
     isWorking: row.is_working,
   }));
+  const { hours, filledStaffIds } = withDefaultWorkingHours(
+    rawHours,
+    [appointment.staff_id],
+    String(shop.open_time ?? "10:00"),
+    String(shop.close_time ?? "19:00"),
+  );
+  if (filledStaffIds.length > 0) {
+    console.info(
+      "[reschedule-hours-fallback]",
+      JSON.stringify({
+        shopId: shop.id,
+        date: input.date,
+        weekday: parsedDate.weekday,
+        filledStaffIds,
+      }),
+    );
+  }
 
   const busyItems: BusyItem[] = [
     ...((appointmentsResult.data ?? []) as {

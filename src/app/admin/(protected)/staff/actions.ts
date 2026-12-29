@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { timeToMinutes } from "@/lib/calendar";
+import { resolveShopWorkingRange, timeToMinutes } from "@/lib/calendar";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -35,22 +35,65 @@ export async function createStaffAction(input: {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "尚未設定 Supabase 環境變數。" };
 
-  const shopId = await getShopId();
-  if (!shopId) return { ok: false, error: "找不到目前店家資料。" };
+  const settings = await getAdminShopSettings();
+  if (!settings) return { ok: false, error: "找不到目前店家資料。" };
+  const shopId = settings.id;
 
   const name = input.name.trim();
   if (!name) return { ok: false, error: "請輸入人員名稱。" };
   if (name.length > 80) return { ok: false, error: "名稱不可超過 80 個字。" };
 
-  const { error } = await supabase.from("staff_members").insert({
-    shop_id: shopId,
-    display_name: name,
-    is_service_provider: Boolean(input.isServiceProvider),
-    is_active: true,
-    permissions: {},
-  });
+  const { data: created, error } = await supabase
+    .from("staff_members")
+    .insert({
+      shop_id: shopId,
+      display_name: name,
+      is_service_provider: Boolean(input.isServiceProvider),
+      is_active: true,
+      permissions: {},
+    })
+    .select("id")
+    .maybeSingle();
 
-  if (error) return { ok: false, error: "新增人員失敗，請稍後再試。" };
+  if (error || !created) return { ok: false, error: "新增人員失敗，請稍後再試。" };
+  const staffId = String((created as { id: string }).id);
+
+  const { start, end } = resolveShopWorkingRange(
+    settings.openTime,
+    settings.closeTime,
+  );
+  const hourRows = Array.from({ length: 7 }, (_, weekday) => ({
+    shop_id: shopId,
+    staff_id: staffId,
+    weekday,
+    start_time: start,
+    end_time: end,
+    is_working: true,
+  }));
+  const { error: hoursError } = await supabase
+    .from("staff_working_hours")
+    .insert(hourRows);
+  if (hoursError) {
+    console.error("[admin/staff] default working hours insert failed", {
+      shopId,
+      staffId,
+      code: hoursError.code,
+      message: hoursError.message,
+    });
+    await supabase
+      .from("staff_members")
+      .delete()
+      .eq("id", staffId)
+      .eq("shop_id", shopId);
+    return {
+      ok: false,
+      error: "新增人員時建立預設班表失敗，請稍後再試。",
+    };
+  }
+  console.info(
+    "[admin/staff] created with default schedule",
+    JSON.stringify({ shopId, staffId, shift: `${start}–${end}`, weekdays: 7 }),
+  );
 
   revalidatePath("/admin/staff");
   revalidatePath("/admin/calendar");

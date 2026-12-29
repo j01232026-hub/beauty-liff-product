@@ -10,6 +10,7 @@ import {
   taipeiDayRange,
   taipeiLocalToIso,
   todayInTaipei,
+  withDefaultWorkingHours,
 } from "@/lib/calendar";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -169,7 +170,29 @@ export default async function AdminPage() {
   const serviceProviders = ((staffResult.data ?? []) as StaffRow[]).filter(
     (member) => member.is_active && member.is_service_provider,
   );
-  const workingHours = (hoursResult.data ?? []) as WorkingHourRow[];
+  const rawWorkingHours = (hoursResult.data ?? []) as WorkingHourRow[];
+  const { hours: workingHours, filledStaffIds } = withDefaultWorkingHours(
+    rawWorkingHours.map((row) => ({
+      staffId: row.staff_id,
+      weekday: Number(row.weekday),
+      start: String(row.start_time).slice(0, 5),
+      end: String(row.end_time).slice(0, 5),
+      isWorking: row.is_working,
+    })),
+    serviceProviders.map((member) => member.id),
+    shop.openTime,
+    shop.closeTime,
+  );
+  if (filledStaffIds.length > 0) {
+    console.info(
+      "[admin-overview-hours-fallback]",
+      JSON.stringify({
+        shopId: shop.id,
+        todayWeekday: weekday,
+        filledStaffIds,
+      }),
+    );
+  }
   const todayCountByStaff = new Map<string, number>();
   for (const appointment of todayAppointments) {
     if (!appointment.staff_id) continue;
@@ -180,11 +203,11 @@ export default async function AdminPage() {
   }
   const staffCards = serviceProviders.map((member) => {
     const hour = workingHours.find(
-      (row) => row.staff_id === member.id && row.weekday === weekday,
+      (row) => row.staffId === member.id && row.weekday === weekday,
     );
-    const hasShift = Boolean(hour?.is_working && hour.start_time && hour.end_time);
+    const hasShift = Boolean(hour?.isWorking);
     const shiftLabel = hasShift
-      ? `${String(hour?.start_time ?? "").slice(0, 5)}–${String(hour?.end_time ?? "").slice(0, 5)}`
+      ? `${hour?.start ?? ""}–${hour?.end ?? ""}`
       : "今日休假";
     return {
       id: member.id,

@@ -1,14 +1,17 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
+  WEEKDAY_LABELS,
   addDays,
   addMonths,
   getWeekDays,
   monthStartDate,
   parseDateString,
+  resolveShopWorkingRange,
   startOfWeekMonday,
   taipeiLocalToIso,
   todayInTaipei,
+  withDefaultWorkingHours,
   type AppointmentItem,
   type AssignedServicesMap,
   type BlockItem,
@@ -147,13 +150,54 @@ export default async function AdminCalendarPage({
     name: row.display_name,
   }));
 
-  const hours: WorkingHourRow[] = (hoursResult.data ?? []).map((row) => ({
+  const rawHours: WorkingHourRow[] = (hoursResult.data ?? []).map((row) => ({
     staffId: row.staff_id,
-    weekday: row.weekday,
+    weekday: Number(row.weekday),
     start: String(row.start_time).slice(0, 5),
     end: String(row.end_time).slice(0, 5),
     isWorking: row.is_working,
   }));
+  const { hours, filledStaffIds } = withDefaultWorkingHours(
+    rawHours,
+    staff.map((member) => member.id),
+    shop.openTime,
+    shop.closeTime,
+  );
+  const selectedDay = parseDateString(selectedDate);
+  const closedByWeekday = selectedDay
+    ? shop.closedWeekdays.includes(selectedDay.weekday)
+    : false;
+  const workingStaffCount = selectedDay
+    ? staff.filter((member) =>
+        hours.some(
+          (row) =>
+            row.staffId === member.id &&
+            row.weekday === selectedDay.weekday &&
+            row.isWorking,
+        ),
+      ).length
+    : 0;
+  const defaultShift = resolveShopWorkingRange(shop.openTime, shop.closeTime);
+  console.info(
+    "[admin-calendar-weekday]",
+    JSON.stringify({
+      shopId: shop.id,
+      today,
+      selectedDate,
+      selectedWeekday: selectedDay?.weekday ?? null,
+      selectedWeekdayLabel: selectedDay
+        ? WEEKDAY_LABELS[selectedDay.weekday]
+        : null,
+      closedWeekdays: shop.closedWeekdays,
+      closedByWeekday,
+      closedByAllStaffOff: staff.length > 0 && workingStaffCount === 0,
+      staffCount: staff.length,
+      workingStaffCount,
+      filledDefaultStaffIds: filledStaffIds,
+      defaultShift: `${defaultShift.start}–${defaultShift.end}`,
+      hoursSource: filledStaffIds.length > 0 ? "shop_default" : "staff_schedule",
+    }),
+  );
 
   const serviceRows = servicesResult.data ?? [];
   const serviceOrder = new Map(
