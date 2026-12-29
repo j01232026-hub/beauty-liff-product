@@ -567,6 +567,173 @@
   background: var(--glass-bg-hover);
 }
 
+.badgeDisabled {
+  background: color-mix(in srgb, #f4e9e6 70%, var(--glass-bg));
+  color: #9a5d52;
+  border-color: #e6cfc8;
+}
+
+.cardNotice {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #3f6b4b;
+  background: color-mix(in srgb, #eff6f0 86%, transparent);
+  border: 1px solid #cfe3d3;
+}
+
+.dangerOutlineButton {
+  color: #9b443c;
+  border-color: #e4c5bf;
+  background: color-mix(in srgb, #fbf0ee 70%, var(--glass-bg));
+}
+
+.dangerOutlineButton:hover {
+  background: color-mix(in srgb, #f7e2de 86%, var(--glass-bg));
+}
+
+/* 平台商店編輯／刪除／重新產生金鑰彈窗（毛玻璃） */
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  background: rgba(74, 55, 47, 0.28);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.modalCard {
+  width: 100%;
+  max-width: 440px;
+  max-height: 86dvh;
+  overflow-y: auto;
+  padding: 22px 20px 18px;
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+
+.modalTitle {
+  font-family: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia,
+    "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--color-cocoa);
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+}
+
+.modalHint {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--color-cocoa-soft);
+  line-height: 1.65;
+}
+
+.modalDangerText {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #8f4038;
+  background: color-mix(in srgb, #fbf0ee 84%, transparent);
+  border: 1px solid #efd3cf;
+}
+
+.modalList {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-cocoa);
+  line-height: 1.65;
+}
+
+.modalList li::marker {
+  color: var(--color-rose);
+}
+
+.modalForm {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fieldSelect {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-size: 15px;
+  color: var(--color-cocoa);
+  background: var(--glass-bg-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid var(--glass-border);
+  border-radius: 13px;
+  padding: 10px 12px;
+  outline: none;
+  font-family: inherit;
+}
+
+.fieldSelect:focus {
+  border-color: var(--color-rose);
+  background: var(--glass-bg);
+}
+
+.modalActions {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dangerButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #b7544c 92%, #000) 0%,
+    #b7544c 100%
+  );
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  border: 1px solid color-mix(in srgb, #ffffff 24%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, #b7544c 24%, transparent);
+}
+
+.dangerButton:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.dangerButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .emptyState {
   padding: 28px 16px;
   text-align: center;

@@ -831,6 +831,13 @@
 - **LINE 連線改由平台管理**：單店後台完全移除 LINE 連線設定與測試／圖文選單上傳 UI；舊 `/api/admin/line-connection/test`、`/api/admin/line-connection/rich-menu` 已刪除（回 404）。平台總覽店家卡片新增「LINE 連線」按鈕，進入 `/platform/shops/[shopId]/line`（毛玻璃「LINE 連線」頁）：平台最高管理員可編輯官方帳號 ID、Messaging API Access Token（留空不變更，`encryptSecret` AES-256-GCM 加密入庫、只顯示末碼）、測試連線、上傳 2500×1686 圖文選單；API 改為 `/api/platform/line-connection/test` 與 `/api/platform/line-connection/rich-menu`，一律驗平台 session 且以 request 的 `shopId` 為範圍（未登入回 401）。
 - **驗證**：`npm run build`、`npm run lint`、`npx tsc --noEmit` 全數通過；production 站（第 3413 埠）Headless Chrome 截圖自檢 `.screenshots/m63/01-platform-dashboard.png`～`05-admin-settings-return.png`：平台總覽含 LINE 連線按鈕、平台 LINE 連線頁（OA／Token 遮罩／測試／圖文選單）、店鋪開通頁（兩分頁、基本資料必填、無顏色與 LINE 欄位）、店鋪設定頁（無基本資料與 LINE 欄位、含回客設定），皆為毛玻璃；另以請求實測未登入平台 LINE API 回 401、舊單店 LINE API 回 404、未登入 `/admin/setup` 307 導向登入。
 
+### M64 平台商店管理：編輯／啟用停用／重新產生金鑰／二次確認刪除
+- **商店卡片管理**：平台 `/platform` 店家列表改由 client 元件 `shop-card.tsx` 呈現操作，卡片原有「進入後台（預設唯讀）」「LINE 連線」外，新增「編輯商店」「重新產生金鑰」「刪除商店」；所有彈窗以 `createPortal` 掛到 `document.body` 並使用毛玻璃遮罩／卡片（避免被卡片 backdrop-filter 影響 fixed 定位），Esc／點遮罩可關閉、開啟時鎖背景捲動。
+- **編輯商店**：可改店名（必填、≤80 字）、收件 Email（必填、格式驗證）、狀態「啟用（前台可顯示與預約）／停用（保留資料，前台不啟用）」；server action `updateShopDetailsAction` 驗平台登入，更新 `shops.name`、`shops.owner_email`、`shops.is_active`、`updated_at`，並 `updateTag('shop-settings')`＋`updateTag('shop-settings:{shopId}')`＋revalidate `/platform`、`/admin`、`/`；編輯成功關閉彈窗、卡片顯示提示並 refresh。
+- **重新產生金鑰**：按鈕先開確認彈窗，明講會作廢目前所有未使用金鑰、產生新的一次性金鑰（7 天）並寄到目前收件 Email（郵件只寄金鑰＋登入連結，不含 token）；server action `regenerateShopKeyAction` 驗平台登入、檢查收件 Email、把該店 `status='issued'` 舊金鑰改 `revoked`、插入新 hash 金鑰、呼叫 `sendActivationEmail`（未設 Resend 時回 skipped 並在結果彈窗顯示原因）；成功後彈窗只在此次顯示新金鑰與 `/onboard?shop={shopId}` 連結，並 refresh 讓卡片金鑰狀態更新。
+- **刪除商店（二次確認＋資料處理明確）**：第一次彈窗列出資料處理方式，按「下一步：二次確認」才到第二次最終確認並按「確認永久刪除」；server action `deleteShopAction` 驗平台登入後刪除 `shops` 該列，因 FK `on delete cascade` 一併清理 `shop_activation_keys`（所有一次性金鑰）與 `shop_admins`（所有管理員綁定）。**其他營業資料（服務、分類、人員、商品、預約、客人、錢包、通知、作品等）不刪除**：這些表對 `shops` 為 `on delete restrict`，若商店已有任一營業資料，刪除會被資料庫阻止，action 回傳明確錯誤請改用「停用」（停用保留全部資料，只關閉前台）；不會默默刪除營業資料。刪除成功 revalidate 並 refresh 列表。
+- **驗證**：`npm run build`、`npm run lint`、`npx tsc --noEmit` 全數通過；以遠端 Supabase 建立臨時測試商店（含舊 issued 金鑰與 shop_admins owner）跑完整 UI 流程＋截圖自檢 `.screenshots/m64/01-platform-shop-card.png`～`08-after-delete.png`：卡片新按鈕、編輯商店彈窗、重新產生金鑰確認與結果彈窗、刪除第一次與二次確認彈窗；實測編輯後 DB `name`／`owner_email`／`is_active` 正確更新、重新產生後舊金鑰變 `revoked` 且新金鑰 `issued` 寄到新收件 Email、二次確認刪除後測試商店／金鑰／管理員綁定三表皆 0 筆，測試資料已清理，原「帑娜美學」未受影響。刪除遭營業資料 FK 阻止的錯誤路徑已依 schema `on delete restrict` 實作並於 UI 明示，未對正式店家的營業資料做破壞性測試。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -852,6 +859,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M64 平台商店管理：平台商店卡片可編輯店名／收件 Email／啟用停用狀態、重新產生一次性金鑰（作廢舊未使用金鑰並只寄新金鑰＋登入連結）、二次確認刪除商店（永久刪商店＋金鑰＋管理員綁定；其他營業資料不刪，若已有營業資料會被 FK 阻止並提示改用停用）；全部毛玻璃彈窗；build／lint／tsc 與臨時測試店完整流程＋8 張截圖自檢通過，詳見 M64 段落。
 - M63 店家設定拆分：`/admin/setup` 改為店鋪開通（店名／電話／地址／營業時間等基本資料，開通必填，已開通可回來編輯），`/admin/settings` 改為店鋪設定（外觀、訂金、通知、付款、回客等其他設定），兩頁以毛玻璃分頁切換；LINE 連線與圖文選單管理從單店後台移到平台 `/platform/shops/[shopId]/line`，舊單店 LINE API 已移除；build／lint／tsc 與 5 張截圖自檢通過，詳細見 M63 段落。
 - M62 平台開通層：新增平台最高管理員專用 `/platform`（獨立 session、與單店後台分離）、加密 LINE 憑證開通表單與一次性金鑰（只寄金鑰＋登入連結）、客戶 `/onboard` LINE 登入＋加好友檢查＋輸入金鑰、新店家 `/admin/setup` 首次填店家資料（無官帳欄位）完成後進完整 `/admin`；平台檢視別店後台預設唯讀、可啟用編輯，自己店主可直接編輯；全頁毛玻璃；migration `20261229_0031_platform_onboarding.sql` 附 SQL 且待套用（清理與重跑步驟見 M62 段落）；tsc／lint／build 與 7 張截圖自檢通過，完整端到端待套用 migration 後補驗。
 - M61.1 首頁瀑布流間距調整：膠囊列（含標籤列）與第一排作品卡之間由 16px 改為 8px（實測 8.2px），保留少量空氣；lint／build 與截圖自檢通過。

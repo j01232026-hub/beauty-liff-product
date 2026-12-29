@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { requirePlatform } from "@/lib/platform-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import PlatformOnboardingForm from "./onboarding-form";
+import PlatformShopCard from "./shop-card";
 import styles from "../platform.module.css";
 
 export const instant = false;
@@ -143,64 +144,32 @@ export default async function PlatformDashboardPage() {
               const pending = shop.setup_completed === false;
               const keyExpired =
                 key?.expires_at ? new Date(key.expires_at).getTime() <= nowMs : false;
+              const keyLabel = key
+                ? key.status === "used"
+                  ? "已使用"
+                  : key.status === "revoked"
+                    ? "已作廢"
+                    : keyExpired
+                      ? "已過期"
+                      : "待使用"
+                : null;
               return (
-                <article key={shop.id} className={styles.shopCard}>
-                  <div className={styles.shopTop}>
-                    <div>
-                      <h3 className={`${styles.shopName} ${styles.serif}`}>
-                        {shop.name}
-                      </h3>
-                      <div className={styles.shopMeta}>
-                        <span>LINE OA：{shop.line_oa_id || "—"}</span>
-                        <span>
-                          收件信箱：{shop.owner_email || shop.contact_email || "—"}
-                        </span>
-                        <span>建立：{formatDate(shop.created_at)}</span>
-                        <span>
-                          LINE 憑證：{shop.line_messaging_token_enc ? "已加密入庫" : "未設定"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className={styles.badges}>
-                      <span
-                        className={`${styles.badge} ${
-                          pending ? styles.badgePending : styles.badgeActive
-                        }`}
-                      >
-                        {pending ? "待填店家資料" : "已開通"}
-                      </span>
-                      <span className={styles.badge}>
-                        {shop.is_active ? "前台啟用" : "前台未啟用"}
-                      </span>
-                      {key && (
-                        <span className={styles.badge}>
-                          金鑰：
-                          {key.status === "used"
-                            ? "已使用"
-                            : key.status === "revoked"
-                              ? "已作廢"
-                              : keyExpired
-                                ? "已過期"
-                                : "待使用"}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className={styles.shopActions}>
-                    <form action="/api/platform/admin-view/enter" method="post">
-                      <input type="hidden" name="shopId" value={shop.id} />
-                      <button type="submit" className={styles.enterButton}>
-                        進入後台（預設唯讀）
-                      </button>
-                    </form>
-                    <a
-                      href={`/platform/shops/${shop.id}/line`}
-                      className={styles.secondaryButton}
-                    >
-                      LINE 連線
-                    </a>
-                  </div>
-                </article>
+                <PlatformShopCard
+                  key={shop.id}
+                  shop={{
+                    id: shop.id,
+                    name: shop.name,
+                    lineOaId: shop.line_oa_id ?? "",
+                    recipientEmail: shop.owner_email || shop.contact_email || "",
+                    createdAtLabel: formatDate(shop.created_at),
+                    pending,
+                    isActive: shop.is_active === true,
+                    lineCredentialConfigured: Boolean(
+                      shop.line_messaging_token_enc,
+                    ),
+                    keyLabel,
+                  }}
+                />
               );
             })
           )}

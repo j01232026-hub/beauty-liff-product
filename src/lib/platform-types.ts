@@ -21,3 +21,15 @@ export type ActivateKeyState = {
 export type ShopSetupState = {
   error: string | null;
 };
+
+export type PlatformShopResult = {
+  ok: boolean;
+  error: string | null;
+  message: string | null;
+};
+
+export type PlatformRegenerateKeyState = {
+  ok: boolean;
+  error: string | null;
+  result: OnboardingResult | null;
+};

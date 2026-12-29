@@ -1,0 +1,484 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import BusyButton from "@/components/busy-button";
+import {
+  deleteShopAction,
+  regenerateShopKeyAction,
+  updateShopDetailsAction,
+} from "../actions";
+import type { OnboardingResult } from "@/lib/platform-types";
+import styles from "../platform.module.css";
+
+export type PlatformShopCardData = {
+  id: string;
+  name: string;
+  lineOaId: string;
+  recipientEmail: string;
+  createdAtLabel: string;
+  pending: boolean;
+  isActive: boolean;
+  lineCredentialConfigured: boolean;
+  keyLabel: string | null;
+};
+
+type ModalKind = "edit" | "delete" | "regen" | null;
+
+export default function PlatformShopCard({
+  shop,
+}: {
+  shop: PlatformShopCardData;
+}) {
+  const router = useRouter();
+  const [modal, setModal] = useState<ModalKind>(null);
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
+  const [pending, setPending] = useState<"edit" | "delete" | "regen" | null>(
+    null,
+  );
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [regenResult, setRegenResult] = useState<OnboardingResult | null>(null);
+
+  useEffect(() => {
+    if (!modal) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !pending) {
+        setModal(null);
+        setDeleteStep(1);
+        setModalError(null);
+        setRegenResult(null);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [modal, pending]);
+
+  function closeModal() {
+    if (pending) return;
+    setModal(null);
+    setDeleteStep(1);
+    setModalError(null);
+    setRegenResult(null);
+  }
+
+  function openModal(kind: Exclude<ModalKind, null>) {
+    setNotice(null);
+    setModalError(null);
+    setDeleteStep(1);
+    setRegenResult(null);
+    setModal(kind);
+  }
+
+  async function handleEditSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const formData = new FormData(event.currentTarget);
+    formData.set("shopId", shop.id);
+    setPending("edit");
+    setModalError(null);
+    try {
+      const result = await updateShopDetailsAction(formData);
+      if (!result.ok) {
+        setModalError(result.error || "更新商店資料失敗，請稍後再試。");
+        return;
+      }
+      setModal(null);
+      setNotice(result.message);
+      router.refresh();
+    } catch {
+      setModalError("更新商店資料失敗，請稍後再試。");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleRegenerate() {
+    if (pending) return;
+    setPending("regen");
+    setModalError(null);
+    try {
+      const formData = new FormData();
+      formData.set("shopId", shop.id);
+      const result = await regenerateShopKeyAction(formData);
+      if (!result.ok || !result.result) {
+        setModalError(result.error || "重新產生金鑰失敗，請稍後再試。");
+        return;
+      }
+      setRegenResult(result.result);
+      router.refresh();
+    } catch {
+      setModalError("重新產生金鑰失敗，請稍後再試。");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (pending) return;
+    setPending("delete");
+    setModalError(null);
+    try {
+      const formData = new FormData();
+      formData.set("shopId", shop.id);
+      const result = await deleteShopAction(formData);
+      if (!result.ok) {
+        setModalError(result.error || "刪除商店失敗，請稍後再試。");
+        return;
+      }
+      setModal(null);
+      setDeleteStep(1);
+      router.refresh();
+    } catch {
+      setModalError("刪除商店失敗，請稍後再試。");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <article className={styles.shopCard}>
+      <div className={styles.shopTop}>
+        <div>
+          <h3 className={`${styles.shopName} ${styles.serif}`}>{shop.name}</h3>
+          <div className={styles.shopMeta}>
+            <span>LINE OA：{shop.lineOaId || "—"}</span>
+            <span>收件信箱：{shop.recipientEmail || "—"}</span>
+            <span>建立：{shop.createdAtLabel}</span>
+            <span>
+              LINE 憑證：{shop.lineCredentialConfigured ? "已加密入庫" : "未設定"}
+            </span>
+          </div>
+        </div>
+        <div className={styles.badges}>
+          <span
+            className={`${styles.badge} ${
+              shop.pending ? styles.badgePending : styles.badgeActive
+            }`}
+          >
+            {shop.pending ? "待填店家資料" : "已開通"}
+          </span>
+          <span
+            className={`${styles.badge} ${
+              shop.isActive ? styles.badgeActive : styles.badgeDisabled
+            }`}
+          >
+            {shop.isActive ? "前台啟用" : "已停用"}
+          </span>
+          {shop.keyLabel && (
+            <span className={styles.badge}>金鑰：{shop.keyLabel}</span>
+          )}
+        </div>
+      </div>
+
+      {notice && (
+        <p className={styles.cardNotice} role="status">
+          {notice}
+        </p>
+      )}
+
+      <div className={styles.shopActions}>
+        <form action="/api/platform/admin-view/enter" method="post">
+          <input type="hidden" name="shopId" value={shop.id} />
+          <button type="submit" className={styles.enterButton}>
+            進入後台（預設唯讀）
+          </button>
+        </form>
+        <a
+          href={`/platform/shops/${shop.id}/line`}
+          className={styles.secondaryButton}
+        >
+          LINE 連線
+        </a>
+        <button
+          type="button"
+          className={styles.secondaryButton}
+          onClick={() => openModal("edit")}
+        >
+          編輯商店
+        </button>
+        <button
+          type="button"
+          className={styles.secondaryButton}
+          onClick={() => openModal("regen")}
+        >
+          重新產生金鑰
+        </button>
+        <button
+          type="button"
+          className={`${styles.secondaryButton} ${styles.dangerOutlineButton}`}
+          onClick={() => openModal("delete")}
+        >
+          刪除商店
+        </button>
+      </div>
+
+      {modal && createPortal(
+        <>
+          {modal === "edit" && (
+            <div className={styles.modalOverlay} onClick={closeModal}>
+          <div
+            className={styles.modalCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`edit-shop-${shop.id}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id={`edit-shop-${shop.id}`} className={styles.modalTitle}>
+              編輯商店
+            </h3>
+            <p className={styles.modalHint}>
+              修改店名、一次性金鑰收件 Email 與商店啟用狀態。停用會保留所有資料，只關閉前台顯示與預約。
+            </p>
+            <form className={styles.modalForm} onSubmit={handleEditSubmit}>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>店名</span>
+                <input
+                  name="shop_name"
+                  type="text"
+                  required
+                  maxLength={80}
+                  defaultValue={shop.name}
+                  className={styles.fieldInput}
+                />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>
+                  收件 Email（寄送一次性金鑰）
+                </span>
+                <input
+                  name="owner_email"
+                  type="email"
+                  required
+                  maxLength={200}
+                  defaultValue={shop.recipientEmail}
+                  className={styles.fieldInput}
+                />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>狀態</span>
+                <select
+                  name="status"
+                  defaultValue={shop.isActive ? "active" : "disabled"}
+                  className={styles.fieldSelect}
+                >
+                  <option value="active">啟用（前台可顯示與預約）</option>
+                  <option value="disabled">停用（保留資料，前台不啟用）</option>
+                </select>
+              </label>
+              {modalError && (
+                <p className={styles.formError} role="alert">
+                  {modalError}
+                </p>
+              )}
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={closeModal}
+                  disabled={pending !== null}
+                >
+                  取消
+                </button>
+                <BusyButton
+                  type="submit"
+                  className={styles.enterButton}
+                  busy={pending === "edit"}
+                  busyText="儲存中…"
+                >
+                  儲存商店資料
+                </BusyButton>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {modal === "regen" && (
+        <div className={styles.modalOverlay} onClick={closeModal}>
+          <div
+            className={styles.modalCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`regen-shop-${shop.id}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id={`regen-shop-${shop.id}`} className={styles.modalTitle}>
+              重新產生金鑰
+            </h3>
+            {!regenResult ? (
+              <>
+                <p className={styles.modalHint}>
+                  將作廢「{shop.name}」目前所有未使用的一次性金鑰，產生新的一次性金鑰（7
+                  天有效）並寄到 {shop.recipientEmail || "目前收件 Email"}；郵件只含金鑰與登入連結，不含
+                  token。
+                </p>
+                {modalError && (
+                  <p className={styles.formError} role="alert">
+                    {modalError}
+                  </p>
+                )}
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={closeModal}
+                    disabled={pending !== null}
+                  >
+                    取消
+                  </button>
+                  <BusyButton
+                    type="button"
+                    className={styles.enterButton}
+                    busy={pending === "regen"}
+                    busyText="產生中…"
+                    onClick={() => void handleRegenerate()}
+                  >
+                    確認重新產生
+                  </BusyButton>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={styles.keyCard} role="status">
+                  <p className={styles.keyLabel}>
+                    新的一次性開通金鑰（只顯示此次，僅寄金鑰與登入連結）
+                  </p>
+                  <p className={styles.keyValue}>{regenResult.key}</p>
+                  <p className={styles.keyMeta}>
+                    登入連結：
+                    <a
+                      href={regenResult.loginUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {regenResult.loginUrl}
+                    </a>
+                  </p>
+                  <p
+                    className={
+                      regenResult.emailStatus === "sent"
+                        ? styles.success
+                        : styles.error
+                    }
+                  >
+                    {regenResult.emailStatus === "sent"
+                      ? `已寄出至 ${regenResult.recipientEmail}（僅含金鑰與登入連結，未寄送 token）。`
+                      : regenResult.emailStatus === "skipped"
+                        ? `寄信服務未設定（${regenResult.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`
+                        : `寄信失敗（${regenResult.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`}
+                  </p>
+                </div>
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.enterButton}
+                    onClick={closeModal}
+                  >
+                    關閉
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {modal === "delete" && (
+        <div className={styles.modalOverlay} onClick={closeModal}>
+          <div
+            className={styles.modalCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`delete-shop-${shop.id}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {deleteStep === 1 ? (
+              <>
+                <h3 id={`delete-shop-${shop.id}`} className={styles.modalTitle}>
+                  刪除商店「{shop.name}」？
+                </h3>
+                <p className={styles.modalHint}>
+                  這是不可復原的操作，請先確認資料處理方式：
+                </p>
+                <ul className={styles.modalList}>
+                  <li>永久刪除：商店本身、所有一次性開通金鑰、所有管理員綁定。</li>
+                  <li>
+                    不刪除：服務、分類、人員、商品、預約、客人、錢包、通知、作品等營業資料。
+                  </li>
+                  <li>
+                    若此商店已有營業資料，系統會拒絕刪除以保護資料；請改用「停用」，停用會保留全部資料，只關閉前台顯示與預約。
+                  </li>
+                </ul>
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={closeModal}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.dangerButton}
+                    onClick={() => {
+                      setModalError(null);
+                      setDeleteStep(2);
+                    }}
+                  >
+                    下一步：二次確認
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 id={`delete-shop-${shop.id}`} className={styles.modalTitle}>
+                  二次確認：永久刪除「{shop.name}」？
+                </h3>
+                <p className={styles.modalDangerText}>
+                  按下「確認永久刪除」後，商店本身、所有一次性金鑰與管理員綁定將立即永久移除，且無法復原。
+                </p>
+                {modalError && (
+                  <p className={styles.formError} role="alert">
+                    {modalError}
+                  </p>
+                )}
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => {
+                      setModalError(null);
+                      setDeleteStep(1);
+                    }}
+                    disabled={pending !== null}
+                  >
+                    上一步
+                  </button>
+                  <BusyButton
+                    type="button"
+                    className={styles.dangerButton}
+                    busy={pending === "delete"}
+                    busyText="刪除中…"
+                    onClick={() => void handleDelete()}
+                  >
+                    確認永久刪除
+                  </BusyButton>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+          )}
+        </>,
+        document.body,
+      )}
+    </article>
+  );
+}
