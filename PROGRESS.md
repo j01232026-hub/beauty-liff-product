@@ -847,6 +847,20 @@
   - `/admin/setup` 頁面把 `getAdminShopSettings()` 包 try/catch，讀取失敗時回顯式錯誤卡片而不整個頁面崩潰；`closedWeekdays` 正規化為陣列、`openTime`/`closeTime` 正規化為有效 `HH:MM` 才傳給表單。
 - **驗證**：production build 以實際管理密碼登入 → 開 `/admin/setup` 正常載入（不再 This page couldn't load）→ 填寫必填欄位按「儲存開通資料」→ 303 導回 `/admin/setup?type=success&notice=...` 顯示「已儲存店鋪開通資料。」且 DB `name`／`phone`／`address`／`open_time`／`close_time` 正確更新；`npm run build`、`npm run lint`、`npx tsc --noEmit` 全數通過；截圖自檢 `.screenshots/m65/01-setup-open.png`、`02-setup-saved.png`；測試後已把正式店家電話／時間／updated_at 還原為原始值，無殘留測試資料。
 
+### M66 `/admin/setup` 存檔後 `This page couldn't load`：錯誤邊界、整頁導向與部署站驗證
+- **影片證據與根因研判**：
+  - 使用者手機錄影（2026-12-29 09:45）最後停在 `/admin/setup` 並顯示 Next 內建全域錯誤頁「This page couldn't load／Reload to try again, or go back.」，**頁面沒有 `ERROR <digest>` 頁尾**；對照 Next 16 `global-error.js`，只有 `digest` 為假的瀏覽器端未捕捉例外會顯示這句（伺服器端錯誤會顯示 `A server error occurred` 並有 digest）。這代表不是 Supabase 寫入或 Server Component 渲染拋錯，而是存檔當下瀏覽器端 action 回應／RSC 導向失敗（最常見為部署切換時舊頁面 bundle 的 Server Action ID 或 RSC chunk 已不存在）。
+  - 時間線：M65 commit `482265b` 時間為 09:42:45（+0800），Vercel 建置部署完成約在 09:44–09:46；使用者錄影正好在 09:45 這個切換窗口操作已開著的頁面，按下儲存後約 3 秒出現全域錯誤頁。M65 已修正 action 取不到 `shopId` 會回錯誤字的問題，但沒有處理「部署切換造成舊 client 呼叫失效」與「Server Action 內 `redirect()` 造成 RSC 導向失敗」這兩條路徑，因此使用者仍可能看到全域錯誤頁。
+  - **Vercel Runtime Log 取得限制（如實記錄）**：本機 `npx vercel whoami` 回 `Error: No existing credentials found. Please run vercel login or pass "--token"`，`.vercel` 為空、環境變數與 `.env.local` 均無 `VERCEL_TOKEN`，因此無法直接抓取 Vercel 專案 Runtime Logs 的堆疊；改以影片 UI 特徵、Vercel 部署站實際 HTTP 回應、以及本機 production server 重現與 log 驗證。
+- **修法**：
+  - 新增 `src/app/admin/(protected)/error.tsx`（毛玻璃錯誤邊界）：`/admin` 受保護區塊內的頁面／Server Action 錯誤不再掉到 Next 內建空白全域錯誤頁，改顯示毛玻璃卡片與「重新載入／再試一次／返回後台」；`console.error` 記錄診斷資訊，有 `digest` 時顯示錯誤代碼對應伺服器 log。
+  - 新增 `src/lib/error-recovery.ts`：辨識部署切換／chunk／Server Action 版本不一致等 stale 錯誤（`Failed to find Server Action`、`ChunkLoadError`、`dynamically imported module`、`Failed to fetch` 等），同一路徑 30 秒內自動整頁重載一次取得新版本；避免真正渲染錯誤無限重整。
+  - 新增 `src/app/global-error.tsx`：連根 layout 例外也不再顯示 Next 內建「This page couldn't load」，改為同色系毛玻璃錯誤頁與重新載入／回首頁（含 inline 樣式，不依賴 root layout CSS）。
+  - `completeShopSetupAction` 成功後不再呼叫 `redirect()`，改回傳 `{ error: null, ok: true, redirectTo }`；`SetupForm` 收到後以 `window.location.assign(redirectTo)` 整頁導向並保持按鈕「已儲存，正在重新整理…」禁用狀態，避免 Server Action redirect 依賴 RSC 導向在版本切換時失敗，也確保拿到最新版頁面與快取資料。`/admin/setup` 頁面加 `data-setup-page="m66"` 以便部署站驗證新版本已上線。
+- **本機 production 驗證**：
+  - `npm run build`、`npx tsc --noEmit` 通過；變更檔案 ESLint 無錯誤。
+  - 以 `next start -p 3413` + Headless Chrome 390×844 實際密碼登入 → `/admin/setup` → 填入影片同款資料（生活美學／Life STUDIO／0935676871／`jh13675077549@gmail.com`／地址／10:00–19:00）→ 送出：1.3–2.1 秒完成整頁導向 `/admin/setup?type=success&notice=已儲存店鋪開通資料。`，畫面顯示成功提示、頁面無任何 console error；截圖 `.screenshots/m66/01-setup-open.png`、`02-setup-filled.png`、`03-setup-saved.png`。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -868,6 +882,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M66 `/admin/setup` 存檔錯誤：影片確認是瀏覽器端無 digest 的 Next 內建全域錯誤（部署切換窗口的 stale bundle／RSC 導向失敗）；新增後台毛玻璃 `error.tsx`、root `global-error.tsx` 與 stale 錯誤自動重載一次，Server Action 成功改回傳結果由前端整頁導向，不再於 action 內 redirect；本機 production 實測可開可存且無錯誤，部署站驗證詳見 M66 段落（Vercel CLI 無憑證無法讀 Runtime Logs，已如實記錄）。
 - M65 修 `/admin/setup`：修正單店密碼登入 session 無 `shopId` 造成無法儲存（fallback `getAdminShopSettings()`），頁面加入店家讀取 try/catch 與公休日／營業時間格式正規化，實際密碼登入可開可存並顯示成功提示；build／lint／tsc 與 2 張截圖自檢通過，詳見 M65 段落。
 - M64 平台商店管理：平台商店卡片可編輯店名／收件 Email／啟用停用狀態、重新產生一次性金鑰（作廢舊未使用金鑰並只寄新金鑰＋登入連結）、二次確認刪除商店（永久刪商店＋金鑰＋管理員綁定；其他營業資料不刪，若已有營業資料會被 FK 阻止並提示改用停用）；全部毛玻璃彈窗；build／lint／tsc 與臨時測試店完整流程＋8 張截圖自檢通過，詳見 M64 段落。
 - M63 店家設定拆分：`/admin/setup` 改為店鋪開通（店名／電話／地址／營業時間等基本資料，開通必填，已開通可回來編輯），`/admin/settings` 改為店鋪設定（外觀、訂金、通知、付款、回客等其他設定），兩頁以毛玻璃分頁切換；LINE 連線與圖文選單管理從單店後台移到平台 `/platform/shops/[shopId]/line`，舊單店 LINE API 已移除；build／lint／tsc 與 5 張截圖自檢通過，詳細見 M63 段落。

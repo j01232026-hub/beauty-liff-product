@@ -45,7 +45,7 @@ export default async function AdminSetupPage({ searchParams }: SetupPageProps) {
     : "20:00";
 
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} data-setup-page="m66">
       <div className={styles.pageHeader}>
         <div>
           <h1 className={`${styles.pageTitle} ${styles.serif}`}>店鋪開通</h1>

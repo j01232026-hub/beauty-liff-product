@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import BusyButton from "@/components/busy-button";
 import { completeShopSetupAction } from "./actions";
 import type { ShopSetupState } from "@/lib/platform-types";
@@ -36,13 +36,20 @@ export default function SetupForm({
   initial: SetupInitial;
   onboarding: boolean;
 }) {
-  const [state, action] = useActionState(
+  const [state, action, pending] = useActionState(
     completeShopSetupAction,
     INITIAL_STATE,
   );
+  const redirectTarget = state.ok && state.redirectTo ? state.redirectTo : null;
+
+  useEffect(() => {
+    if (!redirectTarget) return;
+    // 整頁導向，確保拿到最新版頁面與快取資料
+    window.location.assign(redirectTarget);
+  }, [redirectTarget]);
 
   return (
-    <form action={action} className={styles.form}>
+    <form action={action} className={styles.form} aria-busy={pending || undefined}>
       <div className={styles.field}>
         <label className={styles.label} htmlFor="setup-name">
           店家名稱 <span className={styles.required}>*</span>
@@ -174,7 +181,12 @@ export default function SetupForm({
         </p>
       )}
 
-      <BusyButton type="submit" className={styles.submitButton}>
+      <BusyButton
+        type="submit"
+        className={styles.submitButton}
+        busy={pending || Boolean(redirectTarget)}
+        busyText={redirectTarget ? "已儲存，正在重新整理…" : "處理中…"}
+      >
         {onboarding ? "完成開通，進入後台" : "儲存開通資料"}
       </BusyButton>
     </form>

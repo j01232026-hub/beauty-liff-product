@@ -20,6 +20,8 @@ export type ActivateKeyState = {
 
 export type ShopSetupState = {
   error: string | null;
+  ok?: boolean;
+  redirectTo?: string;
 };
 
 export type PlatformShopResult = {

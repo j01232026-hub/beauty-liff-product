@@ -126,12 +126,13 @@ export async function completeShopSetupAction(
   revalidatePath("/");
 
   if (wasOnboarding) {
-    redirect("/admin");
+    return { error: null, ok: true, redirectTo: "/admin" };
   }
   const query = new URLSearchParams({
     type: "success",
     notice: "已儲存店鋪開通資料。",
     t: String(Date.now()),
   });
-  redirect(`/admin/setup?${query.toString()}`);
+  // 不在 Server Action 內 redirect，改由前端整頁導向，避免部署切換時 RSC 導向失敗
+  return { error: null, ok: true, redirectTo: `/admin/setup?${query.toString()}` };
 }
