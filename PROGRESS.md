@@ -1572,6 +1572,32 @@
 - **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
 - **部署**：功能 commit `2a390b0` 已推送 GitHub main，Vercel 自動部署完成；正式站實測 `/onboard?shop=test&key=...` 顯示「開通連結無效／請聯絡平台重新發送開通連結」，`/platform` 卡片按鈕已顯示「重新發送開通信」且舊「重新產生金鑰」不存在。
 
+### M100 開通好友驗證簡化
+- **需求**：LINE 登入後自動查好友狀態；已是好友直接進填資料、不顯示驗證步驟；不是好友只顯示一個大按鈕「加入好友並驗證」與大字說明，按下開官帳加入後回開通頁自動重新檢查並直接進填資料；查不到好友狀態才用備援，按鈕開官帳對話框並自動預填驗證碼，使用者只要按送出，送出後回開通頁自動解鎖、不需手動重新檢查；取消分開的加入好友與驗證好友入口，只留一個大按鈕；多店隔離（只查連結那間店的官帳好友，別店好友不算）。
+- **修正內容**：
+  - `src/lib/platform-onboarding.ts`：新增 `buildOaMessageUrl(oaId, message)`，產生 `https://line.me/R/oaMessage/<@oaId>/?<encodeURIComponent(message)>`，供備援驗證碼自動預填使用；既有 `normalizeLineOaId`／`buildOaAddFriendUrl`／`checkOnboardFriendStatus` 好友查詢維持不變。
+  - `src/app/onboard/page.tsx`：好友檢查為備援 `verification_code` 且尚未通過時，取 `friendStatus.verification.code` 計算 `oaMessageUrl` 傳給 `OnboardFlow`；多店隔離沿用該連結 shopId 的 shop／LIFF／Channel Secret。
+  - `src/app/onboard/actions.ts`：`activateOnboardingLinkAction` 加 `auto` 參數（自動完成時為 `1`）；好友未通過錯誤文案改引導按「加入好友並驗證」；新增 `[onboard/friend-check] step:"friend_passed"` log（shopId、method、linkedBot、following、autoComplete），`[onboard/link] event:"activate"` log 增 `friendMethod`、`autoComplete`；消費連結、綁店主 LINE、`grantOwnerAdmin`、導 `/admin/setup`（rebind 導 `/admin`）流程不變。
+  - `src/app/onboard/onboard-flow.tsx`：
+    - 已是好友（linked_bot API 或備援驗證碼通過）時自動以 `auto=1` 呼叫 `activateOnboardingLinkAction` 完成開通並直接導向 `/admin/setup`，不再顯示好友驗證或手動完成按鈕；步驟列只顯示「1 LINE 登入／2 填寫店家資料」。
+    - 不是好友或備援模式：合併成單一大按鈕「加入好友並驗證」與大字說明；狀態未通過時以 focus／pageshow／visibilitychange＋每 4 秒 `router.refresh()` 自動重查，好友通過後自動完成開通，不需手動「重新檢查」。
+    - 備援模式按鈕改開啟官方帳號對話框（`oaMessageUrl`），驗證碼顯示為「已自動預填到官方帳號對話框的驗證碼」，使用者只需在對話框按送出；移除「複製驗證碼」與「我已加入，重新檢查」分開入口；webhook 驗證通過後自動刷新、自動完成開通。
+    - 自動完成失敗時才顯示錯誤與重試按鈕（不恢復好友驗證入口）；店主已完成開通分支維持「進入後台」。
+  - `src/app/onboard/onboard.module.css`：新增大字說明 `.friendLead`（18px）、大按鈕 `.friendButton`（min-height 58px、19px 粗體）與自動確認提示 `.friendAutoHint`（15px），沿用既有奶茶裸粉毛玻璃風格。
+  - `src/lib/onboard-friend-verify.ts`、`src/app/api/line/webhook/route.ts` 好友驗證碼與 webhook 驗簽格式未改（webhook 仍只讀該店 `line_channel_secret_enc` 並帶 `?shop=`）。
+- **修改檔案**：`src/lib/platform-onboarding.ts`、`src/app/onboard/page.tsx`、`src/app/onboard/actions.ts`、`src/app/onboard/onboard-flow.tsx`、`src/app/onboard/onboard.module.css`、`PROGRESS.md`。**無新增 migration**。
+- **驗證（本機 production build 3422＋mock LINE API 4201＋Playwright 390×844，7/7 PASS；建立暫存店 A／B／C，測後 shops、activation keys、shop_admins 全部清除，既有真實店家資料前後一致 `REAL_SHOPS_UNCHANGED`）**：
+  - A 已是好友：LINE 登入後 `friendship/v1/status` 回 `friendFlag:true`，頁面不顯示好友驗證，自動完成並直接進 `/admin/setup` 顯示填寫店家資料表單，`owner_line_user_id` 已綁定、連結狀態 `used`。截圖 `.screenshots/m100/m100-01-friend-direct-setup.png`。
+  - B 不是好友：只顯示一個大按鈕「加入好友並驗證」與大字說明（href `https://line.me/R/ti/p/@m100shopb`），無「我已加入，重新檢查」與「複製驗證碼」分開入口；未加入前連結仍 `issued`。截圖 `.screenshots/m100/m100-02-not-friend-big-button.png`。mock 切為好友後不操作任何按鈕，回頁自動重新檢查、自動通過並進 `/admin/setup`，連結狀態 `used`。
+  - C 查不到好友狀態（friend API 401）：備援顯示「已自動預填到官方帳號對話框的驗證碼」與單一大按鈕，href 為 `https://line.me/R/oaMessage/@m100shopc/?<驗證碼>`（例 `W6MW-DYAF`），無複製與手動重新檢查入口。截圖 `.screenshots/m100/m100-03-fallback-prefill-code.png`。
+  - C 多店隔離：以別店 B 的 Channel Secret 對 C 的 webhook 簽章回 401；把 C 驗證碼送到 B 店 webhook 回 200 但不影響 C（C 狀態仍 `pending`、連結仍 `issued`）。以 C 店正確 Secret 簽章送出預填驗證碼後 webhook 200、`matched:true`，回頁自動刷新解鎖並自動進 `/admin/setup`，連結狀態 `used`。
+- **Log 證據（`.screenshots/m100/m100-log-evidence.txt`）**：
+  - A：`[onboard/friend-check] {"shopId":"663ebb0a-…","step":"friendship_status","method":"linked_bot","linkedBot":true,"status":200,"following":true,...}` → `step:"friend_passed",...,"autoComplete":true` → `[onboard/link] {"event":"activate","shopId":"663ebb0a-…","friendMethod":"linked_bot","autoComplete":true,"result":"ok"}`。
+  - B：`[onboard/friend-check] {"shopId":"1cf4622d-…","step":"friendship_status","linkedBot":true,"following":false,...}` → mock 切好友後 `following:true` → `friend_passed` → `activate` `autoComplete:true`。
+  - C：`[onboard/friend-check] {"shopId":"065ba392-…","step":"friendship_status","linkedBot":false,"status":401,"fallback":"verification_code",...}`、`step:"verification_code","verified":false` → `[line/webhook] {"shopId":"065ba392-…","step":"onboard_friend_verify","matched":true,"oaUserId":"UoaC333…","loginLineUserId":"Uccc…"}` → 自動刷新 `verified:true` → `friend_passed` `method:"verification_code","autoComplete":true` → `activate` `friendMethod:"verification_code"`。
+- **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
+- **部署**：功能 commit `df7cfd2` 已推送 GitHub main，Vercel 部署完成；正式站以暫存測試店（測後清除、真實店家資料不變）驗證 `/onboard` 顯示單一大按鈕「加入好友並驗證」、備援驗證碼自動預填 href `https://line.me/R/oaMessage/@…/?<驗證碼>`、無複製與手動重新檢查入口。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1593,6 +1619,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M100 開通好友驗證簡化：LINE 登入後自動查連結該店的官帳好友狀態；已是好友直接自動完成開通並進 `/admin/setup` 填資料，不顯示驗證步驟；不是好友只顯示單一大按鈕「加入好友並驗證」與大字說明，開啟官帳加入後回頁以 focus／pageshow／visibilitychange＋每 4 秒自動重查，通過自動進填資料；查不到好友狀態才走備援，按鈕開官帳對話框並自動預填驗證碼，使用者只要按送出，webhook 驗證後回頁自動解鎖，不需手動重新檢查；移除分開的加入好友與驗證好友入口；多店隔離沿用每店 session／Channel Secret／`?shop=` webhook；本機 production build＋mock LINE＋Playwright 7/7 PASS，截圖 `.screenshots/m100/`，build／lint／tsc 通過；無新增 migration；功能 commit `df7cfd2` 已推送 GitHub main，Vercel 部署完成，正式站已驗證新版單一按鈕與預填驗證碼 UI。
 - M99 開通改專屬簽章連結（拿掉金鑰）：開通／店主重新綁定改寄含簽章 token 的專屬連結（payload 含 shopId、7 天到期、kind；HMAC-SHA256 簽章＋DB `shop_activation_keys.key_hash=sha256(token)`），郵件只放連結、不含金鑰；`/onboard` 不出現金鑰輸入欄，改用連結驗證（無效／過期／已使用／已重發作廢皆顯示清楚提示請聯絡平台重發、不跳別店後台），LINE 登入也驗證連結屬於該店；平台卡片「重新產生金鑰」改「重新發送開通信」，立即作廢舊連結；好友驗證流程未改；本機 production build＋mock LINE＋Playwright 11/11 PASS，截圖 `.screenshots/m99/`，build／lint／tsc 通過；無新增 migration；commit `2a390b0` 已推送 GitHub main 並由 Vercel 自動部署，正式站已顯示新連結失效提示與「重新發送開通信」按鈕。
 - M98 平台開通完成頁調整：建立店家後不再立即寄出開通信，完成頁先只顯示 Webhook 三態（「Webhook 已完成」／「差一步：請開 Use webhook 開關」大字＋重新檢查／失敗原因＋重新設定）；Webhook 完成後才顯示「發送開通信」區塊（收件人、主旨、金鑰、登入連結與「寄出開通信」按鈕），按下才由 `sendOnboardingActivationEmailAction()` 驗證平台登入與有效金鑰後寄信；金鑰產生、好友驗證、開通流程未改；本機 production build＋mock LINE＋Playwright 4/4 PASS，截圖 `.screenshots/m98/`，build／lint／tsc 通過；無新增 migration；commit `681bba4` 已推送 GitHub main 並由 Vercel 自動部署，正式站表單已顯示新版順序文案。
 - M97 平台儲存 LINE 資料後自動補 Webhook：`updatePlatformShopLineAction()` 儲存後自動用本店 Token 設定 `?shop=` 本店專屬 Webhook URL（開通流程原本已自動設定），平台卡片改三狀態顯示「Webhook 已完成」／「差一步：請開 Use webhook 開關」（18px 放大提醒＋Console／OA Manager 連結與步驟）／設定失敗（原因＋「重新設定」按鈕），inactive 保留「重新檢查」按鈕；只動 Webhook 自動設定與狀態顯示，金鑰／寄信／好友驗證未改；本機 production build＋mock LINE＋Playwright 6/6 PASS，截圖 `.screenshots/m97/`，build／lint／tsc 通過；無新增 migration；commit `c3995a1` 已推送 GitHub main 並由 Vercel 自動部署，正式站平台頁已顯示新版狀態文案。
