@@ -379,3 +379,26 @@
   line-height: 1.65;
   color: var(--color-cocoa-soft);
 }
+
+.friendLead {
+  margin: 8px 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--color-cocoa);
+}
+
+.friendButton {
+  min-height: 58px;
+  padding: 16px 22px;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.friendAutoHint {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--color-cocoa-soft);
+  text-align: center;
+}

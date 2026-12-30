@@ -85,6 +85,7 @@ export async function activateOnboardingLinkAction(
 
   const shopId = String(formData.get("shopId") ?? "").trim();
   const rawToken = String(formData.get("token") ?? "").trim();
+  const autoComplete = String(formData.get("auto") ?? "") === "1";
   if (!shopId) return { error: "缺少店家資訊，請由 Email 中的開通連結重新開啟。" };
   if (user.shopId !== shopId) {
     console.warn(
@@ -145,10 +146,21 @@ export async function activateOnboardingLinkAction(
     return {
       error:
         friend.method === "verification_code"
-          ? "請先加入官方帳號好友，並在官方帳號聊天室傳送頁面顯示的驗證碼完成確認後，再按完成開通。"
-          : "請先加入官方帳號好友，完成後再按完成開通。",
+          ? "請先按「加入好友並驗證」，在官方帳號對話框送出已預填的驗證碼；完成後頁面會自動解鎖。"
+          : "請先按「加入好友並驗證」加入官方帳號好友；加入後頁面會自動確認並繼續。",
     };
   }
+  console.info(
+    "[onboard/friend-check]",
+    JSON.stringify({
+      shopId,
+      step: "friend_passed",
+      method: friend.method,
+      linkedBot: friend.method === "linked_bot",
+      following: true,
+      autoComplete,
+    }),
+  );
 
   const nowIso = new Date().toISOString();
   const { data: consumed, error: consumeError } = await supabase
@@ -186,6 +198,8 @@ export async function activateOnboardingLinkAction(
       linkRowId: link.rowId,
       linkKind: link.kind,
       lineUserId: maskLineUserId(user.lineUserId),
+      friendMethod: friend.method,
+      autoComplete,
       result: "ok",
     }),
   );

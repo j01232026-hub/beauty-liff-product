@@ -1,6 +1,13 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import {
@@ -156,6 +163,7 @@ type Props = {
   shopId: string;
   shopName: string;
   oaAddFriendUrl: string;
+  oaMessageUrl: string;
   ownerEmail: string;
   liffId: string;
   liffSdkUrl: string;
@@ -190,6 +198,7 @@ export default function OnboardFlow({
   shopId,
   shopName,
   oaAddFriendUrl,
+  oaMessageUrl,
   ownerEmail,
   liffId,
   liffSdkUrl,
@@ -202,11 +211,10 @@ export default function OnboardFlow({
 }: Props) {
   const router = useRouter();
   const [loginBusy, setLoginBusy] = useState(false);
-  const [checkBusy, setCheckBusy] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const codeTimerRef = useRef<number | null>(null);
+  const [autoPending, startAutoTransition] = useTransition();
   const autoResumeRef = useRef(false);
+  const autoSubmittedRef = useRef(false);
   const reloginGuardKey = `nuna:onboard:relogin:${shopId}`;
   const [linkState, linkAction] = useActionState(
     activateOnboardingLinkAction,
@@ -226,55 +234,50 @@ export default function OnboardFlow({
       : undefined;
   const verificationMethod =
     friendStatus?.ok === true && friendStatus.method === "verification_code";
+  const friendActionUrl =
+    verificationPending && oaMessageUrl ? oaMessageUrl : oaAddFriendUrl;
 
+  // 好友狀態尚未通過時，回到頁面（focus／visibilitychange／pageshow）或每 4 秒
+  // 自動重新查詢；已是好友或備援驗證碼經 webhook 通過後都自動進入下一步，不需手動檢查。
   useEffect(() => {
+    if (!onboardUser || following) return;
+    const refresh = () => router.refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const timer = window.setInterval(refresh, 4000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      if (codeTimerRef.current) window.clearTimeout(codeTimerRef.current);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [following, onboardUser, router]);
 
-  // 驗證碼模式：店家傳送驗證碼到官方帳號後，webhook 會更新狀態；每 4 秒自動刷新，
-  // 也可按「我已加入，重新檢查」立即查詢。
+  // 已是好友（linked bot API 或備援驗證碼通過）→ 自動完成開通並直接進填資料，
+  // 不再顯示驗證步驟或手動完成按鈕。
+  const shouldAutoComplete =
+    Boolean(onboardUser) && following && !(setupCompleted && isOwner);
   useEffect(() => {
-    if (!verificationPending) return;
-    const timer = window.setInterval(() => router.refresh(), 4000);
-    return () => window.clearInterval(timer);
-  }, [verificationPending, router]);
-
-  async function handleCopyVerificationCode(code: string) {
-    const fallbackCopy = () => {
-      const textarea = document.createElement("textarea");
-      textarea.value = code;
-      textarea.setAttribute("readonly", "");
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      textarea.style.pointerEvents = "none";
-      document.body.appendChild(textarea);
-      textarea.select();
-      let ok = false;
-      try {
-        ok = document.execCommand("copy");
-      } catch {
-        ok = false;
-      }
-      document.body.removeChild(textarea);
-      if (!ok) throw new Error("copy_failed");
-    };
-    try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(code);
-      else fallbackCopy();
-      setCopiedCode(true);
-      if (codeTimerRef.current) window.clearTimeout(codeTimerRef.current);
-      codeTimerRef.current = window.setTimeout(() => setCopiedCode(false), 2200);
-    } catch {
-      try {
-        fallbackCopy();
-        setCopiedCode(true);
-      } catch {
-        setCopiedCode(false);
-      }
-    }
-  }
+    if (!shouldAutoComplete || autoSubmittedRef.current) return;
+    autoSubmittedRef.current = true;
+    const formData = new FormData();
+    formData.set("shopId", shopId);
+    formData.set("token", linkToken);
+    formData.set("auto", "1");
+    startAutoTransition(() => {
+      linkAction(formData);
+    });
+  }, [
+    linkAction,
+    linkToken,
+    shouldAutoComplete,
+    shopId,
+    startAutoTransition,
+  ]);
 
   const startLineLogin = useCallback(
     async (auto: boolean) => {
@@ -462,36 +465,43 @@ export default function OnboardFlow({
     void startLineLogin(false);
   }
 
-  function handleRecheckFriend() {
-    setCheckBusy(true);
-    router.refresh();
-    window.setTimeout(() => setCheckBusy(false), 1200);
-  }
-
   return (
     <>
       <div className={styles.steps} aria-label="開通步驟">
-        <span
-          className={`${styles.step} ${
-            step === 1 ? styles.stepActive : step > 1 ? styles.stepDone : ""
-          }`}
-        >
-          1 LINE 登入
-        </span>
-        <span
-          className={`${styles.step} ${
-            step === 2 ? styles.stepActive : step > 2 ? styles.stepDone : ""
-          }`}
-        >
-          2 加好友
-        </span>
-        <span
-          className={`${styles.step} ${
-            step === 3 ? styles.stepActive : ""
-          }`}
-        >
-          3 完成開通
-        </span>
+        {following ? (
+          <>
+            <span className={`${styles.step} ${styles.stepDone}`}>
+              1 LINE 登入
+            </span>
+            <span className={`${styles.step} ${styles.stepActive}`}>
+              2 填寫店家資料
+            </span>
+          </>
+        ) : (
+          <>
+            <span
+              className={`${styles.step} ${
+                step === 1 ? styles.stepActive : step > 1 ? styles.stepDone : ""
+              }`}
+            >
+              1 LINE 登入
+            </span>
+            <span
+              className={`${styles.step} ${
+                step === 2 ? styles.stepActive : step > 2 ? styles.stepDone : ""
+              }`}
+            >
+              2 好友確認
+            </span>
+            <span
+              className={`${styles.step} ${
+                step === 3 ? styles.stepActive : ""
+              }`}
+            >
+              3 填寫店家資料
+            </span>
+          </>
+        )}
       </div>
 
       <div className={styles.body}>
@@ -547,33 +557,31 @@ export default function OnboardFlow({
               </div>
             </div>
             <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-              {verificationPending
-                ? "請先加入官方帳號好友並傳送驗證碼"
-                : "請先加入官方帳號好友"}
+              加入好友並驗證
             </h2>
-            <p className={styles.hint}>
+            <p className={styles.friendLead}>
               {verificationPending
-                ? `因 LINE 登入頻道未連結官方帳號，無法自動查詢好友狀態。請先加入 ${shopName} 官方帳號好友，並把下方驗證碼傳送到 ${shopName} 的官方帳號聊天室；系統收到後會自動解鎖，也可按下方「我已加入，重新檢查」。`
-                : `完成加入 ${shopName} 官方帳號好友後，按下方「重新檢查」，通過即可完成開通。`}
+                ? `請按下方按鈕加入 ${shopName} 官方帳號好友並送出驗證碼`
+                : `請按下方按鈕加入 ${shopName} 官方帳號好友`}
             </p>
+            {verificationPending ? (
+              <p className={styles.hint}>
+                官方帳號對話框會自動預填驗證碼，打開後只要按「送出」即可。
+              </p>
+            ) : (
+              <p className={styles.hint}>
+                加入後回到此頁會自動確認，不需再手動檢查。
+              </p>
+            )}
             {verificationCode && (
               <div className={styles.verifyBox}>
                 <p className={styles.verifyLabel}>
-                  好友驗證碼（傳送到官方帳號聊天室）
+                  已自動預填到官方帳號對話框的驗證碼
                 </p>
                 <p className={styles.verifyCode}>{verificationCode.code}</p>
-                <button
-                  type="button"
-                  className={styles.copyCodeButton}
-                  onClick={() =>
-                    void handleCopyVerificationCode(verificationCode.code)
-                  }
-                >
-                  {copiedCode ? "已複製" : "複製驗證碼"}
-                </button>
                 <p className={styles.verifyHint}>
-                  驗證碼 15 分鐘內有效，請直接傳送此驗證碼給 {shopName}{" "}
-                  官方帳號，不需加其他文字；收到後此頁會自動解鎖。
+                  驗證碼 15 分鐘內有效；按下方按鈕開啟 {shopName}{" "}
+                  官方帳號對話框後直接按送出，回到此頁會自動解鎖。
                 </p>
               </div>
             )}
@@ -584,22 +592,17 @@ export default function OnboardFlow({
             )}
             <div className={styles.actions}>
               <a
-                href={oaAddFriendUrl}
+                href={friendActionUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={styles.primaryButton}
+                className={`${styles.primaryButton} ${styles.friendButton}`}
               >
-                加入官方帳號好友
+                加入好友並驗證
               </a>
-              <BusyButton
-                type="button"
-                className={styles.secondaryButton}
-                disabled={checkBusy}
-                onClick={handleRecheckFriend}
-              >
-                {checkBusy ? "檢查中…" : "我已加入，重新檢查"}
-              </BusyButton>
             </div>
+            <p className={styles.friendAutoHint}>
+              加入或送出後回到此頁，系統會自動確認並直接進入填寫店家資料。
+            </p>
           </>
         )}
 
@@ -647,30 +650,34 @@ export default function OnboardFlow({
             ) : (
               <>
                 <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-                  {setupCompleted ? "店主 LINE 重新綁定" : "完成後台開通"}
+                  {setupCompleted ? "店主 LINE 重新綁定" : "正在進入填寫店家資料"}
                 </h2>
-                <p className={styles.hint}>
-                  {setupCompleted
-                    ? "你已透過平台寄送的店主 LINE 重新綁定專屬連結開啟此頁，並完成 LINE 登入與好友驗證。按下方按鈕即可把本店店主 LINE 綁定更新為目前登入的帳號（只影響目前店家，不需刪店重開）。"
-                    : "你已透過平台寄送的專屬開通連結開啟此頁，並完成 LINE 登入與好友驗證。按下方按鈕即可完成開通並進入全新後台，先填寫店家資料（不需輸入金鑰）。"}
+                <p className={styles.friendLead}>
+                  好友狀態已確認，系統會自動完成開通並直接進入填寫店家資料。
                 </p>
-                {friendStatus && !friendStatus.ok && (
-                  <p className={styles.error} role="alert">
-                    {friendStatus.error}
-                  </p>
-                )}
-                <form action={linkAction} className={styles.actions}>
-                  <input type="hidden" name="shopId" value={shopId} />
-                  <input type="hidden" name="token" value={linkToken} />
-                  {(linkState.error || clientError) && (
+                {linkState.error || clientError ? (
+                  <>
                     <p className={styles.error} role="alert">
                       {linkState.error || clientError}
                     </p>
-                  )}
-                  <BusyButton type="submit" className={styles.primaryButton}>
-                    {setupCompleted ? "完成店主 LINE 重新綁定" : "完成開通並開始設定"}
-                  </BusyButton>
-                </form>
+                    <form action={linkAction} className={styles.actions}>
+                      <input type="hidden" name="shopId" value={shopId} />
+                      <input type="hidden" name="token" value={linkToken} />
+                      <input type="hidden" name="auto" value="1" />
+                      <BusyButton type="submit" className={styles.primaryButton}>
+                        {setupCompleted
+                          ? "重新完成店主 LINE 綁定"
+                          : "重新完成開通並開始設定"}
+                      </BusyButton>
+                    </form>
+                  </>
+                ) : (
+                  <p className={styles.friendAutoHint}>
+                    {autoPending
+                      ? "正在完成開通，請稍候…"
+                      : "正在自動完成開通，請稍候…"}
+                  </p>
+                )}
               </>
             )}
           </>

@@ -10,6 +10,7 @@ import {
 } from "@/lib/onboard-session";
 import {
   buildOaAddFriendUrl,
+  buildOaMessageUrl,
   checkOnboardFriendStatus,
   type OnboardFriendStatus,
 } from "@/lib/platform-onboarding";
@@ -199,6 +200,15 @@ export default async function OnboardPage({
   const oaAddFriendUrl = shop.line_oa_url?.trim()
     ? shop.line_oa_url.trim()
     : buildOaAddFriendUrl(shop.line_oa_id ?? "");
+  const verificationCode =
+    friendStatus?.ok === true &&
+    friendStatus.method === "verification_code" &&
+    !friendStatus.following
+      ? friendStatus.verification?.code ?? ""
+      : "";
+  const oaMessageUrl = verificationCode
+    ? buildOaMessageUrl(shop.line_oa_id ?? "", verificationCode)
+    : "";
   const setupCompleted = shop.setup_completed !== false;
   const isOwner = Boolean(
     onboardUser &&
@@ -218,6 +228,7 @@ export default async function OnboardPage({
           shopId={shop.id}
           shopName={shop.name}
           oaAddFriendUrl={oaAddFriendUrl}
+          oaMessageUrl={oaMessageUrl}
           ownerEmail={shop.owner_email ?? ""}
           liffId={lineConfig.liffId}
           liffSdkUrl={lineConfig.liffSdkUrl}

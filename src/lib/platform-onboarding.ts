@@ -310,3 +310,13 @@ export function buildOaAddFriendUrl(oaId: string): string {
     ? `https://line.me/R/ti/p/${normalized}`
     : "https://line.me/";
 }
+
+/** 開啟指定官方帳號對話框並自動預填訊息（好友驗證碼備援用） */
+export function buildOaMessageUrl(oaId: string, message: string): string {
+  const normalized = normalizeLineOaId(oaId);
+  if (!normalized) return "";
+  const text = String(message ?? "").trim();
+  return text
+    ? `https://line.me/R/oaMessage/${normalized}/?${encodeURIComponent(text)}`
+    : `https://line.me/R/oaMessage/${normalized}/`;
+}
