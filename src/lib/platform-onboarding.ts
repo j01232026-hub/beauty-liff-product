@@ -75,6 +75,62 @@ export function buildOnboardUrl(
   return `${base}/onboard?${params.toString()}`;
 }
 
+/** 僅用於 log／顯示遮罩 LINE userId，不揭露完整識別碼 */
+export function maskLineUserId(value: string | null | undefined): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "(none)";
+  if (raw.length <= 8) return `${raw.slice(0, 2)}***`;
+  return `${raw.slice(0, 4)}***${raw.slice(-4)}`;
+}
+
+export function buildOwnerRebindEmail(input: {
+  shopName: string;
+  key: string;
+  loginUrl: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `【美業通mini】${input.shopName} 店主 LINE 重新綁定`;
+  const text = [
+    `${input.shopName} 的店主 LINE 重新綁定申請已由平台建立。`,
+    "",
+    "一次性重新綁定金鑰：",
+    `${input.key}（點連結自動帶入金鑰）`,
+    "",
+    "重新綁定連結：",
+    input.loginUrl,
+    "",
+    `請用「${input.shopName}」客人端同一個 LINE 帳號登入（系統會使用本店自己的 LIFF 頻道），並加入本店官方帳號好友後，按驗證金鑰即可把店主 LINE 綁定更新為目前登入的帳號。`,
+    "此操作只會更新目前店家的店主綁定，不會影響其他店家；金鑰僅可使用一次、7 天內有效，請勿轉傳。",
+  ].join("\n");
+  const html = `
+    <div style="font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;color:#4a372f;line-height:1.7;font-size:15px;">
+      <h2 style="margin:0 0 12px;font-size:18px;color:#7b5b52;">${escapeHtml(input.shopName)} 店主 LINE 重新綁定</h2>
+      <p style="margin:0 0 8px;color:#8a6f66;">一次性重新綁定金鑰（點連結自動帶入金鑰）</p>
+      <div style="margin:0 0 8px;padding:14px 16px;border-radius:12px;background:#fff8f3;border:1px solid #e8d8cf;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:0.12em;font-weight:600;color:#4a372f;">${escapeHtml(input.key)}</div>
+      <p style="margin:0 0 8px;color:#8a6f66;">重新綁定連結（點擊會自動帶入金鑰）</p>
+      <p style="margin:0 0 18px;"><a href="${escapeHtml(input.loginUrl)}" style="color:#7b5b52;word-break:break-all;">${escapeHtml(input.loginUrl)}</a></p>
+      <p style="margin:0 0 8px;">請用與客人端相同的 LINE 帳號登入（系統會使用本店自己的 LIFF 頻道），完成官方帳號好友驗證後按驗證金鑰，即可更新此店家的店主綁定。</p>
+      <p style="margin:0;color:#8a6f66;font-size:13px;">只影響目前店家，金鑰僅可使用一次、7 天內有效，請勿轉傳。</p>
+    </div>
+  `.trim();
+  return { subject, html, text };
+}
+
+export async function sendOwnerRebindEmail(input: {
+  to: string;
+  shopName: string;
+  key: string;
+  loginUrl: string;
+}): Promise<SendEmailResult> {
+  const { subject, html, text } = buildOwnerRebindEmail(input);
+  return sendEmail({
+    to: input.to,
+    subject,
+    html,
+    text,
+    fromName: "美業通mini",
+  });
+}
+
 export function buildActivationEmail(input: {
   shopName: string;
   key: string;

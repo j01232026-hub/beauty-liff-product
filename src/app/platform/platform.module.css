@@ -854,6 +854,13 @@
   margin: 0;
 }
 
+.rebindButton {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  font-weight: 500;
+}
+
 .badgePending {
   background: color-mix(in srgb, var(--brand-soft) 30%, var(--glass-bg));
   color: var(--brand);

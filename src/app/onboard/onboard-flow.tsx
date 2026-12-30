@@ -676,38 +676,36 @@ export default function OnboardFlow({
               </div>
             </div>
 
-            {setupCompleted ? (
+            {setupCompleted && isOwner ? (
               <>
                 <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
                   此店家已完成開通
                 </h2>
-                {isOwner ? (
-                  <>
-                    <p className={styles.hint}>
-                      你是此店家的管理員，可直接進入後台；自己的管理員可直接編輯店家資料。
-                    </p>
-                    <form action={resumeOwnerAdminAction} className={styles.actions}>
-                      <input type="hidden" name="shopId" value={shopId} />
-                      <BusyButton type="submit" className={styles.primaryButton}>
-                        進入後台
-                      </BusyButton>
-                    </form>
-                  </>
-                ) : (
-                  <p className={styles.hint}>
-                    一次性金鑰已使用完畢；若不是店家管理員，請聯絡平台管理員協助。
-                  </p>
-                )}
+                <p className={styles.hint}>
+                  你是此店家的管理員，可直接進入後台；自己的管理員可直接編輯店家資料。
+                </p>
+                <form action={resumeOwnerAdminAction} className={styles.actions}>
+                  <input type="hidden" name="shopId" value={shopId} />
+                  <BusyButton type="submit" className={styles.primaryButton}>
+                    進入後台
+                  </BusyButton>
+                </form>
               </>
             ) : (
               <>
                 <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-                  {showAutoFilled ? "金鑰已自動帶入" : "輸入一次性開通金鑰"}
+                  {setupCompleted
+                    ? "店主 LINE 重新綁定"
+                    : showAutoFilled
+                      ? "金鑰已自動帶入"
+                      : "輸入一次性開通金鑰"}
                 </h2>
                 <p className={styles.hint}>
-                  {showAutoFilled
-                    ? "已從 Email 連結自動帶入一次性金鑰，不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通（仍可手動修改金鑰）。"
-                    : "請輸入 Email 中的金鑰。驗證成功後會進入全新後台，先填寫店家資料（不需再填官方帳號欄位）。"}
+                  {setupCompleted
+                    ? "此店家已完成開通。若平台已為你產生重新綁定金鑰，請確認目前使用本店 LINE 帳號登入並已加入官方帳號好友，輸入金鑰即可把本店店主 LINE 綁定更新為目前登入的帳號（只影響目前店家，不需刪店重開）。"
+                    : showAutoFilled
+                      ? "已從 Email 連結自動帶入一次性金鑰，不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通（仍可手動修改金鑰）。"
+                      : "請輸入 Email 中的金鑰。驗證成功後會進入全新後台，先填寫店家資料（不需再填官方帳號欄位）。"}
                 </p>
                 {friendStatus && !friendStatus.ok && (
                   <p className={styles.error} role="alert">
@@ -717,7 +715,7 @@ export default function OnboardFlow({
                 <form action={keyAction} className={styles.keyForm}>
                   <input type="hidden" name="shopId" value={shopId} />
                   <label className={styles.label} htmlFor="onboard-key">
-                    一次性金鑰
+                    {setupCompleted ? "一次性重新綁定金鑰" : "一次性金鑰"}
                   </label>
                   <input
                     id="onboard-key"
@@ -741,7 +739,7 @@ export default function OnboardFlow({
                   )}
                   <div className={styles.actions}>
                     <BusyButton type="submit" className={styles.primaryButton}>
-                      驗證金鑰並開始設定
+                      {setupCompleted ? "驗證金鑰並重新綁定" : "驗證金鑰並開始設定"}
                     </BusyButton>
                   </div>
                 </form>

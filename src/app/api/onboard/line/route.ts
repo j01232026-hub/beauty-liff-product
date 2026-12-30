@@ -3,8 +3,10 @@ import {
   verifyLineAccessTokenOwner,
   verifyLineIdToken,
 } from "@/lib/line-auth-server";
-import { getCurrentShopSettings } from "@/lib/shop-settings-server";
+import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import { encryptSecret } from "@/lib/secret-crypto";
+import { maskLineUserId } from "@/lib/platform-onboarding";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   ONBOARD_SESSION_COOKIE,
   ONBOARD_SESSION_MAX_AGE,
@@ -39,21 +41,35 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const currentShop = await getCurrentShopSettings();
-  if (!currentShop || currentShop.id !== shopId) {
+  // 以開通連結的 shopId 直接查店家（新店開通時 is_active 仍為 false，
+  // 不能用只解析 active 店家的 getCurrentShopSettings，否則新店永遠無法完成開通）。
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return NextResponse.json(
+      { ok: false, error: "系統尚未設定資料庫，請聯絡平台管理員。", reason: "system_error" },
+      { status: 500 },
+    );
+  }
+  const { data: targetShop, error: shopError } = await supabase
+    .from("shops")
+    .select("id, name")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (shopError || !targetShop) {
     console.warn(
       "[onboard/line] verify rejected",
       JSON.stringify({
-        reason: "shop_mismatch",
-        requestShopId: currentShop?.id ?? null,
+        reason: "shop_not_found",
         targetShopId: shopId,
+        code: shopError?.code ?? null,
       }),
     );
     return NextResponse.json(
-      { ok: false, error: "店家資訊不符，請由開通連結重新開啟。", reason: "shop_mismatch" },
-      { status: 400 },
+      { ok: false, error: "找不到開通店家，請由開通連結重新開啟。", reason: "shop_not_found" },
+      { status: 404 },
     );
   }
+  const lineConfig = await getShopLineLoginConfigById(shopId);
   const verified = await verifyLineIdToken(idToken, { shopId });
   if (!verified.ok) {
     console.warn(
@@ -81,8 +97,9 @@ export async function POST(request: Request) {
     "[line-auth] onboard session created",
     JSON.stringify({
       shopId,
-      shopName: currentShop.name,
-      lineUserId: verified.lineUserId,
+      shopName: targetShop.name,
+      liffChannelId: lineConfig.channelId,
+      lineUserId: maskLineUserId(verified.lineUserId),
       hasAccessToken: Boolean(lineAccessTokenEnc),
       result: "ok",
     }),

@@ -21,9 +21,12 @@ import {
   isValidEmail,
   isValidLiffId,
   isValidLineOaIdInput,
+  maskLineUserId,
   normalizeLineOaId,
   sendActivationEmail,
+  sendOwnerRebindEmail,
 } from "@/lib/platform-onboarding";
+import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import type {
   OnboardingFormState,
   PlatformRegenerateKeyState,
@@ -529,6 +532,172 @@ export async function regenerateShopKeyAction(
       shopName,
       emailStatus: emailResult.status,
       result: "ok",
+    }),
+  );
+
+  return {
+    ok: true,
+    error: null,
+    result: {
+      shopId,
+      shopName,
+      recipientEmail,
+      key: keyDisplay,
+      loginUrl,
+      emailStatus: emailResult.status,
+      emailDetail:
+        emailResult.status === "skipped"
+          ? emailResult.reason
+          : emailResult.status === "failed"
+            ? emailResult.error
+            : "",
+    },
+  };
+}
+
+export async function rebindShopOwnerLineAction(
+  formData: FormData,
+): Promise<PlatformRegenerateKeyState> {
+  if (!(await isPlatformAuthenticated())) {
+    return {
+      ok: false,
+      error: "平台登入已失效，請重新登入平台。",
+      result: null,
+    };
+  }
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return {
+      ok: false,
+      error: "尚未設定 Supabase 環境變數，無法重新綁定店主 LINE。",
+      result: null,
+    };
+  }
+  const shopId = text(formData, "shopId");
+  if (!shopId) {
+    return { ok: false, error: "找不到要重新綁定店主 LINE 的商店。", result: null };
+  }
+
+  const { data: shopData, error: shopError } = await supabase
+    .from("shops")
+    .select(
+      "id, name, owner_email, contact_email, owner_line_user_id, line_liff_id_enc",
+    )
+    .eq("id", shopId)
+    .maybeSingle();
+  if (shopError || !shopData) {
+    console.warn(
+      "[platform/shop] rejected",
+      JSON.stringify({
+        action: "rebind_owner_line",
+        shopId,
+        reason: shopError ? "query_failed" : "shop_not_found",
+      }),
+    );
+    return {
+      ok: false,
+      error: isMissingColumnError(shopError)
+        ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
+        : "找不到要重新綁定店主 LINE 的商店。",
+      result: null,
+    };
+  }
+  const shop = shopData as {
+    id: string;
+    name: string | null;
+    owner_email: string | null;
+    contact_email: string | null;
+    owner_line_user_id: string | null;
+    line_liff_id_enc: string | null;
+  };
+  const shopName = String(shop.name ?? "").trim() || "未命名商店";
+  const recipientEmail = (shop.owner_email || shop.contact_email || "").trim();
+  if (!isValidEmail(recipientEmail)) {
+    return {
+      ok: false,
+      error: "此商店尚未設定有效的收件 Email，請先按「編輯商店」更新收件 Email。",
+      result: null,
+    };
+  }
+
+  // 重新綁定必須使用此店家自己的 LIFF／Channel，才能取得與客人端一致的 LINE uid；
+  // 一般店家沒有自己的 LIFF 時不允許借用其他店家的頻道。
+  const lineConfig = await getShopLineLoginConfigById(shopId);
+  if (!lineConfig.enabled || !lineConfig.liffId || !lineConfig.channelId) {
+    console.warn(
+      "[platform/shop] rejected",
+      JSON.stringify({
+        action: "rebind_owner_line",
+        shopId,
+        reason: "shop_line_config_missing",
+      }),
+    );
+    return {
+      ok: false,
+      error:
+        "此店家尚未設定可用的 LIFF ID／LINE Channel，請先確認平台開通資料完整後再重新綁定。",
+      result: null,
+    };
+  }
+
+  const { error: revokeError } = await supabase
+    .from("shop_activation_keys")
+    .update({ status: "revoked" })
+    .eq("shop_id", shopId)
+    .eq("status", "issued");
+  if (revokeError) {
+    return {
+      ok: false,
+      error: isMissingColumnError(revokeError)
+        ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
+        : "作廢舊金鑰失敗，請稍後再試。",
+      result: null,
+    };
+  }
+
+  const { display: keyDisplay, raw: keyRaw } = generateActivationKey();
+  const expiresAt = new Date(
+    Date.now() + ACTIVATION_KEY_TTL_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const { error: keyError } = await supabase
+    .from("shop_activation_keys")
+    .insert({
+      shop_id: shopId,
+      key_hash: hashActivationKey(keyRaw),
+      recipient_email: recipientEmail,
+      status: "issued",
+      expires_at: expiresAt,
+      created_by: "platform_owner_rebind",
+    });
+  if (keyError) {
+    return {
+      ok: false,
+      error: isMissingColumnError(keyError)
+        ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
+        : "產生重新綁定金鑰失敗，請稍後再試。",
+      result: null,
+    };
+  }
+
+  const baseUrl = await resolveBaseUrl();
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
+  const emailResult = await sendOwnerRebindEmail({
+    to: recipientEmail,
+    shopName,
+    key: keyDisplay,
+    loginUrl,
+  });
+  revalidatePath("/platform");
+  console.info(
+    "[platform/shop]",
+    JSON.stringify({
+      action: "rebind_owner_line",
+      shopId,
+      shopName,
+      liffChannelId: lineConfig.channelId,
+      previousOwnerLineUserId: maskLineUserId(shop.owner_line_user_id),
+      emailStatus: emailResult.status,
+      result: "key_issued",
     }),
   );
 

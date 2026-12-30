@@ -22,6 +22,7 @@ import {
 import {
   checkOnboardFriendStatus,
   hashActivationKey,
+  maskLineUserId,
 } from "@/lib/platform-onboarding";
 import type { ActivateKeyState } from "@/lib/platform-types";
 
@@ -174,21 +175,49 @@ export async function activateOnboardingKeyAction(
     return { error: "金鑰已被使用，請改用 Email 中的登入連結重新登入。" };
   }
 
+  const isRebind = shop.setup_completed !== false;
+  const previousOwnerLineUserId = String(shop.owner_line_user_id ?? "").trim();
+
+  // 重新綁定只清理目前店家的舊 owner 綁定（例如早期用錯 Channel 取得的 uid），
+  // 絕不動到其他店家的 shop_admins。
+  const { data: removedOwners, error: cleanupOwnerError } = await supabase
+    .from("shop_admins")
+    .delete()
+    .eq("shop_id", shopId)
+    .eq("role", "owner")
+    .neq("line_user_id", user.lineUserId)
+    .select("id");
+  if (cleanupOwnerError) {
+    console.warn(
+      "[onboard] owner rebind cleanup failed",
+      JSON.stringify({
+        shopId,
+        previousOwnerLineUserId: maskLineUserId(previousOwnerLineUserId),
+        newOwnerLineUserId: maskLineUserId(user.lineUserId),
+        code: cleanupOwnerError.code,
+      }),
+    );
+    return { error: "更新店主 LINE 綁定失敗，請再試一次。" };
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    owner_line_user_id: user.lineUserId,
+    owner_line_name: user.displayName,
+    owner_email: shop.owner_email,
+    updated_at: nowIso,
+  };
+  if (!isRebind) {
+    updatePayload.onboarding_status = "key_verified";
+  }
   const { error: updateShopError } = await supabase
     .from("shops")
-    .update({
-      owner_line_user_id: user.lineUserId,
-      owner_line_name: user.displayName,
-      owner_email: shop.owner_email,
-      onboarding_status: "key_verified",
-      updated_at: nowIso,
-    })
+    .update(updatePayload)
     .eq("id", shopId);
   if (updateShopError) {
     return { error: "更新店家開通狀態失敗，請再試一次。" };
   }
 
-  await supabase.from("shop_admins").upsert(
+  const { error: upsertAdminError } = await supabase.from("shop_admins").upsert(
     {
       shop_id: shopId,
       line_user_id: user.lineUserId,
@@ -199,6 +228,29 @@ export async function activateOnboardingKeyAction(
       updated_at: nowIso,
     },
     { onConflict: "shop_id,line_user_id" },
+  );
+  if (upsertAdminError) {
+    console.warn(
+      "[onboard] owner admin upsert failed",
+      JSON.stringify({
+        shopId,
+        newOwnerLineUserId: maskLineUserId(user.lineUserId),
+        code: upsertAdminError.code,
+      }),
+    );
+    return { error: "更新店主管理員綁定失敗，請再試一次。" };
+  }
+
+  console.info(
+    "[onboard] owner line binding",
+    JSON.stringify({
+      event: isRebind ? "rebind" : "activate",
+      shopId,
+      previousOwnerLineUserId: maskLineUserId(previousOwnerLineUserId),
+      newOwnerLineUserId: maskLineUserId(user.lineUserId),
+      removedOldOwnerRows: removedOwners?.length ?? 0,
+      result: "ok",
+    }),
   );
 
   try {

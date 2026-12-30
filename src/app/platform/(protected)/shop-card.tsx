@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import {
   deleteShopAction,
+  rebindShopOwnerLineAction,
   regenerateShopKeyAction,
   setupShopWebhookAction,
   updateShopDetailsAction,
@@ -20,6 +21,7 @@ export type PlatformShopCardData = {
   id: string;
   name: string;
   liffId: string;
+  canRebindOwner?: boolean;
   recipientEmail: string;
   createdAtLabel: string;
   pending: boolean;
@@ -31,7 +33,7 @@ export type PlatformShopCardData = {
   webhookStatus: PlatformShopWebhookStatus;
 };
 
-type ModalKind = "edit" | "delete" | "regen" | null;
+type ModalKind = "edit" | "delete" | "regen" | "rebind" | null;
 
 export default function PlatformShopCard({
   shop,
@@ -41,12 +43,15 @@ export default function PlatformShopCard({
   const router = useRouter();
   const [modal, setModal] = useState<ModalKind>(null);
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
-  const [pending, setPending] = useState<"edit" | "delete" | "regen" | null>(
-    null,
-  );
+  const [pending, setPending] = useState<
+    "edit" | "delete" | "regen" | "rebind" | null
+  >(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [regenResult, setRegenResult] = useState<OnboardingResult | null>(null);
+  const [rebindResult, setRebindResult] = useState<OnboardingResult | null>(
+    null,
+  );
   const [webhookPending, setWebhookPending] = useState(false);
   const [webhookError, setWebhookError] = useState<string | null>(null);
   const [webhookNotice, setWebhookNotice] = useState<string | null>(null);
@@ -73,6 +78,7 @@ export default function PlatformShopCard({
         setDeleteStep(1);
         setModalError(null);
         setRegenResult(null);
+        setRebindResult(null);
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -88,6 +94,7 @@ export default function PlatformShopCard({
     setDeleteStep(1);
     setModalError(null);
     setRegenResult(null);
+    setRebindResult(null);
   }
 
   function openModal(kind: Exclude<ModalKind, null>) {
@@ -95,6 +102,7 @@ export default function PlatformShopCard({
     setModalError(null);
     setDeleteStep(1);
     setRegenResult(null);
+    setRebindResult(null);
     setModal(kind);
   }
 
@@ -137,6 +145,29 @@ export default function PlatformShopCard({
       router.refresh();
     } catch {
       setModalError("重新產生金鑰失敗，請稍後再試。");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function handleRebindOwner() {
+    if (pending) return;
+    setPending("rebind");
+    setModalError(null);
+    try {
+      const formData = new FormData();
+      formData.set("shopId", shop.id);
+      const result = await rebindShopOwnerLineAction(formData);
+      if (!result.ok || !result.result) {
+        setModalError(
+          result.error || "重新綁定店主 LINE 失敗，請稍後再試。",
+        );
+        return;
+      }
+      setRebindResult(result.result);
+      router.refresh();
+    } catch {
+      setModalError("重新綁定店主 LINE 失敗，請稍後再試。");
     } finally {
       setPending(null);
     }
@@ -391,6 +422,15 @@ export default function PlatformShopCard({
             進入後台（預設唯讀）
           </button>
         </form>
+        {shop.canRebindOwner && (
+          <button
+            type="button"
+            className={`${styles.secondaryButton} ${styles.rebindButton}`}
+            onClick={() => openModal("rebind")}
+          >
+            重新綁定店主 LINE
+          </button>
+        )}
       </div>
 
       <div className={styles.shopActions}>
@@ -571,6 +611,101 @@ export default function PlatformShopCard({
                       : regenResult.emailStatus === "skipped"
                         ? `寄信服務未設定（${regenResult.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`
                         : `寄信失敗（${regenResult.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`}
+                  </p>
+                </div>
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.enterButton}
+                    onClick={closeModal}
+                  >
+                    關閉
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {modal === "rebind" && (
+        <div className={styles.modalOverlay} onClick={closeModal}>
+          <div
+            className={styles.modalCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`rebind-shop-${shop.id}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id={`rebind-shop-${shop.id}`} className={styles.modalTitle}>
+              重新綁定店主 LINE
+            </h3>
+            {!rebindResult ? (
+              <>
+                <p className={styles.modalHint}>
+                  將作廢「{shop.name}」目前未使用的一次性金鑰，產生新的重新綁定金鑰（7
+                  天有效）並寄到 {shop.recipientEmail || "目前收件 Email"}。店主需用與本店客人端相同的
+                  LINE 帳號登入本店 LIFF，並在官方帳號聊天室完成好友驗證後輸入金鑰；重新綁定只會更新「{shop.name}」的店主
+                  LINE 綁定，不會影響其他店家，也不需要刪店重開。
+                </p>
+                {modalError && (
+                  <p className={styles.formError} role="alert">
+                    {modalError}
+                  </p>
+                )}
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={closeModal}
+                    disabled={pending !== null}
+                  >
+                    取消
+                  </button>
+                  <BusyButton
+                    type="button"
+                    className={styles.enterButton}
+                    busy={pending === "rebind"}
+                    busyText="產生中…"
+                    onClick={() => void handleRebindOwner()}
+                  >
+                    確認產生重新綁定金鑰
+                  </BusyButton>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={styles.keyCard} role="status">
+                  <p className={styles.keyLabel}>
+                    一次性店主 LINE 重新綁定金鑰（只顯示此次，點連結會自動帶入金鑰）
+                  </p>
+                  <p className={styles.keyValue}>{rebindResult.key}</p>
+                  <p className={styles.keyMeta}>
+                    重新綁定連結（已自動帶入金鑰）：
+                    <a
+                      href={rebindResult.loginUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {rebindResult.loginUrl}
+                    </a>
+                  </p>
+                  <p
+                    className={
+                      rebindResult.emailStatus === "sent"
+                        ? styles.success
+                        : styles.error
+                    }
+                  >
+                    {rebindResult.emailStatus === "sent"
+                      ? `已寄出至 ${rebindResult.recipientEmail}（僅含金鑰與連結，未寄送 token）。`
+                      : rebindResult.emailStatus === "skipped"
+                        ? `寄信服務未設定（${rebindResult.emailDetail}），請自行提供上方金鑰與連結給店主；郵件內容不含 token。`
+                        : `寄信失敗（${rebindResult.emailDetail}），請自行提供上方金鑰與連結給店主；郵件內容不含 token。`}
+                  </p>
+                  <p className={styles.keyMeta}>
+                    請店主開啟上方連結（系統會載入「{shop.name}」自己的 LIFF 頻道），用本店客人端同一個
+                    LINE 帳號登入並驗證金鑰，即完成重新綁定。
                   </p>
                 </div>
                 <div className={styles.modalActions}>

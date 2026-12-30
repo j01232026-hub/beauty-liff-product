@@ -1430,6 +1430,40 @@
   - 新增加後台功能頁／API 需在 `adminFeatureForPath()` 補上功能映射，未映射者對美容師一律視為 restricted；店主與平台不受影響。
   - `.screenshots/m94/` 為本機驗證截圖，未加入 commit。
 
+### M95 齒輪真機排查修復：店主 LINE 重新綁定＋新店開通使用本店 LIFF/Channel
+- **無新增 migration**：沿用 `shops.owner_line_user_id / owner_line_name / line_liff_id_enc`、`shop_admins`、`shop_activation_keys`（`created_by="platform_owner_rebind"`）；不需到 Supabase 執行 SQL。
+- **根源（DB + 程式碼證實，非猜測）**：
+  1. 歐妮 `shops.owner_line_user_id` 與唯一一筆 `shop_admins(role=owner)` 是 `U68eeb712...`（`owner_line_name` 許証傑）；但真機在歐妮客人端 LINE 登入建立的客人 `8ea0748e-...`（同名同手機 `0935676871`）`line_user_id` 是 `Ube2dffbc...`，兩者不一致，`resolveCustomerAdminEntry()` 比對不到 owner → `visible:false, reason:"not_admin"`，齒輪不顯示。
+  2. 歐妮於 `2026-12-29 05:42 UTC` 建立、`06:08 UTC` 完成開通，都在 **M91（`21:53 +08`）讀取各店加密 LIFF 之前**；當時 `/onboard` 使用全站 `NEXT_PUBLIC_LIFF_ID`（生活美學 legacy Channel `2013350901`）登入，取得生活 Channel 的 uid `U68eeb...`（與生活美學客人相同）。M91 後歐妮改用自己的加密 LIFF `2013477883-tRrVnRA8`（Channel `2013477883`），LINE 同一人會得到不同 uid `Ube2dffbc...`，因此舊店主綁定失效。
+  3. M94 自動化測試直接餵 mock profile 的 `lineUserId=owner_line_user_id (U68eeb...)` 登入歐妮，未模擬「舊 Channel uid ≠ 歐妮目前 Channel uid」的真機情境；且歐妮開通頁當時「已完成開通」不顯示金鑰表單，既有店主也無重新綁定入口。
+  4. 另外查驗新店流程時發現：平台建立的新店 `is_active=false`，`/api/onboard/line` 原以只解析 active 店家的 `getCurrentShopSettings()` 比對，導致新店永遠被 `shop_mismatch` 拒絕，無法用本店 LIFF 完成店主綁定。
+- **修正內容**：
+  1. 平台商店卡片新增「重新綁定店主 LINE」：呼叫 `rebindShopOwnerLineAction()`，只針對目前 `shop_id` 作廢舊 issued 金鑰、產生 7 天一次性重新綁定金鑰（`created_by="platform_owner_rebind"`）與 `/onboard?shop=<shopId>&key=<key>` 連結，寄出重新綁定信（本機未設寄信服務時顯示 skipped 與連結），並先驗證該店有自己的可用 LIFF/Channel；沒有自己 LIFF 的一般店家不可借用別店頻道。
+  2. `/onboard` 對已開通但非目前店主者顯示「店主 LINE 重新綁定」表單（仍須先以本店 LIFF 登入並完成好友檢查再驗金鑰），不再卡在「金鑰已使用完畢」；`activateOnboardingKeyAction()` 重新綁定時保留原 `onboarding_status`，只更新目前 `shop_id` 的 `shops.owner_line_user_id / owner_line_name`，刪除同店舊錯誤 uid 的 `shop_admins(role=owner)`（`.eq("shop_id", shopId).neq("line_user_id", new)`）再 upsert 新 owner，並記 `[onboard] owner line binding` 前後遮罩 uid log。
+  3. 新店開通：平台建立商店時仍強制要求並加密儲存該店 LIFF；`/onboard` 與 `/api/onboard/line` 走 `getShopLineLoginConfigById(shopId)`，`/api/onboard/line` 改直接依開通連結 `shopId` 查店家（允許 `is_active=false` 的待開通新店），並仍以 `verifyLineIdToken(idToken,{shopId})` 嚴格比對該店 Channel `client_id=aud`；建立 onboard session log 加 `liffChannelId` 與遮罩 `lineUserId`，確保新店店主 uid 與未來客人端登入同一來源。
+  4. 平台 `resolveLiffId()` 對非 legacy 店家不再顯示全站 env fallback（沒有自己的 LIFF 顯示「—」），避免誤用生活美學 LIFF。
+- **修改檔案**：`src/app/platform/actions.ts`、`src/app/platform/(protected)/page.tsx`、`src/app/platform/(protected)/shop-card.tsx`、`src/app/platform/platform.module.css`、`src/lib/platform-onboarding.ts`、`src/app/onboard/actions.ts`、`src/app/onboard/onboard-flow.tsx`、`src/app/api/onboard/line/route.ts`、`PROGRESS.md`。
+- **修正套用到既有歐妮資料**：已用平台重新綁定流程將歐妮店主由舊 `U68e***4950` 更新為歐妮 LIFF uid `Ube2***b5a5`（舊錯誤 owner row 已移除、只留新 owner 一列），生活美學店主仍 `null`、生活客人 `U68e***4950` 不受影響；不需刪店重開。
+- **驗證（本機 production build 3420 + mock LINE 4199 + Playwright）**：
+  - 主 E2E **14/14 PASS**，截圖 `.screenshots/m95/`：`m95-before-rebind-no-gear.png`、`m95-platform-rebind-dialog.png`、`m95-platform-rebind-key.png`、`m95-onboard-rebind-form.png`、`m95-rebind-admin.png`、`m95-after-rebind-gear.png`、`m95-after-rebind-admin-via-gear.png`、`m95-normal-customer-no-gear.png`、`m95-life-no-gear.png`。
+  - 真機條件重現：修復前（`owner_line_user_id=U68e...`、歐妮客人 `line_user_id=Ube2...`）LINE 登入歐妮客人端 `gearCount=0`、`adminEntry=false`；平台重新綁定後同一歐妮 LIFF `2013477883-tRrVnRA8` 登入，表頭出現 44×44 齒輪、`adminEntry=true`，點擊直接進 `/admin` 顯示歐妮後台。
+  - 普通客人（`M95普通客人`／`0900000950`）登入歐妮仍 `gearCount=0`；生活美學客人（舊 `U68e...`）在生活仍 `gearCount=0`，直接開 `/admin` 導向 `/admin/login`；歐妮店主身份不沿用別店。
+  - 新店開通測試 **3/3 PASS**（截圖 `m95-newshop-owner-setup.png`）：平台建立測試店（LIFF `2099000095-m95newshop`）→ `/onboard` `liff.init` 為該店 LIFF → mock verify `client_id/aud=2099000095`、sub `U_M95_NEW_OWNER` → 店主 `owner_line_user_id` 與 `shop_admins` owner 皆為該 uid；測試店已刪除。
+  - 測試前後資料筆數一致：歐妮 `customers 1／staff 1／staff_working_hours 0`（保留店主既有真實客人 `8ea0748e-...`）、生活 `customers 15／staff 1／staff_working_hours 7`；臨時普通客人、測試新店與 `U_M95_NEW_OWNER` 均已清除。
+  - 驗證指令：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部 exit 0。
+- **Log 證據（節錄，遮罩）**：
+  - 修復前 visibility：`[customer/admin-entry] {"event":"visibility","source":"home-me","shopId":"0d5e4bbc-...","customerId":"8ea0748e-...","staffId":null,"role":null,"visible":false,"reason":"not_admin"}`。
+  - 平台產生金鑰：`[platform/shop] {"action":"rebind_owner_line","shopId":"0d5e4bbc-...","liffChannelId":"2013477883","previousOwnerLineUserId":"U68e***4950","result":"key_issued"}`。
+  - 重新綁定：`[onboard] owner line binding {"event":"rebind","shopId":"0d5e4bbc-...","previousOwnerLineUserId":"U68e***4950","newOwnerLineUserId":"Ube2***b5a5","removedOldOwnerRows":1,"result":"ok"}`；`[onboard/line]` session log `liffChannelId":"2013477883","lineUserId":"Ube2***b5a5"`。
+  - 修復後 visibility／入口：`[customer/admin-entry] {"event":"visibility","source":"home-me","shopId":"0d5e4bbc-...","customerId":"8ea0748e-...","staffId":null,"role":"owner","visible":true,"reason":"owner"}`；`[customer/admin-entry] entered {"shopId":"0d5e4bbc-...","customerId":"8ea0748e-...","role":"owner","result":"ok"}`。
+  - 普通客人／別店：歐妮普通客人 `customerId":"0d8937fd-...","role":null,"visible":false,"reason":"not_admin"`；生活客人 `shopId":"1a3c62ea-...","customerId":"453efc9a-...","visible":false,"reason":"not_admin"`。
+  - Mock LINE verify：歐妮客人/重新綁定皆 `clientId=2013477883, sub=Ube2...`；生活客人 `clientId=2013350901, sub=U68e...`；新店測試 `clientId=2099000095, sub=U_M95_NEW_OWNER`——證實舊 `U68e...` 來自生活 Channel，歐妮應使用 `2013477883`。
+- **剩餘風險／備註**：
+  - 既有其他早期用全站 Channel 開通的店家如需修正，平台卡片按「重新綁定店主 LINE」由店主以該店 LIFF 登入即可；沒有自己 LIFF 的店家後端會拒絕重新綁定並提示先補齊。
+  - 平台寄信在正式環境需 `NEXT_PUBLIC_APP_URL` 與寄信服務正常；本機驗證為 skipped，正式寄送模板已包含金鑰與 `/onboard` 連結且不放 token。
+  - 本次本機測試共產生多筆 `used/revoked` 的 `platform_owner_rebind` 金鑰紀錄作為稽核；目前歐妮無殘留 `issued` 重新綁定金鑰。
+  - `.screenshots/m95/` 為本機驗證截圖，未加入 commit。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1451,6 +1485,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M95 齒輪真機排查修復：證實歐妮店主舊綁定 `U68e...` 來自 M91 前的全站生活 Channel (`2013350901`)，與歐妮自己的 LIFF Channel (`2013477883`) 客人 uid `Ube2...` 不符；平台新增「重新綁定店主 LINE」一次性金鑰流程與已開通店家的 `/onboard` 重新綁定表單，修正 `/api/onboard/line` 讓 `is_active=false` 新店也能用本店 LIFF 完成綁定；歐妮店主已更正為 `Ube2...`，舊錯誤 owner row 已清、生活不受影響；主 E2E 14/14 PASS＋新店開通 3/3 PASS，截圖 `.screenshots/m95/`，build／lint／tsc 通過；無新增 migration。
 - M94 客人端後台入口＋人員指定流程：新增客人端表頭齒輪（本店店主或本店美容師且勾「可進後台」才顯示，44px 毛玻璃按壓回饋）、LINE 齒輪免密碼進本店後台、人員管理改為搜尋本店已綁定 LINE 客人後帶入頭像／名稱／電話／LINE 加入美容師、可進後台開關與 9 項功能權限、取消權限立即失效、後端 `getAdminAccess` 每次驗證 staff 狀態與功能路徑阻擋；兩店 production E2E 17 項全 PASS，截圖 `.screenshots/m94/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。
 - M93 全站多店隔離審計：修正無效 `?shop=`／cookie 回落生活美學、LINE 憑證與推播改依 shop_id 解密（僅 legacy 生活美學保留明示 env fallback）、webhook 本店 secret 驗簽、候補／結帳 rollback／ECPay／開通 session／平台 admin-view 的 shop_id 驗證、後台 AppShell 不再解析客人預設店家，以及跨店 id 拒絕 log；兩店 production E2E 18 項全 PASS，截圖 `.screenshots/m93/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。
 - M92 客人綁定多店隔離全查：已確認 customers 綁定與 session 以 `(shop_id, line_user_id)`／`(shop_id, phone)` 及 session `sid` 隔離；修正 `my-bookings` 動作回退最早建立的店家（改只讀目前店家）、`createBookingAction` 驗證 `knownCustomerId` 所屬店家、候補認領／放棄驗證 entry.shop_id、ICS 與信件連結帶 `?shop=`、`line-queue` 服務名補 shop_id，並於登入 log 輸出 `shopCustomerCount`（實測歐妮 1／生活 16，清理後 0／15）；兩店各用同 LINE 帳號與同手機建立獨立客人，收藏／預約／候補／錢包／課程／權益與 `/me`、`/my-bookings`、`/wallet` 實測只看本店，切店 session 不沿用，截圖 `.screenshots/m92/`，build／lint／tsc 通過。
