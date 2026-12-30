@@ -1,8 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { isPlatformAuthenticated } from "@/lib/platform-auth";
 import { isValidLineOaIdInput } from "@/lib/line-consult";
+import { isValidLiffId } from "@/lib/platform-onboarding";
 import { encryptSecret } from "@/lib/secret-crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -39,25 +40,39 @@ export async function updatePlatformShopLineAction(
       success: null,
     };
   }
+  const rawLiffId = text(formData, "line_liff_id");
+  if (!isValidLiffId(rawLiffId)) {
+    return {
+      error: "LIFF ID 格式不正確，例如 1234567890-abcdefgh。",
+      success: null,
+    };
+  }
   const rawLineToken = text(formData, "line_messaging_token");
+  const rawChannelSecret = text(formData, "line_channel_secret");
   let lineTokenEncrypted: string | null = null;
-  if (rawLineToken) {
-    try {
-      lineTokenEncrypted = encryptSecret(rawLineToken);
-    } catch {
-      return {
-        error: "系統尚未設定伺服器加密金鑰，無法儲存 LINE Token，請聯絡系統管理員。",
-        success: null,
-      };
-    }
+  let lineSecretEncrypted: string | null = null;
+  let liffIdEncrypted: string | null = null;
+  try {
+    if (rawLineToken) lineTokenEncrypted = encryptSecret(rawLineToken);
+    if (rawChannelSecret) lineSecretEncrypted = encryptSecret(rawChannelSecret);
+    liffIdEncrypted = encryptSecret(rawLiffId);
+  } catch {
+    return {
+      error: "系統尚未設定伺服器加密金鑰，無法儲存 LINE 資料，請聯絡系統管理員。",
+      success: null,
+    };
   }
 
   const { data: updated, error: updateError } = await supabase
     .from("shops")
     .update({
       line_oa_id: rawLineOaId || null,
+      line_liff_id_enc: liffIdEncrypted,
       ...(lineTokenEncrypted
         ? { line_messaging_token_enc: lineTokenEncrypted }
+        : {}),
+      ...(lineSecretEncrypted
+        ? { line_channel_secret_enc: lineSecretEncrypted }
         : {}),
       updated_at: new Date().toISOString(),
     })
@@ -70,12 +85,12 @@ export async function updatePlatformShopLineAction(
     const missingColumn =
       updateError.code === "42703" ||
       updateError.code === "PGRST204" ||
-      /column .* does not exist|could not find the .* column|line_oa_id|line_messaging_token_enc/i.test(
+      /column .* does not exist|could not find the .* column|line_oa_id|line_messaging_token_enc|line_channel_secret_enc|line_liff_id_enc/i.test(
         message,
       );
     return {
       error: missingColumn
-        ? "資料庫尚未套用 LINE 連線 migration（20261223_0030_line_connection.sql）。"
+        ? "資料庫尚未套用 LINE 連線／平台開通 migration（0030、0031）。"
         : "儲存 LINE 連線設定失敗，請稍後再試。",
       success: null,
     };
@@ -94,19 +109,24 @@ export async function updatePlatformShopLineAction(
 
   revalidatePath("/platform");
   revalidatePath(`/platform/shops/${shopId}/line`);
+  updateTag("shop-line-liff");
+  updateTag(`shop-line-liff:${shopId}`);
   console.info(
     "[platform/line]",
     JSON.stringify({
       action: "update_line",
       shopId,
       tokenUpdated: Boolean(rawLineToken),
+      secretUpdated: Boolean(rawChannelSecret),
+      liffUpdated: Boolean(rawLiffId),
       result: "ok",
     }),
   );
+  const updatedParts = ["官方帳號 ID", "LIFF ID"];
+  if (rawLineToken) updatedParts.push("Token");
+  if (rawChannelSecret) updatedParts.push("Channel Secret");
   return {
     error: null,
-    success: rawLineToken
-      ? "已儲存 LINE 連線設定（Token 已加密）。"
-      : "已儲存 LINE 連線設定。",
+    success: `已儲存 LINE 連線設定（${updatedParts.join("、")}已更新${rawLineToken || rawChannelSecret ? "，Token／Secret 已加密" : ""}）。`,
   };
 }

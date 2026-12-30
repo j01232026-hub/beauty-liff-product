@@ -1,9 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  getLineApiBaseUrl,
-  getLineMessagingConfig,
-  isLegacyLineEnvFallbackShop,
-} from "./line-config";
+import { getLineApiBaseUrl, getLineMessagingConfig } from "./line-config";
 import { decryptSecret, maskSecret } from "./secret-crypto";
 
 export const LINE_CONNECTION_MIGRATION_HINT =
@@ -12,12 +8,18 @@ export const LINE_CONNECTION_MIGRATION_HINT =
 export type LineConnectionRow = {
   line_oa_id: string | null;
   line_messaging_token_enc: string | null;
+  line_channel_secret_enc: string | null;
+  line_liff_id_enc: string | null;
 };
 
 export type LineConnectionPublic = {
   oaId: string;
   tokenMask: string;
   configured: boolean;
+  secretMask: string;
+  secretConfigured: boolean;
+  liffId: string;
+  liffConfigured: boolean;
   migrationMissing: boolean;
 };
 
@@ -27,7 +29,7 @@ function isMissingColumnError(
   if (!error) return false;
   const code = error.code ?? "";
   if (code === "42703" || code === "PGRST204") return true;
-  return /column .* does not exist|could not find the .* column|line_oa_id|line_messaging_token_enc/i.test(
+  return /column .* does not exist|could not find the .* column|line_oa_id|line_messaging_token_enc|line_channel_secret_enc|line_liff_id_enc/i.test(
     error.message ?? "",
   );
 }
@@ -41,7 +43,9 @@ export async function loadLineConnectionRow(
 > {
   const { data, error } = await supabase
     .from("shops")
-    .select("line_oa_id, line_messaging_token_enc")
+    .select(
+      "line_oa_id, line_messaging_token_enc, line_channel_secret_enc, line_liff_id_enc",
+    )
     .eq("id", shopId)
     .maybeSingle();
 
@@ -72,19 +76,33 @@ export async function loadLineConnectionRow(
         typeof row.line_messaging_token_enc === "string"
           ? row.line_messaging_token_enc
           : null,
+      line_channel_secret_enc:
+        typeof row.line_channel_secret_enc === "string"
+          ? row.line_channel_secret_enc
+          : null,
+      line_liff_id_enc:
+        typeof row.line_liff_id_enc === "string"
+          ? row.line_liff_id_enc
+          : null,
     },
   };
 }
 
-// 只回傳遮罩末碼；完整 Token 永不出後端
+// 只回傳遮罩末碼；完整 Token／Channel Secret 永不出後端
 export function toLineConnectionPublic(
   row: LineConnectionRow,
 ): Omit<LineConnectionPublic, "migrationMissing"> {
   const token = decryptSecret(row.line_messaging_token_enc);
+  const secret = decryptSecret(row.line_channel_secret_enc);
+  const liffId = decryptSecret(row.line_liff_id_enc)?.trim() ?? "";
   return {
     oaId: row.line_oa_id ?? "",
     tokenMask: maskSecret(token),
     configured: Boolean(row.line_messaging_token_enc),
+    secretMask: maskSecret(secret),
+    secretConfigured: Boolean(row.line_channel_secret_enc && secret),
+    liffId,
+    liffConfigured: Boolean(liffId),
   };
 }
 
@@ -98,6 +116,10 @@ export async function loadLineConnectionPublic(
       oaId: "",
       tokenMask: "",
       configured: false,
+      secretMask: "",
+      secretConfigured: false,
+      liffId: "",
+      liffConfigured: false,
       migrationMissing: result.migrationMissing,
     };
   }
@@ -112,12 +134,11 @@ export type ShopMessagingAccess =
       ok: true;
       token: string;
       apiBase: string;
-      source: "stored" | "env_legacy";
+      source: "stored";
     }
   | { ok: false; error: string };
 
-// LINE 推播一律使用本店加密儲存的 Channel Access Token；
-// 只有明確標示的舊店（預設生活美學）才允許退回全站環境變數。
+// LINE 推播一律使用本店加密儲存的 Channel Access Token，不借用全站環境變數。
 export async function resolveShopLineMessagingAccess(
   supabase: SupabaseClient,
   shopId: string,
@@ -141,14 +162,6 @@ export async function resolveShopLineMessagingAccess(
     return {
       ok: false,
       error: "本店 LINE Access Token 無法解密，請由平台或店家重新儲存。",
-    };
-  }
-  if (isLegacyLineEnvFallbackShop(id) && envConfig.enabled) {
-    return {
-      ok: true,
-      token: envConfig.accessToken,
-      apiBase: envConfig.apiBase,
-      source: "env_legacy",
     };
   }
   return {

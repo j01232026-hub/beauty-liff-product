@@ -32,6 +32,10 @@ export default async function PlatformShopLinePage({
     oaId: "",
     tokenMask: "",
     configured: false,
+    secretMask: "",
+    secretConfigured: false,
+    liffId: "",
+    liffConfigured: false,
     migrationMissing: false,
   };
 

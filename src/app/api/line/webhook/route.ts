@@ -1,6 +1,5 @@
 import { decryptSecret } from "@/lib/secret-crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { isLegacyLineEnvFallbackShop } from "@/lib/line-config";
 import { verifyLineWebhookSignature } from "@/lib/line-webhook";
 import { verifyFriendCodeFromWebhook } from "@/lib/onboard-friend-verify";
 
@@ -94,21 +93,11 @@ export async function POST(request: Request) {
     return json({ ok: false, error: "找不到店家。" }, 404);
   }
 
-  let channelSecret = decryptSecret(
+  // 一律只讀本店加密儲存的 Channel Secret，不讀全站環境變數或別店設定。
+  const channelSecret = decryptSecret(
     (shop as { line_channel_secret_enc?: string | null }).line_channel_secret_enc,
   );
-  let secretSource: "stored" | "env_legacy" | "none" = channelSecret
-    ? "stored"
-    : "none";
-  // 只有明確標示的舊店（預設生活美學）且 DB 沒有 stored secret 時，
-  // 才允許使用舊單店環境變數；其他店家一律要求自己的 Channel Secret。
-  if (!channelSecret && isLegacyLineEnvFallbackShop(shopId)) {
-    const envSecret = process.env.LINE_LOGIN_CHANNEL_SECRET?.trim() ?? "";
-    if (envSecret) {
-      channelSecret = envSecret;
-      secretSource = "env_legacy";
-    }
-  }
+  const secretSource: "stored" | "none" = channelSecret ? "stored" : "none";
   if (!channelSecret) {
     console.error(
       "[line/webhook]",

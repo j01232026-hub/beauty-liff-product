@@ -4,7 +4,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   normalizeLineOaId,
 } from "./line-consult";
-import { getLineLiffId, isLegacyLineEnvFallbackShop } from "./line-config";
 import { isValidLiffId } from "./platform-onboarding";
 import { decryptSecret } from "./secret-crypto";
 import {
@@ -229,12 +228,7 @@ async function resolveRichMenuLiffId(
     const decrypted = decryptSecret(encrypted)?.trim() ?? "";
     if (decrypted && isValidLiffId(decrypted)) return decrypted;
   }
-  // 只有明確標示的舊店（預設生活美學）才退回全站環境變數 LIFF ID；
-  // 其他店未設定自己的 LIFF ID 就不產生錯誤連結，避免用到別店 LIFF。
-  const shopId = text(row.id);
-  if (isLegacyLineEnvFallbackShop(shopId)) {
-    return getLineLiffId();
-  }
+  // 未設定自己的 LIFF ID 就不產生錯誤連結，避免用到別店或全站 LIFF。
   return "";
 }
 

@@ -1464,6 +1464,35 @@
   - 本次本機測試共產生多筆 `used/revoked` 的 `platform_owner_rebind` 金鑰紀錄作為稽核；目前歐妮無殘留 `issued` 重新綁定金鑰。
   - `.screenshots/m95/` 為本機驗證截圖，未加入 commit。
 
+### M96 生活美學 Webhook Verify 401 修復＋編輯 LINE 資料補 Channel Secret／LIFF ID
+- **無新增 migration**：沿用 `shops.line_channel_secret_enc`、`shops.line_liff_id_enc`（0031）與 `line_messaging_token_enc`、`line_oa_id`（0030）。
+- **401 根源（DB + 程式 + log 重現證實）**：
+  1. DB 事實：生活美學 `line_channel_secret_enc = null`、`line_liff_id_enc = null`；`line_messaging_token_enc` 有值（OA `@078psyus`）。平台編輯 LINE 資料頁原本只有 OA ID 與 Token，沒有 Secret／LIFF 欄位，無法補齊。
+  2. 舊 webhook 在 DB 沒有 stored secret 時，因生活被標記為 legacy 店家而 fallback 讀全站環境變數 `LINE_LOGIN_CHANNEL_SECRET`（LINE Login 設定，不是生活美學 Messaging API Channel Secret），log 顯示 `secretSource:"env_legacy"`。
+  3. 用舊 production build 在本機重現：以全站 env fallback secret 計算 HMAC-SHA256 base64 簽章 POST 生活 webhook → **200**（log `event_received verified:true secretSource:"env_legacy"`）；換成其他 Channel Secret 簽章 → **401**（log `verify_signature invalid_signature secretSource:"env_legacy"`）。證明簽章演算法本身正確，401 是因為 DB Secret 為空、fallback 的密鑰與 LINE Console 用來簽章的生活 Messaging API Channel Secret 不同。
+  4. 生活另兩個 fallback（shop-line-config 借全站 LIFF、推播借全站 Token、圖文選單借全站 LIFF）一併移除，程式不再有店家借全站 LINE 設定。
+- **修正內容**：
+  1. 平台「編輯 LINE 資料」頁（`/platform/shops/[shopId]/line`）新增 **LIFF ID**（顯示目前解密值，格式驗證、加密儲存）與 **LINE Channel Secret**（password 欄位、顯示遮罩末碼、留空不變更）；欄位順序與開通表單一致：OA ID、LIFF ID、Access Token、Channel Secret。表單提示與加密說明同步更新，儲存成功會清除輸入中的 Token／Secret 並 refresh。
+  2. `loadLineConnectionRow()`／`toLineConnectionPublic()` 讀取並回傳 `line_channel_secret_enc`、`line_liff_id_enc` 的遮罩／目前值；完整 Secret 與 Token 不出後端。`updatePlatformShopLineAction()` 只更新目前 `shop_id`，Secret／Token 有輸入才加密覆寫，並 `updateTag("shop-line-liff")` 即時刷新本店 LINE Login 設定；log 記 `secretUpdated`、`liffUpdated`、`tokenUpdated`（不記密文）。
+  3. `POST /api/line/webhook?shop=...` 只解密該 `shop_id` 的 `line_channel_secret_enc`，完全移除 env fallback；缺 Secret 回 400 `channel_secret_missing_or_undecryptable`、錯誤簽章回 401 `invalid_signature`，log 只會有 `secretSource:"stored"|"none"`。
+  4. 移除全站借設定：`line-config.ts` 刪除 `isLegacyLineEnvFallbackShop`／`getLineLiffId`；`shop-line-config.ts` 只讀本店 `line_liff_id_enc`（沒有就停用）；`line-connection-server.ts` 推播只讀本店加密 Token；`shop-rich-menu.ts` 只讀本店／覆寫 LIFF；平台卡片 `resolveLiffId()` 只顯示本店加密值。
+- **修改檔案**：`src/app/platform/line-actions.ts`、`src/app/platform/(protected)/shops/[shopId]/line/page.tsx`、`src/app/platform/(protected)/shops/[shopId]/line/line-form.tsx`、`src/lib/line-connection-server.ts`、`src/lib/shop-line-config.ts`、`src/lib/shop-rich-menu.ts`、`src/lib/line-config.ts`、`src/app/platform/(protected)/page.tsx`、`src/app/api/line/webhook/route.ts`、`PROGRESS.md`。
+- **驗證（本機 production build 3421 + Playwright + 真實 DB）7/7 PASS**：
+  - 編輯頁截圖 `.screenshots/m96/m96-line-form-initial.png`（四欄位）、`m96-line-form-saved.png`（儲存成功、Secret 遮罩末碼、LIFF 目前值、Token 遮罩）。
+  - 儲存：填入生活美學既有真實 LIFF `2013350901-2qoGcj5u` 與驗證用測試 Secret，DB 加密欄位皆可解密回對應值；OA 與 Token 密文完全未變；再次儲存 Secret 留空，密文逐位元不變（`secretUpdated:false`）。
+  - Webhook（`{"events":[]}`）：生活用本店測試 Secret 簽章 → **200** `{ok:true,verified:true}`；錯簽章 → **401** `Invalid signature.`；用生活 Secret 簽歐妮 → **401**；用歐妮 Secret 簽生活 → **401**；歐妮用自己 Secret 簽章 → **200**。
+  - 移除生活 Secret 後（還原空值），即使拿全站 env `LINE_LOGIN_CHANNEL_SECRET` 簽章也回 **400**「店家尚未設定 LINE Channel Secret。」，確認不再 fallback。
+- **Log 證據（節錄）**：
+  - 編輯儲存：`[platform/line] {"action":"update_line","shopId":"1a3c62ea-...","tokenUpdated":false,"secretUpdated":true,"liffUpdated":true,"result":"ok"}`；第二次留空 `"secretUpdated":false`。
+  - Webhook 成功：`[line/webhook] {"shopId":"1a3c62ea-...","step":"event_received","verified":true,"secretSource":"stored","eventCount":0,...}`。
+  - 錯誤簽章／跨店：`[line/webhook] {"shopId":"1a3c62ea-...","step":"verify_signature","result":"invalid_signature","secretSource":"stored"}`；歐妮同樣 `secretSource:"stored"` 被擋。
+  - 缺 Secret：`[line/webhook] {"shopId":"1a3c62ea-...","step":"verify_signature","error":"channel_secret_missing_or_undecryptable","secretSource":"none"}`。
+- **最終資料狀態與待補動作**：
+  - 生活美學 `line_liff_id_enc` 已補齊並加密存下既有真實 LIFF `2013350901-2qoGcj5u`（此值非密鑰，LINE 登入不再依賴全站 fallback）；`line_channel_secret_enc` 仍為空（驗證用測試 Secret 已清除，不把假密鑰留在正式資料）。
+  - **請平台管理員到「編輯 LINE 資料」貼上生活美學 LINE Developers Console → Messaging API → Basic settings 的 Channel secret 後儲存**；補上後 LINE Console Verify 即會以本店 stored Secret 通過 200。補 Secret 前 webhook 會回 400 並明確提示尚未設定，不再回 401。
+  - 歐妮 `line_channel_secret_enc`、`line_liff_id_enc` 未改動；兩店 OA／Token 未改動。
+- **剩餘風險**：正式環境需確認 `LINE_LOGIN_CHANNEL_SECRET` 等舊 env 即使仍存在也不再被任何店家借用；既有用舊全站 LINE 設定的其他店家（若有）需在平台編輯頁各自補上自己的 LIFF ID、Channel Secret、Token。`.screenshots/m96/` 未加入 commit。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1485,6 +1514,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M96 生活美學 Webhook Verify 401 修復：查證生活 `line_channel_secret_enc` 為空、舊程式 fallback 全站 `LINE_LOGIN_CHANNEL_SECRET`（LINE Login 設定而非本店 Messaging API Channel Secret），演算法正確但密鑰不同才 401；平台編輯 LINE 資料新增 LIFF ID（顯示目前值）與 Channel Secret（遮罩、留空不變更）且只更新目前 shop_id，Webhook 只讀本店 stored Secret 並全面移除全站 legacy fallback；生活 LIFF 已補存 `2013350901-2qoGcj5u`，測試 Secret 驗證 200/401／跨店隔離後已清除，**待平台貼上生活真實 Messaging API Channel Secret**；E2E 7/7 PASS，截圖 `.screenshots/m96/`，build／lint／tsc 通過；無新增 migration。
 - M95 齒輪真機排查修復：證實歐妮店主舊綁定 `U68e...` 來自 M91 前的全站生活 Channel (`2013350901`)，與歐妮自己的 LIFF Channel (`2013477883`) 客人 uid `Ube2...` 不符；平台新增「重新綁定店主 LINE」一次性金鑰流程與已開通店家的 `/onboard` 重新綁定表單，修正 `/api/onboard/line` 讓 `is_active=false` 新店也能用本店 LIFF 完成綁定；歐妮店主已更正為 `Ube2...`，舊錯誤 owner row 已清、生活不受影響；主 E2E 14/14 PASS＋新店開通 3/3 PASS，截圖 `.screenshots/m95/`，build／lint／tsc 通過；無新增 migration。
 - M94 客人端後台入口＋人員指定流程：新增客人端表頭齒輪（本店店主或本店美容師且勾「可進後台」才顯示，44px 毛玻璃按壓回饋）、LINE 齒輪免密碼進本店後台、人員管理改為搜尋本店已綁定 LINE 客人後帶入頭像／名稱／電話／LINE 加入美容師、可進後台開關與 9 項功能權限、取消權限立即失效、後端 `getAdminAccess` 每次驗證 staff 狀態與功能路徑阻擋；兩店 production E2E 17 項全 PASS，截圖 `.screenshots/m94/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。
 - M93 全站多店隔離審計：修正無效 `?shop=`／cookie 回落生活美學、LINE 憑證與推播改依 shop_id 解密（僅 legacy 生活美學保留明示 env fallback）、webhook 本店 secret 驗簽、候補／結帳 rollback／ECPay／開通 session／平台 admin-view 的 shop_id 驗證、後台 AppShell 不再解析客人預設店家，以及跨店 id 拒絕 log；兩店 production E2E 18 項全 PASS，截圖 `.screenshots/m93/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。

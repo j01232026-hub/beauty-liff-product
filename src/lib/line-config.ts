@@ -24,27 +24,6 @@ export type LineLoginConfig = {
   missing: string[];
 };
 
-// 唯一允許使用全站 LINE 環境變數（舊單店時期）相容 fallback 的店家；
-// 可用 LINE_LEGACY_FALLBACK_SHOP_IDS 覆寫，預設僅生活美學。
-const DEFAULT_LEGACY_LINE_ENV_SHOP_ID = "1a3c62ea-7162-481c-b3e7-b8439467351f";
-
-export function isLegacyLineEnvFallbackShop(
-  shopId: string | null | undefined,
-): boolean {
-  const id = String(shopId ?? "").trim();
-  if (!id) return false;
-  const configured = readEnv("LINE_LEGACY_FALLBACK_SHOP_IDS")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  if (configured.length > 0) return configured.includes(id);
-  return id === DEFAULT_LEGACY_LINE_ENV_SHOP_ID;
-}
-
-export function getLineLiffId(): string {
-  return readEnv("NEXT_PUBLIC_LIFF_ID");
-}
-
 export function getLineApiBaseUrl(): string {
   return normalizeBaseUrl(
     readEnv("LINE_LOGIN_API_BASE_URL") ||

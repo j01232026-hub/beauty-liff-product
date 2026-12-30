@@ -1,16 +1,12 @@
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
-import {
-  getLineLoginConfig,
-  isLegacyLineEnvFallbackShop,
-  type LineLoginConfig,
-} from "./line-config";
+import { getLineLoginConfig, type LineLoginConfig } from "./line-config";
 import { decryptSecret } from "./secret-crypto";
 import { isValidLiffId } from "./platform-onboarding";
 import { getCurrentShopSettings } from "./shop-settings-server";
 import { getSupabaseAdmin } from "./supabase-admin";
 
-export type ShopLiffSource = "stored" | "env_legacy" | "none";
+export type ShopLiffSource = "stored" | "none";
 
 type RawLiffRow = {
   id?: string;
@@ -42,35 +38,23 @@ export function buildShopLineLoginConfig(input: {
   shopId?: string | null;
   shopName?: string | null;
 }) {
-  const envConfig = getLineLoginConfig();
+  const runtimeConfig = getLineLoginConfig();
   const storedLiffId = String(input.storedLiffId ?? "").trim();
   const validStoredLiffId =
     storedLiffId && isValidLiffId(storedLiffId) ? storedLiffId : "";
-  // 只有明確標示的舊店（預設生活美學）才允許退回全站環境變數；
-  // 其他店家沒有自己的 LIFF ID 就停用，不借用別店設定。
-  const legacyEnvFallback =
-    isLegacyLineEnvFallbackShop(input.shopId) &&
-    Boolean(envConfig.liffId) &&
-    isValidLiffId(envConfig.liffId);
-  const legacyLiffId = legacyEnvFallback ? envConfig.liffId : "";
-  const liffId = validStoredLiffId || legacyLiffId;
+  // 每個店家只能使用自己加密儲存的 LIFF ID；沒有設定就停用，不借用全站或別店設定。
+  const liffId = validStoredLiffId;
   const derivedChannelId = deriveLineChannelIdFromLiffId(liffId);
-  const channelId =
-    derivedChannelId || (legacyEnvFallback ? envConfig.channelId : "");
-  const source: ShopLiffSource = validStoredLiffId
-    ? "stored"
-    : liffId
-      ? "env_legacy"
-      : "none";
-  const missing = envConfig.missing.filter(
-    (item) => item !== "LINE_LOGIN_CHANNEL_ID" && item !== "NEXT_PUBLIC_LIFF_ID",
-  );
-  if (!liffId) missing.push("NEXT_PUBLIC_LIFF_ID");
-  if (!channelId) missing.push("LINE_LOGIN_CHANNEL_ID");
+  const channelId = derivedChannelId;
+  const source: ShopLiffSource = validStoredLiffId ? "stored" : "none";
+  const missing: string[] = [];
+  if (!liffId) missing.push("LINE_LIFF_ID");
+  if (!channelId) missing.push("LINE_CHANNEL_ID");
   const config: LineLoginConfig = {
-    ...envConfig,
+    ...runtimeConfig,
     enabled: missing.length === 0,
     channelId,
+    channelSecret: "",
     liffId,
     missing,
   };

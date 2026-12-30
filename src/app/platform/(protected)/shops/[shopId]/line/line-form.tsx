@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import {
@@ -13,6 +13,10 @@ type LineConnectionInitial = {
   oaId: string;
   tokenMask: string;
   configured: boolean;
+  secretMask: string;
+  secretConfigured: boolean;
+  liffId: string;
+  liffConfigured: boolean;
   migrationMissing: boolean;
 };
 
@@ -28,21 +32,27 @@ export default function PlatformLineForm({
   initial: LineConnectionInitial;
 }) {
   const router = useRouter();
+  const [oaId, setOaId] = useState(initial.oaId);
+  const [liffId, setLiffId] = useState(initial.liffId);
+  const [token, setToken] = useState("");
+  const [channelSecret, setChannelSecret] = useState("");
   const [state, action, pending] = useActionState(
-    updatePlatformShopLineAction,
+    async (prev: PlatformLineState, formData: FormData) => {
+      const result = await updatePlatformShopLineAction(prev, formData);
+      if (result.success) {
+        setToken("");
+        setChannelSecret("");
+        router.refresh();
+      }
+      return result;
+    },
     INITIAL_STATE,
   );
-  const [oaId, setOaId] = useState(initial.oaId);
-  const [token, setToken] = useState("");
   const [testPending, setTestPending] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    if (state.success) router.refresh();
-  }, [state.success, router]);
 
   const handleTest = async () => {
     if (testPending) return;
@@ -92,8 +102,9 @@ export default function PlatformLineForm({
             {shopName} 官方帳號
           </h2>
           <p className={styles.formHint}>
-            設定官方帳號 ID 與 Messaging API Access Token；客人端「先諮詢」會開啟 LINE
-            官方帳號並帶入預填訊息。LINE 連線只由平台最高管理員管理。
+            設定官方帳號 ID、LIFF ID、Messaging API Access Token 與 Channel Secret；LIFF ID
+            用於本店客人端 LINE 登入，Channel Secret 用於本店 Webhook 驗簽章，Token
+            用於推播與官方帳號連線。LINE 連線只由平台最高管理員管理。
           </p>
         </div>
         <span
@@ -105,7 +116,7 @@ export default function PlatformLineForm({
 
       {initial.migrationMissing && (
         <p className={styles.formError} role="alert">
-          尚未套用 LINE 連線 migration（20261223_0030_line_connection.sql），儲存後才會生效。
+          尚未套用 LINE 連線／平台開通 migration（0030、0031），儲存後才會生效。
         </p>
       )}
 
@@ -125,6 +136,28 @@ export default function PlatformLineForm({
           spellCheck={false}
           required
         />
+      </label>
+
+      <label className={styles.field}>
+        <span className={styles.lineTokenLabelRow}>
+          <span>LIFF ID</span>
+          <span className={styles.lineTokenHint}>
+            {initial.liffConfigured ? "目前值（加密儲存）" : "尚未設定，請輸入 LIFF ID"}
+          </span>
+        </span>
+        <input
+          name="line_liff_id"
+          type="text"
+          value={liffId}
+          onChange={(event) => setLiffId(event.target.value)}
+          className={styles.fieldInput}
+          maxLength={120}
+          placeholder="1234567890-abcdefgh"
+          autoComplete="off"
+          spellCheck={false}
+          required
+        />
+        <span className={styles.fieldHint}>格式：Channel ID-隨機字串</span>
       </label>
 
       <label className={styles.field}>
@@ -155,9 +188,39 @@ export default function PlatformLineForm({
           spellCheck={false}
         />
       </label>
+
+      <label className={styles.field}>
+        <span className={styles.lineTokenLabelRow}>
+          <span>LINE Channel Secret</span>
+          <span className={styles.lineTokenHint}>
+            {initial.secretConfigured
+              ? `已設定（${initial.secretMask || "••••••••••••"}），留空表示不變更`
+              : "尚未設定，請輸入 Channel Secret"}
+          </span>
+        </span>
+        <input
+          name="line_channel_secret"
+          type="password"
+          value={channelSecret}
+          onChange={(event) => setChannelSecret(event.target.value)}
+          className={styles.fieldInput}
+          maxLength={200}
+          placeholder={
+            initial.secretConfigured
+              ? initial.secretMask || "已設定，留空表示不變更"
+              : "請輸入 Messaging API Channel Secret"
+          }
+          autoComplete="new-password"
+          spellCheck={false}
+        />
+        <span className={styles.fieldHint}>
+          用於本店 Webhook 驗簽章；請填 LINE Developers Console 的 Messaging API Channel
+          Secret。
+        </span>
+      </label>
       <p className={styles.secretNote}>
-        Token 以 AES-256-GCM 加密儲存，只顯示末碼，頁面原始碼與單店後台都看不到完整
-        Token。
+        Access Token 與 Channel Secret 皆以 AES-256-GCM 加密儲存，只顯示遮罩末碼，
+        頁面原始碼與單店後台都看不到完整內容；Secret 留空送出不會變更原值。
       </p>
 
       {state.error && (

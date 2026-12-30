@@ -2,7 +2,6 @@ import { connection } from "next/server";
 import { requirePlatform } from "@/lib/platform-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { decryptSecret } from "@/lib/secret-crypto";
-import { isLegacyLineEnvFallbackShop } from "@/lib/line-config";
 import { buildShopWebhookUrl } from "@/lib/line-webhook";
 import { getShopWebhookStatus } from "@/lib/line-webhook-setup";
 import type { PlatformShopWebhookStatus } from "@/lib/platform-types";
@@ -62,11 +61,7 @@ function formatDateTime(value: string | null | undefined): string {
 
 function resolveLiffId(shop: ShopRow): string {
   const decrypted = decryptSecret(shop.line_liff_id_enc);
-  if (decrypted?.trim()) return decrypted.trim();
-  // 只有舊單店店家才顯示全站 fallback；其他店家沒有自己的 LIFF 就顯示未設定。
-  return isLegacyLineEnvFallbackShop(shop.id)
-    ? process.env.NEXT_PUBLIC_LIFF_ID?.trim() || "—"
-    : "—";
+  return decrypted?.trim() || "—";
 }
 
 function buildBoundInfo(
