@@ -202,12 +202,12 @@ export default async function PlatformDashboardPage() {
               key?.expires_at ? new Date(key.expires_at).getTime() <= nowMs : false;
             const keyLabel = key
               ? key.status === "used"
-                ? "已使用"
+                ? "已完成開通"
                 : key.status === "revoked"
-                  ? "已作廢"
+                  ? "已失效（已重發）"
                   : keyExpired
                     ? "已過期"
-                    : "待使用"
+                    : "有效中"
               : null;
             const bound = buildBoundInfo(shop, adminsByShop.get(shop.id));
             const liffId = resolveLiffId(shop);

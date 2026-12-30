@@ -6,6 +6,7 @@ import {
 import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import { encryptSecret } from "@/lib/secret-crypto";
 import { maskLineUserId } from "@/lib/platform-onboarding";
+import { validateOnboardLink } from "@/lib/onboard-link";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   ONBOARD_SESSION_COOKIE,
@@ -26,11 +27,13 @@ export async function POST(request: Request) {
     idToken?: unknown;
     accessToken?: unknown;
     shopId?: unknown;
+    token?: unknown;
   } | null;
   const idToken = typeof body?.idToken === "string" ? body.idToken : "";
   const accessToken =
     typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
   const shopId = typeof body?.shopId === "string" ? body.shopId.trim() : "";
+  const linkToken = typeof body?.token === "string" ? body.token.trim() : "";
   if (!shopId) {
     console.warn(
       "[onboard/line] verify rejected",
@@ -50,6 +53,33 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
+  // 專屬開通連結必須有效且屬於這個店家，避免已登入別間店或舊連結串店登入
+  const link = await validateOnboardLink(supabase, linkToken, {
+    shopParam: shopId,
+  });
+  if (!link.ok || link.shopId !== shopId) {
+    const result = link.ok ? "shop_mismatch" : link.code;
+    console.warn(
+      "[onboard/link]",
+      JSON.stringify({
+        event: "line_login",
+        shopId,
+        linkKind: link.ok ? link.kind : link.kind ?? null,
+        result,
+      }),
+    );
+    return NextResponse.json(
+      {
+        ok: false,
+        error: link.ok
+          ? "此開通連結與店家資訊不符，請聯絡平台重新發送開通連結。"
+          : link.message,
+        reason: result,
+      },
+      { status: 400 },
+    );
+  }
+
   const { data: targetShop, error: shopError } = await supabase
     .from("shops")
     .select("id, name")
@@ -100,6 +130,8 @@ export async function POST(request: Request) {
       shopName: targetShop.name,
       liffChannelId: lineConfig.channelId,
       lineUserId: maskLineUserId(verified.lineUserId),
+      linkRowId: link.rowId,
+      linkKind: link.kind,
       hasAccessToken: Boolean(lineAccessTokenEnc),
       result: "ok",
     }),

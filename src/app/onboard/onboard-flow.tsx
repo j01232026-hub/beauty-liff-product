@@ -4,7 +4,7 @@ import { useActionState, useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import {
-  activateOnboardingKeyAction,
+  activateOnboardingLinkAction,
   resumeOwnerAdminAction,
 } from "./actions";
 import type { ActivateKeyState } from "@/lib/platform-types";
@@ -164,7 +164,7 @@ type Props = {
   friendStatus: FriendStatus;
   setupCompleted: boolean;
   isOwner: boolean;
-  initialKey: string;
+  linkToken: string;
 };
 
 const INITIAL_KEY_STATE: ActivateKeyState = { error: null };
@@ -198,28 +198,23 @@ export default function OnboardFlow({
   friendStatus,
   setupCompleted,
   isOwner,
-  initialKey,
+  linkToken,
 }: Props) {
   const router = useRouter();
   const [loginBusy, setLoginBusy] = useState(false);
   const [checkBusy, setCheckBusy] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
-  const [keyValue, setKeyValue] = useState(initialKey);
-  const [autoFilled, setAutoFilled] = useState(Boolean(initialKey));
   const [copiedCode, setCopiedCode] = useState(false);
-  const manualEditRef = useRef(false);
   const codeTimerRef = useRef<number | null>(null);
   const autoResumeRef = useRef(false);
-  const storageKey = `nuna:onboard:key:${shopId}`;
   const reloginGuardKey = `nuna:onboard:relogin:${shopId}`;
-  const [keyState, keyAction] = useActionState(
-    activateOnboardingKeyAction,
+  const [linkState, linkAction] = useActionState(
+    activateOnboardingLinkAction,
     INITIAL_KEY_STATE,
   );
 
   const following = friendStatus?.ok === true && friendStatus.following;
   const step = !onboardUser ? 1 : !following ? 2 : 3;
-  const showAutoFilled = autoFilled && keyValue.trim().length > 0;
   const verificationPending =
     step === 2 &&
     friendStatus?.ok === true &&
@@ -280,52 +275,6 @@ export default function OnboardFlow({
       }
     }
   }
-
-  // 進頁先保留 Email 連結帶入的金鑰；LINE 登入或跳去加好友回來若 query 參數遺失，
-  // 仍可從 sessionStorage 還原，等加好友完成解鎖金鑰欄位後自動填入。
-  useEffect(() => {
-    const normalizeKey = (value: string | null | undefined) => {
-      const normalized = (value ?? "").trim().toUpperCase();
-      return /^[A-Z0-9-]{4,40}$/.test(normalized) ? normalized : "";
-    };
-    let cancelled = false;
-
-    const hydrateStoredKey = () => {
-      if (cancelled) return;
-      let stored = "";
-      try {
-        stored = normalizeKey(window.sessionStorage.getItem(storageKey));
-      } catch {
-        stored = "";
-      }
-      const fromUrl = normalizeKey(
-        new URLSearchParams(window.location.search).get("key"),
-      );
-      const candidate =
-        fromUrl || stored || normalizeKey(initialKey);
-      if (!candidate) return;
-      try {
-        window.sessionStorage.setItem(storageKey, candidate);
-      } catch {
-        // sessionStorage 不可用時仍保留網址帶入的 initialKey
-      }
-      if (!manualEditRef.current) {
-        setKeyValue((current) => (current ? current : candidate));
-        setAutoFilled(true);
-      }
-    };
-
-    hydrateStoredKey();
-    window.addEventListener("focus", hydrateStoredKey);
-    window.addEventListener("pageshow", hydrateStoredKey);
-    document.addEventListener("visibilitychange", hydrateStoredKey);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("focus", hydrateStoredKey);
-      window.removeEventListener("pageshow", hydrateStoredKey);
-      document.removeEventListener("visibilitychange", hydrateStoredKey);
-    };
-  }, [initialKey, storageKey]);
 
   const startLineLogin = useCallback(
     async (auto: boolean) => {
@@ -405,7 +354,7 @@ export default function OnboardFlow({
         const response = await fetch("/api/onboard/line", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken, accessToken, shopId }),
+          body: JSON.stringify({ idToken, accessToken, shopId, token: linkToken }),
         });
         const data = (await response.json().catch(() => null)) as {
           ok?: boolean;
@@ -486,7 +435,15 @@ export default function OnboardFlow({
         setLoginBusy(false);
       }
     },
-    [liffId, liffSdkUrl, lineLoginEnabled, reloginGuardKey, router, shopId],
+    [
+      liffId,
+      liffSdkUrl,
+      lineLoginEnabled,
+      linkToken,
+      reloginGuardKey,
+      router,
+      shopId,
+    ],
   );
 
   // 從 LINE 授權頁導回時自動完成登入：可能是直接帶 code/state 回 /onboard，
@@ -533,7 +490,7 @@ export default function OnboardFlow({
             step === 3 ? styles.stepActive : ""
           }`}
         >
-          3 輸入金鑰
+          3 完成開通
         </span>
       </div>
 
@@ -543,7 +500,7 @@ export default function OnboardFlow({
             <h2 className={styles.sectionTitle}>先使用 LINE 登入</h2>
             <p className={styles.hint}>
               請使用店家管理員的 LINE 帳號登入，系統會確認你已加入 {shopName} 的 LINE
-              官方帳號好友後，才開放輸入一次性金鑰。
+              官方帳號好友後，才能完成後台開通。
             </p>
             {clientError && (
               <p className={styles.error} role="alert">
@@ -561,8 +518,8 @@ export default function OnboardFlow({
               </BusyButton>
             </div>
             <p className={styles.footerNote}>
-              一次性金鑰會寄到 {ownerEmail || "平台登記的收件信箱"}，點擊 Email
-              中的登入連結會自動帶入金鑰，不需複製貼上。
+              專屬開通連結已寄到 {ownerEmail || "平台登記的收件信箱"}，點擊 Email
+              中的連結即可開啟本頁，不需輸入金鑰。
             </p>
           </>
         )}
@@ -597,13 +554,8 @@ export default function OnboardFlow({
             <p className={styles.hint}>
               {verificationPending
                 ? `因 LINE 登入頻道未連結官方帳號，無法自動查詢好友狀態。請先加入 ${shopName} 官方帳號好友，並把下方驗證碼傳送到 ${shopName} 的官方帳號聊天室；系統收到後會自動解鎖，也可按下方「我已加入，重新檢查」。`
-                : `完成加入 ${shopName} 官方帳號好友後，按下方「重新檢查」，通過才能輸入開通金鑰。`}
+                : `完成加入 ${shopName} 官方帳號好友後，按下方「重新檢查」，通過即可完成開通。`}
             </p>
-            {autoFilled && (
-              <p className={styles.notice}>
-                已保留 Email 連結中的一次性金鑰，加入好友完成後會自動帶入金鑰欄位，不需重新輸入或複製貼上。
-              </p>
-            )}
             {verificationCode && (
               <div className={styles.verifyBox}>
                 <p className={styles.verifyLabel}>
@@ -686,6 +638,7 @@ export default function OnboardFlow({
                 </p>
                 <form action={resumeOwnerAdminAction} className={styles.actions}>
                   <input type="hidden" name="shopId" value={shopId} />
+                  <input type="hidden" name="token" value={linkToken} />
                   <BusyButton type="submit" className={styles.primaryButton}>
                     進入後台
                   </BusyButton>
@@ -694,54 +647,29 @@ export default function OnboardFlow({
             ) : (
               <>
                 <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-                  {setupCompleted
-                    ? "店主 LINE 重新綁定"
-                    : showAutoFilled
-                      ? "金鑰已自動帶入"
-                      : "輸入一次性開通金鑰"}
+                  {setupCompleted ? "店主 LINE 重新綁定" : "完成後台開通"}
                 </h2>
                 <p className={styles.hint}>
                   {setupCompleted
-                    ? "此店家已完成開通。若平台已為你產生重新綁定金鑰，請確認目前使用本店 LINE 帳號登入並已加入官方帳號好友，輸入金鑰即可把本店店主 LINE 綁定更新為目前登入的帳號（只影響目前店家，不需刪店重開）。"
-                    : showAutoFilled
-                      ? "已從 Email 連結自動帶入一次性金鑰，不需複製貼上；確認已加入官方帳號好友後，直接按下方按鈕即可完成開通（仍可手動修改金鑰）。"
-                      : "請輸入 Email 中的金鑰。驗證成功後會進入全新後台，先填寫店家資料（不需再填官方帳號欄位）。"}
+                    ? "你已透過平台寄送的店主 LINE 重新綁定專屬連結開啟此頁，並完成 LINE 登入與好友驗證。按下方按鈕即可把本店店主 LINE 綁定更新為目前登入的帳號（只影響目前店家，不需刪店重開）。"
+                    : "你已透過平台寄送的專屬開通連結開啟此頁，並完成 LINE 登入與好友驗證。按下方按鈕即可完成開通並進入全新後台，先填寫店家資料（不需輸入金鑰）。"}
                 </p>
                 {friendStatus && !friendStatus.ok && (
                   <p className={styles.error} role="alert">
                     {friendStatus.error}
                   </p>
                 )}
-                <form action={keyAction} className={styles.keyForm}>
+                <form action={linkAction} className={styles.actions}>
                   <input type="hidden" name="shopId" value={shopId} />
-                  <label className={styles.label} htmlFor="onboard-key">
-                    {setupCompleted ? "一次性重新綁定金鑰" : "一次性金鑰"}
-                  </label>
-                  <input
-                    id="onboard-key"
-                    name="key"
-                    type="text"
-                    required
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={keyValue}
-                    onChange={(event) => {
-                      manualEditRef.current = true;
-                      setKeyValue(event.target.value);
-                    }}
-                    placeholder="XXXX-XXXX-XXXX-XXXX"
-                    className={styles.keyInput}
-                  />
-                  {(keyState.error || clientError) && (
+                  <input type="hidden" name="token" value={linkToken} />
+                  {(linkState.error || clientError) && (
                     <p className={styles.error} role="alert">
-                      {keyState.error || clientError}
+                      {linkState.error || clientError}
                     </p>
                   )}
-                  <div className={styles.actions}>
-                    <BusyButton type="submit" className={styles.primaryButton}>
-                      {setupCompleted ? "驗證金鑰並重新綁定" : "驗證金鑰並開始設定"}
-                    </BusyButton>
-                  </div>
+                  <BusyButton type="submit" className={styles.primaryButton}>
+                    {setupCompleted ? "完成店主 LINE 重新綁定" : "完成開通並開始設定"}
+                  </BusyButton>
                 </form>
               </>
             )}

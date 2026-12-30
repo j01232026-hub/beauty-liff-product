@@ -139,13 +139,13 @@ export default function PlatformShopCard({
       formData.set("shopId", shop.id);
       const result = await regenerateShopKeyAction(formData);
       if (!result.ok || !result.result) {
-        setModalError(result.error || "重新產生金鑰失敗，請稍後再試。");
+        setModalError(result.error || "重新發送開通信失敗，請稍後再試。");
         return;
       }
       setRegenResult(result.result);
       router.refresh();
     } catch {
-      setModalError("重新產生金鑰失敗，請稍後再試。");
+      setModalError("重新發送開通信失敗，請稍後再試。");
     } finally {
       setPending(null);
     }
@@ -286,7 +286,7 @@ export default function PlatformShopCard({
         </div>
         {shop.keyLabel && (
           <div className={styles.detailRow}>
-            <dt>金鑰狀態</dt>
+            <dt>開通連結狀態</dt>
             <dd>{shop.keyLabel}</dd>
           </div>
         )}
@@ -460,7 +460,7 @@ export default function PlatformShopCard({
           className={styles.secondaryButton}
           onClick={() => openModal("regen")}
         >
-          重新產生金鑰
+          重新發送開通信
         </button>
         <button
           type="button"
@@ -486,7 +486,7 @@ export default function PlatformShopCard({
               編輯商店
             </h3>
             <p className={styles.modalHint}>
-              修改店名、一次性金鑰收件 Email 與商店啟用狀態。停用會保留所有資料，只關閉前台顯示與預約。
+              修改店名、開通連結收件 Email 與商店啟用狀態。停用會保留所有資料，只關閉前台顯示與預約。
             </p>
             <form className={styles.modalForm} onSubmit={handleEditSubmit}>
               <label className={styles.field}>
@@ -502,7 +502,7 @@ export default function PlatformShopCard({
               </label>
               <label className={styles.field}>
                 <span className={styles.fieldLabel}>
-                  收件 Email（寄送一次性金鑰）
+                  收件 Email（寄送開通連結）
                 </span>
                 <input
                   name="owner_email"
@@ -562,13 +562,13 @@ export default function PlatformShopCard({
             onClick={(event) => event.stopPropagation()}
           >
             <h3 id={`regen-shop-${shop.id}`} className={styles.modalTitle}>
-              重新產生金鑰
+              重新發送開通信
             </h3>
             {!regenResult ? (
               <>
                 <p className={styles.modalHint}>
-                  將作廢「{shop.name}」目前所有未使用的一次性金鑰，產生新的一次性金鑰（7
-                  天有效）並寄到 {shop.recipientEmail || "目前收件 Email"}；郵件只含金鑰與登入連結（點連結會自動帶入金鑰），不含
+                  將立即作廢「{shop.name}」目前所有未使用的開通連結（舊連結立刻失效），重新產生含簽章資訊的專屬開通連結（7
+                  天內有效、只可使用一次）並寄到 {shop.recipientEmail || "目前收件 Email"}；郵件只含專屬開通連結，不含金鑰或
                   token。
                 </p>
                 {modalError && (
@@ -589,10 +589,10 @@ export default function PlatformShopCard({
                     type="button"
                     className={styles.enterButton}
                     busy={pending === "regen"}
-                    busyText="產生中…"
+                    busyText="發送中…"
                     onClick={() => void handleRegenerate()}
                   >
-                    確認重新產生
+                    確認重新發送
                   </BusyButton>
                 </div>
               </>
@@ -600,11 +600,9 @@ export default function PlatformShopCard({
               <>
                 <div className={styles.keyCard} role="status">
                   <p className={styles.keyLabel}>
-                    新的一次性開通金鑰（只顯示此次，僅寄金鑰與登入連結；點連結會自動帶入金鑰）
+                    新的專屬開通連結（7 天內有效、只可使用一次；郵件只寄連結，不含金鑰）
                   </p>
-                  <p className={styles.keyValue}>{regenResult.key}</p>
                   <p className={styles.keyMeta}>
-                    登入連結（已自動帶入金鑰）：
                     <a
                       href={regenResult.loginUrl}
                       target="_blank"
@@ -621,10 +619,10 @@ export default function PlatformShopCard({
                     }
                   >
                     {regenResult.emailStatus === "sent"
-                      ? `已寄出至 ${regenResult.recipientEmail}（僅含金鑰與登入連結，未寄送 token）。`
+                      ? `已寄出至 ${regenResult.recipientEmail}（郵件只含專屬開通連結，不含金鑰或 token）。`
                       : regenResult.emailStatus === "skipped"
-                        ? `寄信服務未設定（${regenResult.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`
-                        : `寄信失敗（${regenResult.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`}
+                        ? `寄信服務未設定（${regenResult.emailDetail}），請自行提供上方專屬開通連結給店家；郵件內容不含金鑰或 token。`
+                        : `寄信失敗（${regenResult.emailDetail}），請自行提供上方專屬開通連結給店家；郵件內容不含金鑰或 token。`}
                   </p>
                 </div>
                 <div className={styles.modalActions}>
@@ -657,10 +655,10 @@ export default function PlatformShopCard({
             {!rebindResult ? (
               <>
                 <p className={styles.modalHint}>
-                  將作廢「{shop.name}」目前未使用的一次性金鑰，產生新的重新綁定金鑰（7
-                  天有效）並寄到 {shop.recipientEmail || "目前收件 Email"}。店主需用與本店客人端相同的
-                  LINE 帳號登入本店 LIFF，並在官方帳號聊天室完成好友驗證後輸入金鑰；重新綁定只會更新「{shop.name}」的店主
-                  LINE 綁定，不會影響其他店家，也不需要刪店重開。
+                  將立即作廢「{shop.name}」目前未使用的開通連結，產生新的店主 LINE 重新綁定專屬連結（7
+                  天內有效、只可使用一次）並寄到 {shop.recipientEmail || "目前收件 Email"}。店主需用與本店客人端相同的
+                  LINE 帳號登入本店 LIFF，並完成官方帳號好友驗證後按完成重新綁定；重新綁定只會更新「{shop.name}」的店主
+                  LINE 綁定，不會影響其他店家，也不需要刪店重開。郵件只含連結，不含金鑰。
                 </p>
                 {modalError && (
                   <p className={styles.formError} role="alert">
@@ -680,10 +678,10 @@ export default function PlatformShopCard({
                     type="button"
                     className={styles.enterButton}
                     busy={pending === "rebind"}
-                    busyText="產生中…"
+                    busyText="發送中…"
                     onClick={() => void handleRebindOwner()}
                   >
-                    確認產生重新綁定金鑰
+                    確認重新發送綁定連結
                   </BusyButton>
                 </div>
               </>
@@ -691,11 +689,9 @@ export default function PlatformShopCard({
               <>
                 <div className={styles.keyCard} role="status">
                   <p className={styles.keyLabel}>
-                    一次性店主 LINE 重新綁定金鑰（只顯示此次，點連結會自動帶入金鑰）
+                    店主 LINE 重新綁定專屬連結（7 天內有效、只可使用一次；郵件只寄連結，不含金鑰）
                   </p>
-                  <p className={styles.keyValue}>{rebindResult.key}</p>
                   <p className={styles.keyMeta}>
-                    重新綁定連結（已自動帶入金鑰）：
                     <a
                       href={rebindResult.loginUrl}
                       target="_blank"
@@ -712,14 +708,14 @@ export default function PlatformShopCard({
                     }
                   >
                     {rebindResult.emailStatus === "sent"
-                      ? `已寄出至 ${rebindResult.recipientEmail}（僅含金鑰與連結，未寄送 token）。`
+                      ? `已寄出至 ${rebindResult.recipientEmail}（郵件只含專屬連結，不含金鑰或 token）。`
                       : rebindResult.emailStatus === "skipped"
-                        ? `寄信服務未設定（${rebindResult.emailDetail}），請自行提供上方金鑰與連結給店主；郵件內容不含 token。`
-                        : `寄信失敗（${rebindResult.emailDetail}），請自行提供上方金鑰與連結給店主；郵件內容不含 token。`}
+                        ? `寄信服務未設定（${rebindResult.emailDetail}），請自行提供上方專屬連結給店主；郵件內容不含金鑰或 token。`
+                        : `寄信失敗（${rebindResult.emailDetail}），請自行提供上方專屬連結給店主；郵件內容不含金鑰或 token。`}
                   </p>
                   <p className={styles.keyMeta}>
                     請店主開啟上方連結（系統會載入「{shop.name}」自己的 LIFF 頻道），用本店客人端同一個
-                    LINE 帳號登入並驗證金鑰，即完成重新綁定。
+                    LINE 帳號登入並完成好友驗證後按完成重新綁定，即完成重新綁定。
                   </p>
                 </div>
                 <div className={styles.modalActions}>
@@ -755,7 +751,7 @@ export default function PlatformShopCard({
                   這是不可復原的操作，請先確認資料處理方式：
                 </p>
                 <ul className={styles.modalList}>
-                  <li>永久刪除：商店本身、所有一次性開通金鑰、所有管理員綁定。</li>
+                  <li>永久刪除：商店本身、所有開通連結紀錄、所有管理員綁定。</li>
                   <li>
                     不刪除：服務、分類、人員、商品、預約、客人、錢包、通知、作品等營業資料。
                   </li>
@@ -789,7 +785,7 @@ export default function PlatformShopCard({
                   二次確認：永久刪除「{shop.name}」？
                 </h3>
                 <p className={styles.modalDangerText}>
-                  按下「確認永久刪除」後，商店本身、所有一次性金鑰與管理員綁定將立即永久移除，且無法復原。
+                  按下「確認永久刪除」後，商店本身、所有開通連結紀錄與管理員綁定將立即永久移除，且無法復原。
                 </p>
                 {modalError && (
                   <p className={styles.formError} role="alert">

@@ -13,12 +13,17 @@ import {
   checkOnboardFriendStatus,
   type OnboardFriendStatus,
 } from "@/lib/platform-onboarding";
+import {
+  failureMessage,
+  validateOnboardLink,
+  type OnboardLinkFailureCode,
+} from "@/lib/onboard-link";
 import OnboardFlow from "./onboard-flow";
 import styles from "./onboard.module.css";
 
 export const instant = false;
 
-// 開通連結含一次性金鑰：禁止搜尋引擎索引，也不透過 Referer 外洩給第三方
+// 開通連結含簽章 token：禁止搜尋引擎索引，也不透過 Referer 外洩給第三方
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
   referrer: "no-referrer",
@@ -36,36 +41,70 @@ type OnboardShop = {
   line_channel_secret_enc?: string | null;
 };
 
+function InvalidLinkCard({ code }: { code: OnboardLinkFailureCode }) {
+  const title =
+    code === "expired"
+      ? "開通連結已過期"
+      : code === "used"
+        ? "開通連結已使用"
+        : code === "revoked"
+          ? "開通連結已失效"
+          : code === "not_found"
+            ? "找不到開通店家"
+            : code === "system_error"
+              ? "暫時無法驗證開通連結"
+              : "開通連結無效";
+  return (
+    <main className={styles.page}>
+      <div className={styles.card}>
+        <div className={styles.header}>
+          <p className={`${styles.brandEn} ${styles.serif}`}>NUNA ONBOARDING</p>
+          <h1 className={`${styles.title} ${styles.serif}`}>{title}</h1>
+          <p className={styles.subtitle}>{failureMessage(code)}</p>
+          <p className={styles.invalidNotice}>
+            此連結已無法開通任何後台，請聯絡平台重新發送開通連結。
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 export default async function OnboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shop?: string; key?: string }>;
+  searchParams: Promise<{ shop?: string; token?: string; key?: string }>;
 }) {
   await connection();
   const params = await searchParams;
-  const shopId = typeof params.shop === "string" ? params.shop.trim() : "";
-  const rawKey = typeof params.key === "string" ? params.key.trim() : "";
-  // 連結只帶 shop 與一次性金鑰（不含 token）；格式不合就忽略，使用者仍可手動輸入
-  const initialKey = /^[A-Za-z0-9-]{4,40}$/.test(rawKey)
-    ? rawKey.toUpperCase()
-    : "";
+  const shopParam = typeof params.shop === "string" ? params.shop.trim() : "";
+  const rawToken = typeof params.token === "string" ? params.token.trim() : "";
+  const legacyKeyParam =
+    typeof params.key === "string" && params.key.trim() ? "legacy_key" : null;
 
   const supabase = getSupabaseAdmin();
-  if (!shopId || !supabase) {
-    return (
-      <main className={styles.page}>
-        <div className={styles.card}>
-          <div className={styles.header}>
-            <p className={`${styles.brandEn} ${styles.serif}`}>NUNA ONBOARDING</p>
-            <h1 className={`${styles.title} ${styles.serif}`}>後台開通</h1>
-            <p className={styles.subtitle}>
-              請使用平台寄到 Email 的專屬登入連結開啟本頁，連結會帶有店家資訊。
-            </p>
-          </div>
-        </div>
-      </main>
-    );
+  if (!supabase) {
+    return <InvalidLinkCard code="system_error" />;
   }
+
+  const validatedLink = await validateOnboardLink(supabase, rawToken, {
+    shopParam,
+  });
+  console.info(
+    "[onboard/link]",
+    JSON.stringify({
+      event: "validate",
+      shopId: validatedLink.shopId ?? null,
+      linkKind: validatedLink.ok ? validatedLink.kind : validatedLink.kind ?? null,
+      shopParam: shopParam || null,
+      legacyKeyParam,
+      result: validatedLink.ok ? "ok" : validatedLink.code,
+    }),
+  );
+  if (!validatedLink.ok) {
+    return <InvalidLinkCard code={validatedLink.code} />;
+  }
+  const shopId = validatedLink.shopId;
 
   const extended = await supabase
     .from("shops")
@@ -107,19 +146,16 @@ export default async function OnboardPage({
   }
 
   if (shopError || !shopData) {
-    return (
-      <main className={styles.page}>
-        <div className={styles.card}>
-          <div className={styles.header}>
-            <p className={`${styles.brandEn} ${styles.serif}`}>NUNA ONBOARDING</p>
-            <h1 className={`${styles.title} ${styles.serif}`}>找不到開通店家</h1>
-            <p className={styles.subtitle}>
-              連結可能已失效，請確認 Email 中的登入連結或聯絡平台管理員。
-            </p>
-          </div>
-        </div>
-      </main>
+    console.warn(
+      "[onboard/link]",
+      JSON.stringify({
+        event: "validate",
+        shopId,
+        linkKind: validatedLink.kind,
+        result: "shop_not_found",
+      }),
     );
+    return <InvalidLinkCard code="not_found" />;
   }
   const shop = shopData as OnboardShop;
 
@@ -190,7 +226,7 @@ export default async function OnboardPage({
           friendStatus={friendStatus}
           setupCompleted={setupCompleted}
           isOwner={isOwner}
-          initialKey={initialKey}
+          linkToken={rawToken}
         />
       </div>
     </main>

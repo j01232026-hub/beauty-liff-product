@@ -14,10 +14,7 @@ import { encryptSecret } from "@/lib/secret-crypto";
 import { applyShopWebhook } from "@/lib/line-webhook-setup";
 import { applyBuiltinRichMenuToShop } from "@/lib/shop-rich-menu";
 import {
-  ACTIVATION_KEY_TTL_DAYS,
   buildOnboardUrl,
-  generateActivationKey,
-  hashActivationKey,
   isValidEmail,
   isValidLiffId,
   isValidLineOaIdInput,
@@ -26,6 +23,11 @@ import {
   sendActivationEmail,
   sendOwnerRebindEmail,
 } from "@/lib/platform-onboarding";
+import {
+  createOnboardLink,
+  hashOnboardLinkToken,
+  validateOnboardLink,
+} from "@/lib/onboard-link";
 import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import type {
   OnboardingFormState,
@@ -176,19 +178,25 @@ export async function createShopOnboardingAction(
   }
   const shopId = String(shop.id);
 
-  const { display: keyDisplay, raw: keyRaw } = generateActivationKey();
-  const expiresAt = new Date(
-    Date.now() + ACTIVATION_KEY_TTL_DAYS * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  let link: ReturnType<typeof createOnboardLink>;
+  try {
+    link = createOnboardLink({ shopId, kind: "activation" });
+  } catch {
+    await supabase.from("shops").delete().eq("id", shopId);
+    return {
+      ...INITIAL_STATE,
+      error: "系統尚未設定開通連結簽章金鑰，請聯絡平台管理員。",
+    };
+  }
 
   const { error: keyError } = await supabase
     .from("shop_activation_keys")
     .insert({
       shop_id: shopId,
-      key_hash: hashActivationKey(keyRaw),
+      key_hash: hashOnboardLinkToken(link.token),
       recipient_email: recipientEmail,
       status: "issued",
-      expires_at: expiresAt,
+      expires_at: link.expiresAtIso,
       created_by: "platform_admin",
     });
 
@@ -198,7 +206,7 @@ export async function createShopOnboardingAction(
       ...INITIAL_STATE,
       error: isMissingColumnError(keyError)
         ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
-        : "產生一次性金鑰失敗，請稍後再試。",
+        : "產生專屬開通連結失敗，請稍後再試。",
     };
   }
 
@@ -218,7 +226,7 @@ export async function createShopOnboardingAction(
   });
 
   const baseUrl = await resolveBaseUrl();
-  const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, link.token);
 
   revalidatePath("/platform");
   console.info(
@@ -227,6 +235,8 @@ export async function createShopOnboardingAction(
       action: "create_shop",
       shopId,
       lineOaId,
+      linkKind: link.kind,
+      linkExpiresAt: link.expiresAtIso,
       webhookState: webhookSetup.status.state,
       webhookActive: webhookSetup.status.active,
       webhookEndpoint: webhookSetup.status.endpoint,
@@ -242,7 +252,7 @@ export async function createShopOnboardingAction(
       shopId,
       shopName,
       recipientEmail,
-      key: keyDisplay,
+      linkToken: link.token,
       loginUrl,
       emailStatus: "pending",
       emailDetail: "",
@@ -267,7 +277,7 @@ export async function createShopOnboardingAction(
   };
 }
 
-/** 開通完成頁：Webhook 確認完成後，才由「發送開通信」按鈕寄出一次性金鑰與登入連結 */
+/** 開通完成頁：Webhook 確認完成後，才由「發送開通信」按鈕寄出專屬開通連結（郵件不含金鑰） */
 export async function sendOnboardingActivationEmailAction(
   formData: FormData,
 ): Promise<OnboardingSendEmailResult> {
@@ -291,11 +301,25 @@ export async function sendOnboardingActivationEmailAction(
     };
   }
   const shopId = text(formData, "shopId");
-  const key = text(formData, "key");
-  if (!shopId || !key) {
+  const token = text(formData, "token");
+  if (!shopId || !token) {
     return {
       ok: false,
-      error: "缺少開通店家或金鑰資訊，請重新整理後再試。",
+      error: "缺少開通店家或專屬連結資訊，請重新整理後再試。",
+      emailStatus: null,
+      emailDetail: "",
+      recipientEmail: "",
+    };
+  }
+  const link = await validateOnboardLink(supabase, token, {
+    shopParam: shopId,
+  });
+  if (!link.ok || link.shopId !== shopId) {
+    return {
+      ok: false,
+      error: link.ok
+        ? "此開通連結與店家資訊不符，無法寄出開通信。"
+        : link.message,
       emailStatus: null,
       emailDetail: "",
       recipientEmail: "",
@@ -336,31 +360,11 @@ export async function sendOnboardingActivationEmailAction(
     };
   }
 
-  const nowIso = new Date().toISOString();
-  const { data: keyRow, error: keyError } = await supabase
-    .from("shop_activation_keys")
-    .select("id")
-    .eq("shop_id", shopId)
-    .eq("key_hash", hashActivationKey(key))
-    .eq("status", "issued")
-    .gt("expires_at", nowIso)
-    .maybeSingle();
-  if (keyError || !keyRow) {
-    return {
-      ok: false,
-      error: "找不到此店家的有效一次性金鑰，請按「重新產生金鑰」後再試。",
-      emailStatus: null,
-      emailDetail: "",
-      recipientEmail,
-    };
-  }
-
   const baseUrl = await resolveBaseUrl();
-  const loginUrl = buildOnboardUrl(baseUrl, shopId, key);
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, token);
   const emailResult = await sendActivationEmail({
     to: recipientEmail,
     shopName,
-    key,
     loginUrl,
   });
   revalidatePath("/platform");
@@ -369,6 +373,8 @@ export async function sendOnboardingActivationEmailAction(
     JSON.stringify({
       action: "send_activation_email",
       shopId,
+      linkRowId: link.rowId,
+      linkKind: link.kind,
       recipientEmail,
       emailStatus: emailResult.status,
       result: emailResult.status === "sent" ? "ok" : "not_sent",
@@ -560,13 +566,13 @@ export async function regenerateShopKeyAction(
   if (!supabase) {
     return {
       ok: false,
-      error: "尚未設定 Supabase 環境變數，無法重新產生金鑰。",
+      error: "尚未設定 Supabase 環境變數，無法重新發送開通信。",
       result: null,
     };
   }
   const shopId = text(formData, "shopId");
   if (!shopId) {
-    return { ok: false, error: "找不到要重新產生金鑰的商店。", result: null };
+    return { ok: false, error: "找不到要重新發送開通信的商店。", result: null };
   }
 
   const { data: shopData, error: shopError } = await supabase
@@ -578,7 +584,7 @@ export async function regenerateShopKeyAction(
     console.warn(
       "[platform/shop] rejected",
       JSON.stringify({
-        action: "regenerate_key",
+        action: "resend_activation_link",
         shopId,
         reason: shopError ? "query_failed" : "shop_not_found",
       }),
@@ -587,7 +593,7 @@ export async function regenerateShopKeyAction(
       ok: false,
       error: isMissingColumnError(shopError)
         ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
-        : "找不到要重新產生金鑰的商店。",
+        : "找不到要重新發送開通信的商店。",
       result: null,
     };
   }
@@ -607,33 +613,40 @@ export async function regenerateShopKeyAction(
     };
   }
 
-  const { error: revokeError } = await supabase
+  const { data: revokedRows, error: revokeError } = await supabase
     .from("shop_activation_keys")
     .update({ status: "revoked" })
     .eq("shop_id", shopId)
-    .eq("status", "issued");
+    .eq("status", "issued")
+    .select("id");
   if (revokeError) {
     return {
       ok: false,
       error: isMissingColumnError(revokeError)
         ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
-        : "作廢舊金鑰失敗，請稍後再試。",
+        : "作廢舊開通連結失敗，請稍後再試。",
       result: null,
     };
   }
 
-  const { display: keyDisplay, raw: keyRaw } = generateActivationKey();
-  const expiresAt = new Date(
-    Date.now() + ACTIVATION_KEY_TTL_DAYS * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  let link: ReturnType<typeof createOnboardLink>;
+  try {
+    link = createOnboardLink({ shopId, kind: "activation" });
+  } catch {
+    return {
+      ok: false,
+      error: "系統尚未設定開通連結簽章金鑰，請聯絡平台管理員。",
+      result: null,
+    };
+  }
   const { error: keyError } = await supabase
     .from("shop_activation_keys")
     .insert({
       shop_id: shopId,
-      key_hash: hashActivationKey(keyRaw),
+      key_hash: hashOnboardLinkToken(link.token),
       recipient_email: recipientEmail,
       status: "issued",
-      expires_at: expiresAt,
+      expires_at: link.expiresAtIso,
       created_by: "platform_admin",
     });
   if (keyError) {
@@ -641,26 +654,28 @@ export async function regenerateShopKeyAction(
       ok: false,
       error: isMissingColumnError(keyError)
         ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
-        : "產生新金鑰失敗，請稍後再試。",
+        : "產生新開通連結失敗，請稍後再試。",
       result: null,
     };
   }
 
   const baseUrl = await resolveBaseUrl();
-  const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, link.token);
   const emailResult = await sendActivationEmail({
     to: recipientEmail,
     shopName,
-    key: keyDisplay,
     loginUrl,
   });
   revalidatePath("/platform");
   console.info(
     "[platform/shop]",
     JSON.stringify({
-      action: "regenerate_key",
+      action: "resend_activation_link",
       shopId,
       shopName,
+      revokedOldLinks: Array.isArray(revokedRows) ? revokedRows.length : 0,
+      linkKind: link.kind,
+      linkExpiresAt: link.expiresAtIso,
       emailStatus: emailResult.status,
       result: "ok",
     }),
@@ -673,7 +688,7 @@ export async function regenerateShopKeyAction(
       shopId,
       shopName,
       recipientEmail,
-      key: keyDisplay,
+      linkToken: link.token,
       loginUrl,
       emailStatus: emailResult.status,
       emailDetail:
@@ -771,33 +786,40 @@ export async function rebindShopOwnerLineAction(
     };
   }
 
-  const { error: revokeError } = await supabase
+  const { data: revokedRows, error: revokeError } = await supabase
     .from("shop_activation_keys")
     .update({ status: "revoked" })
     .eq("shop_id", shopId)
-    .eq("status", "issued");
+    .eq("status", "issued")
+    .select("id");
   if (revokeError) {
     return {
       ok: false,
       error: isMissingColumnError(revokeError)
         ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
-        : "作廢舊金鑰失敗，請稍後再試。",
+        : "作廢舊重新綁定連結失敗，請稍後再試。",
       result: null,
     };
   }
 
-  const { display: keyDisplay, raw: keyRaw } = generateActivationKey();
-  const expiresAt = new Date(
-    Date.now() + ACTIVATION_KEY_TTL_DAYS * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  let link: ReturnType<typeof createOnboardLink>;
+  try {
+    link = createOnboardLink({ shopId, kind: "rebind" });
+  } catch {
+    return {
+      ok: false,
+      error: "系統尚未設定開通連結簽章金鑰，請聯絡平台管理員。",
+      result: null,
+    };
+  }
   const { error: keyError } = await supabase
     .from("shop_activation_keys")
     .insert({
       shop_id: shopId,
-      key_hash: hashActivationKey(keyRaw),
+      key_hash: hashOnboardLinkToken(link.token),
       recipient_email: recipientEmail,
       status: "issued",
-      expires_at: expiresAt,
+      expires_at: link.expiresAtIso,
       created_by: "platform_owner_rebind",
     });
   if (keyError) {
@@ -805,17 +827,16 @@ export async function rebindShopOwnerLineAction(
       ok: false,
       error: isMissingColumnError(keyError)
         ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
-        : "產生重新綁定金鑰失敗，請稍後再試。",
+        : "產生重新綁定連結失敗，請稍後再試。",
       result: null,
     };
   }
 
   const baseUrl = await resolveBaseUrl();
-  const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, link.token);
   const emailResult = await sendOwnerRebindEmail({
     to: recipientEmail,
     shopName,
-    key: keyDisplay,
     loginUrl,
   });
   revalidatePath("/platform");
@@ -827,8 +848,11 @@ export async function rebindShopOwnerLineAction(
       shopName,
       liffChannelId: lineConfig.channelId,
       previousOwnerLineUserId: maskLineUserId(shop.owner_line_user_id),
+      revokedOldLinks: Array.isArray(revokedRows) ? revokedRows.length : 0,
+      linkKind: link.kind,
+      linkExpiresAt: link.expiresAtIso,
       emailStatus: emailResult.status,
-      result: "key_issued",
+      result: "link_issued",
     }),
   );
 
@@ -839,7 +863,7 @@ export async function rebindShopOwnerLineAction(
       shopId,
       shopName,
       recipientEmail,
-      key: keyDisplay,
+      linkToken: link.token,
       loginUrl,
       emailStatus: emailResult.status,
       emailDetail:
@@ -931,6 +955,6 @@ export async function deleteShopAction(
   return {
     ok: true,
     error: null,
-    message: `已永久刪除商店「${String(shopData.name ?? "")}」，連帶清理一次性金鑰與管理員綁定；其他營業資料未被刪除。`,
+    message: `已永久刪除商店「${String(shopData.name ?? "")}」，連帶清理開通連結紀錄與管理員綁定；其他營業資料未被刪除。`,
   };
 }

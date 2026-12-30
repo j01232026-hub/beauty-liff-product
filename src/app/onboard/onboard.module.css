@@ -12,6 +12,18 @@
   padding: 28px 18px 40px;
 }
 
+.invalidNotice {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 247, 232, 0.9);
+  border: 1px solid #ecd5b0;
+  color: #8a5a22;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
 .card {
   width: 100%;
   max-width: 460px;

@@ -21,9 +21,9 @@ import {
 } from "@/lib/admin-context";
 import {
   checkOnboardFriendStatus,
-  hashActivationKey,
   maskLineUserId,
 } from "@/lib/platform-onboarding";
+import { validateOnboardLink } from "@/lib/onboard-link";
 import type { ActivateKeyState } from "@/lib/platform-types";
 
 async function getOnboardUser() {
@@ -73,18 +73,18 @@ async function grantOwnerAdmin(shopId: string): Promise<void> {
   cookieStore.delete(ONBOARD_SESSION_COOKIE);
 }
 
-export async function activateOnboardingKeyAction(
+export async function activateOnboardingLinkAction(
   _prevState: ActivateKeyState,
   formData: FormData,
 ): Promise<ActivateKeyState> {
   const user = await getOnboardUser();
-  if (!user) return { error: "請先使用 LINE 登入，再輸入開通金鑰。" };
+  if (!user) return { error: "請先使用 LINE 登入，再完成開通。" };
 
   const supabase = getSupabaseAdmin();
   if (!supabase) return { error: "系統尚未設定資料庫，請聯絡平台管理員。" };
 
   const shopId = String(formData.get("shopId") ?? "").trim();
-  const rawKey = String(formData.get("key") ?? "").trim();
+  const rawToken = String(formData.get("token") ?? "").trim();
   if (!shopId) return { error: "缺少店家資訊，請由 Email 中的開通連結重新開啟。" };
   if (user.shopId !== shopId) {
     console.warn(
@@ -97,7 +97,27 @@ export async function activateOnboardingKeyAction(
     );
     return { error: "登入店家與開通店家不符，請由 Email 中的開通連結重新登入。" };
   }
-  if (!rawKey) return { error: "請輸入一次性開通金鑰。" };
+
+  const link = await validateOnboardLink(supabase, rawToken, {
+    shopParam: shopId,
+  });
+  if (!link.ok || link.shopId !== shopId) {
+    console.warn(
+      "[onboard/link]",
+      JSON.stringify({
+        event: "activate",
+        shopId,
+        linkKind: link.ok ? link.kind : link.kind ?? null,
+        sessionShopId: user.shopId,
+        result: link.ok ? "shop_mismatch" : link.code,
+      }),
+    );
+    return {
+      error: link.ok
+        ? "此開通連結與店家資訊不符，請聯絡平台重新發送開通連結。"
+        : link.message,
+    };
+  }
 
   const { data: shop, error: shopError } = await supabase
     .from("shops")
@@ -125,40 +145,12 @@ export async function activateOnboardingKeyAction(
     return {
       error:
         friend.method === "verification_code"
-          ? "請先加入官方帳號好友，並在官方帳號聊天室傳送頁面顯示的驗證碼完成確認後，再輸入金鑰。"
-          : "請先加入官方帳號好友，完成後再輸入金鑰。",
+          ? "請先加入官方帳號好友，並在官方帳號聊天室傳送頁面顯示的驗證碼完成確認後，再按完成開通。"
+          : "請先加入官方帳號好友，完成後再按完成開通。",
     };
   }
 
-  const keyHash = hashActivationKey(rawKey);
   const nowIso = new Date().toISOString();
-  const { data: keyRow, error: keyError } = await supabase
-    .from("shop_activation_keys")
-    .select("id, expires_at, status")
-    .eq("shop_id", shopId)
-    .eq("key_hash", keyHash)
-    .eq("status", "issued")
-    .gt("expires_at", nowIso)
-    .maybeSingle();
-  if (keyError) {
-    return { error: "驗證金鑰失敗，請稍後再試。" };
-  }
-  if (!keyRow) {
-    const { data: anyKey } = await supabase
-      .from("shop_activation_keys")
-      .select("status")
-      .eq("shop_id", shopId)
-      .eq("key_hash", keyHash)
-      .maybeSingle();
-    if (anyKey?.status === "used") {
-      return { error: "這組金鑰已經使用過，請改用 Email 中的登入連結重新登入。" };
-    }
-    if (anyKey?.status === "revoked" || anyKey?.status === "expired") {
-      return { error: "這組金鑰已失效，請聯絡平台管理員重新產生。" };
-    }
-    return { error: "金鑰不正確或已過期，請確認 Email 中的金鑰。" };
-  }
-
   const { data: consumed, error: consumeError } = await supabase
     .from("shop_activation_keys")
     .update({
@@ -166,14 +158,37 @@ export async function activateOnboardingKeyAction(
       used_at: nowIso,
       used_by_line_user_id: user.lineUserId,
     })
-    .eq("id", keyRow.id)
+    .eq("id", link.rowId)
     .eq("shop_id", shopId)
     .eq("status", "issued")
     .select("id")
     .maybeSingle();
   if (consumeError || !consumed) {
-    return { error: "金鑰已被使用，請改用 Email 中的登入連結重新登入。" };
+    console.warn(
+      "[onboard/link]",
+      JSON.stringify({
+        event: "activate",
+        shopId,
+        linkRowId: link.rowId,
+        linkKind: link.kind,
+        result: "used_or_invalid",
+      }),
+    );
+    return {
+      error: "此開通連結已失效或已被使用，請聯絡平台重新發送開通連結。",
+    };
   }
+  console.info(
+    "[onboard/link]",
+    JSON.stringify({
+      event: "activate",
+      shopId,
+      linkRowId: link.rowId,
+      linkKind: link.kind,
+      lineUserId: maskLineUserId(user.lineUserId),
+      result: "ok",
+    }),
+  );
 
   const isRebind = shop.setup_completed !== false;
   const previousOwnerLineUserId = String(shop.owner_line_user_id ?? "").trim();
@@ -265,6 +280,10 @@ export async function activateOnboardingKeyAction(
 export async function resumeOwnerAdminAction(formData: FormData): Promise<void> {
   const user = await getOnboardUser();
   const shopId = String(formData.get("shopId") ?? "").trim();
+  const rawToken = String(formData.get("token") ?? "").trim();
+  const backUrl = rawToken
+    ? `/onboard?shop=${encodeURIComponent(shopId)}&token=${encodeURIComponent(rawToken)}`
+    : "/onboard";
   if (!user || !shopId) redirect("/onboard");
   if (user.shopId !== shopId) {
     console.warn(
@@ -278,7 +297,7 @@ export async function resumeOwnerAdminAction(formData: FormData): Promise<void> 
     redirect("/onboard");
   }
   const supabase = getSupabaseAdmin();
-  if (!supabase) redirect(`/onboard?shop=${encodeURIComponent(shopId)}`);
+  if (!supabase) redirect(backUrl);
 
   const { data: shop } = await supabase
     .from("shops")
@@ -288,7 +307,7 @@ export async function resumeOwnerAdminAction(formData: FormData): Promise<void> 
     .eq("id", shopId)
     .maybeSingle();
   if (!shop || shop.owner_line_user_id !== user.lineUserId) {
-    redirect(`/onboard?shop=${encodeURIComponent(shopId)}`);
+    redirect(backUrl);
   }
   const friend = await checkOnboardFriendStatus(
     supabase,
@@ -300,7 +319,7 @@ export async function resumeOwnerAdminAction(formData: FormData): Promise<void> 
     user,
   );
   if (!friend.ok || !friend.following) {
-    redirect(`/onboard?shop=${encodeURIComponent(shopId)}`);
+    redirect(backUrl);
   }
   await grantOwnerAdmin(shopId);
   redirect(shop.setup_completed === false ? "/admin/setup" : "/admin");

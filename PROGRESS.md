@@ -1539,6 +1539,39 @@
 - **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
 - **部署**：功能 commit `681bba4` 已推送 GitHub main，Vercel 自動部署完成；正式站 `/platform` 展開「開通新用戶」表單實測已顯示「建立店家並產生一次性金鑰」與「確認 Webhook 完成後才會出現郵件內容與寄出按鈕」，舊「建立店家並寄出一次性金鑰」已不存在。
 
+### M99 開通改專屬連結、拿掉金鑰
+- **需求**：每個客戶專屬開通連結帶簽章資訊識別店家；郵件只放連結不放金鑰；開通頁不出現金鑰輸入欄；點連結→LINE 登入→既有好友驗證流程不改；連結 7 天過期；平台重發開通信舊連結立刻失效；開通完成連結失效；無效／過期／已使用顯示清楚提示請聯絡平台重發、不跳別店後台；多店隔離；平台卡片「重新產生金鑰」改「重新發送開通信」。
+- **修正內容**：
+  - 新增 `src/lib/onboard-link.ts`：簽章連結 `createOnboardLink({shopId,kind})`（HMAC-SHA256，payload `{v:1,typ:"onboard_link",kind,sid,exp(7天),nonce}`，secret 取 `ONBOARD_LINK_SECRET` fallback `ADMIN_SESSION_SECRET`／`CUSTOMER_SESSION_SECRET`）、`parseOnboardLinkToken`（驗簽＋檢查到期）、`hashOnboardLinkToken`（sha256 token 存 DB `key_hash`）、`validateOnboardLink`（驗簽＋查 `shop_activation_keys` 對應店家 token hash：`used`→已完成開通並失效、`revoked`→平台已重發新連結、到期→已過期、查無→無效，且 `shop` 參數必須與簽章內 shopId 一致；全部訊息含「請聯絡平台重新發送開通連結」）。
+  - `src/lib/platform-onboarding.ts`：`buildOnboardUrl()` 改帶 `shop`＋`token`（不再帶 `key`）；`buildActivationEmail()`／`sendActivationEmail()` 移除一次性金鑰欄位與文案，主旨改「【美業通mini】<店名> 管理後台開通連結」，郵件只含專屬連結、7 天有效、只可用一次、重發後舊連結立即失效；`buildOwnerRebindEmail()`／`sendOwnerRebindEmail()` 同步改只寄重新綁定專屬連結；移除未使用的金鑰產生／hash 函式。
+  - `src/app/platform/actions.ts`：開通新店、`regenerateShopKeyAction`、`rebindShopOwnerLineAction` 全部改簽發簽章 token，DB 寫入 `key_hash=sha256(token)`、`expires_at`（7 天）、`created_by`；重發前先將該店所有 `status="issued"` 舊列更新 `revoked`（回傳筆數 `revokedOldLinks`），新連結 token 寫入新的 `issued` 列；結果型別改回傳 `linkToken`（不再回傳金鑰）；`sendOnboardingActivationEmailAction()` 改以 `token` 驗證連結有效後寄出只含連結的開通信；log 加入 `resend_activation_link`（shopId、revokedOldLinks、linkKind、linkExpiresAt、emailStatus）、`create_shop`（linkKind、linkExpiresAt）、`rebind_owner_line`（revokedOldLinks、linkKind、emailStatus、result:"link_issued"）。
+  - `src/app/platform/(protected)/shop-card.tsx`、`src/app/platform/(protected)/onboarding-form.tsx`、`src/app/platform/(protected)/page.tsx`：平台卡片按鈕與彈窗改「重新發送開通信」（不再顯示金鑰，只顯示新專屬連結與 7 天／一次性說明）；開通完成頁「發送開通信」預覽移除金鑰欄，只顯示收件人／主旨「管理後台開通連結」／專屬連結；狀態文案改「有效中／已完成開通／已失效（已重發）／已過期」；店主重新綁定彈窗同步只顯示專屬連結。
+  - `src/app/onboard/page.tsx`：改以 `token` 驗證連結後才取得簽章內 shopId；驗證失敗直接顯示 `InvalidLinkCard`（依 `expired` →「開通連結已過期」、`used` →「開通連結已使用」、`revoked` →「開通連結已失效」、其餘→「開通連結無效」，並顯示「請聯絡平台重新發送開通連結」大字提示，不 redirect 任何後台）；舊 `?key=` 連結因無 token 顯示無效；記錄 `[onboard/link] event:"validate"` log（shopId、linkKind、shopParam、legacyKeyParam、result）。`onboard.module.css` 新增 `.invalidNotice` 提醒樣式。
+  - `src/app/onboard/actions.ts`：`activateOnboardingKeyAction` 改 `activateOnboardingLinkAction`，移除金鑰輸入／hash 比對；保留既有 LINE 登入、好友驗證（`checkOnboardFriendStatus`）與店主綁定／`shop_admins` 流程不變；送出時再次 `validateOnboardLink`（含 `shopId`／session 店家一致檢查），成功以 `status:"used", used_at, used_by_line_user_id` 消費該連結列（條件 `status="issued"`，避免重複使用），之後沿用原綁定與 `grantOwnerAdmin` 導 `/admin/setup`；log 記 `[onboard/link] event:"activate"`（shopId、linkRowId、linkKind、lineUserId 遮罩、result:ok／used_or_invalid／expired／revoked／invalid_token）。`resumeOwnerAdminAction` 返回網址保留 token。
+  - `src/app/onboard/onboard-flow.tsx`：移除金鑰 input、自動帶入、sessionStorage 保留金鑰等狀態與 UI；步驟改「1 LINE 登入／2 好友驗證／3 完成開通」，完成頁無金鑰欄，只顯示完成開通按鈕（`setupCompleted` 顯示店主 LINE 重新綁定）；LINE 登入 POST 加帶 `token`；文案改「不需輸入金鑰」等。
+  - `src/app/api/onboard/line/route.ts`：LINE 登入建立開通 session 前先 `validateOnboardLink(token, {shopParam: shopId})`，連結無效／過期／已使用／別店 token 直接拒絕並記 `[onboard/link] event:"line_login"` log，防止別間店已登入 session 或舊連結串店登入。
+  - `src/lib/platform-types.ts`：`OnboardingResult` 改 `linkToken`（移除 `key`）。
+- **修改檔案**：`src/lib/onboard-link.ts`（新增）、`src/lib/platform-onboarding.ts`、`src/app/platform/actions.ts`、`src/app/platform/(protected)/shop-card.tsx`、`src/app/platform/(protected)/onboarding-form.tsx`、`src/app/platform/(protected)/page.tsx`、`src/app/onboard/page.tsx`、`src/app/onboard/actions.ts`、`src/app/onboard/onboard-flow.tsx`、`src/app/onboard/onboard.module.css`、`src/app/api/onboard/line/route.ts`、`src/lib/platform-types.ts`、`PROGRESS.md`。**無新增 migration**（沿用 `shop_activation_keys` 表，`key_hash` 改存 sha256(signed token)）。
+- **驗證（本機 production build 3422＋mock LINE API 4201＋Playwright 390×844，11/11 PASS；測試建立暫存店 A／隔離店 B，測後 shops、activation keys、shop_admins 全部清除，既有真實店家資料前後完全一致）**：
+  - 平台開通新店 Webhook 完成後「發送開通信」預覽：主旨「【美業通mini】<A店> 管理後台開通連結」、只顯示專屬連結 `/onboard?shop=<A>&token=<簽章token>`；無「一次性開通金鑰」、無 4x4 金鑰格式、URL 無 `key=`。截圖 `.screenshots/m99/m99-01-email-preview-no-key.png`。
+  - 點連結進開通登入頁：顯示 A 店名稱與 LINE 登入按鈕，`#onboard-key`／`input[name="key"]` 數量為 0、無金鑰欄、URL 無 key。截圖 `.screenshots/m99/m99-02-link-login-no-key.png`。
+  - 無效 token 連結顯示「開通連結無效」＋請聯絡平台重新發送，URL 留在 `/onboard` 不跳後台。
+  - 平台卡片確認按鈕為「重新發送開通信」，舊「重新產生金鑰」不存在；按確認重新發送後產生不同 token 的新連結（`.screenshots/m99/m99-03-resend-new-link.png`）；舊連結立即顯示「開通連結已失效」＋請聯絡平台重新發送。
+  - 將 issued 列 `expires_at` 改為過去時間模擬過期：顯示「開通連結已過期」＋請聯絡平台重新發送。截圖 `.screenshots/m99/m99-04-link-expired.png`。
+  - 多店隔離：帶著 B 店 admin_session 與 B 店 onboard session cookie 開 A 店連結，只顯示 A 店 LINE 登入、不顯示 B 店、不跳 B 店後台；A 店完成開通時即使仍帶 B 店 admin cookie，也只綁定 A 店店主 `Uaaa…aaaa`、A 店 `shop_admins` 僅新增 A 店主、B 店 owner 與 `shop_admins` 完全不變；完成頁 `#onboard-key` 與 `input[name="key"]` 皆為 0（`.screenshots/m99/m99-05-complete-no-key.png`），按完成開通導 `/admin/setup`。
+  - 開通完成後再開同一連結：顯示「開通連結已使用」＋請聯絡平台重新發送，即使瀏覽器已持有該店 admin cookie 仍留在 `/onboard` 不跳後台（`.screenshots/m99/m99-06-link-used.png`）。
+- **Log 證據（`.screenshots/m99/m99-link.log`，A 店 shopId `7e1cb591-…`）**：
+  - `[platform/onboarding] {"action":"create_shop","shopId":"7e1cb591-…","linkKind":"activation","linkExpiresAt":"2027-01-06T12:51:10.720Z",...,"emailStatus":"pending","result":"ok"}`
+  - `[platform/onboarding] {"action":"send_activation_email","shopId":"7e1cb591-…","linkRowId":"8d326aae-…","linkKind":"activation","recipientEmail":"m99-a-…@example.com","emailStatus":"skipped","result":"not_sent"}`
+  - `[onboard/link] {"event":"validate","shopId":"7e1cb591-…","linkKind":"activation","shopParam":"7e1cb591-…","legacyKeyParam":null,"result":"ok"}`
+  - 重發：`[platform/shop] {"action":"resend_activation_link","shopId":"7e1cb591-…","revokedOldLinks":1,"linkKind":"activation","emailStatus":"skipped","result":"ok"}`；舊連結驗證 `[onboard/link] {...,"result":"revoked"}`
+  - 過期：`[onboard/link] {...,"result":"expired"}`
+  - 別店 session 被忽略：`[onboard] session shop mismatch {"sessionShopId":"a8c0172e-…","currentShopId":"7e1cb591-…","lineUserId":"Ubbbb…","result":"ignored"}`
+  - 開通成功：`[onboard/link] {"event":"activate","shopId":"7e1cb591-…","linkRowId":"6cce9419-…","linkKind":"activation","lineUserId":"Uaaa***aaaa","result":"ok"}`、`[onboard] owner line binding {"event":"activate","shopId":"7e1cb591-…","newOwnerLineUserId":"Uaaa***aaaa","result":"ok"}`
+  - 完成後連結失效：`[onboard/link] {...,"result":"used"}`
+- **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
+- **部署**：commit 待推送 GitHub main 後由 Vercel 自動部署。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1560,6 +1593,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M99 開通改專屬簽章連結（拿掉金鑰）：開通／店主重新綁定改寄含簽章 token 的專屬連結（payload 含 shopId、7 天到期、kind；HMAC-SHA256 簽章＋DB `shop_activation_keys.key_hash=sha256(token)`），郵件只放連結、不含金鑰；`/onboard` 不出現金鑰輸入欄，改用連結驗證（無效／過期／已使用／已重發作廢皆顯示清楚提示請聯絡平台重發、不跳別店後台），LINE 登入也驗證連結屬於該店；平台卡片「重新產生金鑰」改「重新發送開通信」，立即作廢舊連結；好友驗證流程未改；本機 production build＋mock LINE＋Playwright 11/11 PASS，截圖 `.screenshots/m99/`，build／lint／tsc 通過；無新增 migration。
 - M98 平台開通完成頁調整：建立店家後不再立即寄出開通信，完成頁先只顯示 Webhook 三態（「Webhook 已完成」／「差一步：請開 Use webhook 開關」大字＋重新檢查／失敗原因＋重新設定）；Webhook 完成後才顯示「發送開通信」區塊（收件人、主旨、金鑰、登入連結與「寄出開通信」按鈕），按下才由 `sendOnboardingActivationEmailAction()` 驗證平台登入與有效金鑰後寄信；金鑰產生、好友驗證、開通流程未改；本機 production build＋mock LINE＋Playwright 4/4 PASS，截圖 `.screenshots/m98/`，build／lint／tsc 通過；無新增 migration；commit `681bba4` 已推送 GitHub main 並由 Vercel 自動部署，正式站表單已顯示新版順序文案。
 - M97 平台儲存 LINE 資料後自動補 Webhook：`updatePlatformShopLineAction()` 儲存後自動用本店 Token 設定 `?shop=` 本店專屬 Webhook URL（開通流程原本已自動設定），平台卡片改三狀態顯示「Webhook 已完成」／「差一步：請開 Use webhook 開關」（18px 放大提醒＋Console／OA Manager 連結與步驟）／設定失敗（原因＋「重新設定」按鈕），inactive 保留「重新檢查」按鈕；只動 Webhook 自動設定與狀態顯示，金鑰／寄信／好友驗證未改；本機 production build＋mock LINE＋Playwright 6/6 PASS，截圖 `.screenshots/m97/`，build／lint／tsc 通過；無新增 migration；commit `c3995a1` 已推送 GitHub main 並由 Vercel 自動部署，正式站平台頁已顯示新版狀態文案。
 - M96 生活美學 Webhook Verify 401 修復：查證生活 `line_channel_secret_enc` 為空、舊程式 fallback 全站 `LINE_LOGIN_CHANNEL_SECRET`（LINE Login 設定而非本店 Messaging API Channel Secret），演算法正確但密鑰不同才 401；平台編輯 LINE 資料新增 LIFF ID（顯示目前值）與 Channel Secret（遮罩、留空不變更）且只更新目前 shop_id，Webhook 只讀本店 stored Secret 並全面移除全站 legacy fallback；生活 LIFF 已補存 `2013350901-2qoGcj5u`，測試 Secret 驗證 200/401／跨店隔離後已清除，**待平台貼上生活真實 Messaging API Channel Secret**；E2E 7/7 PASS，截圖 `.screenshots/m96/`，build／lint／tsc 通過；無新增 migration。

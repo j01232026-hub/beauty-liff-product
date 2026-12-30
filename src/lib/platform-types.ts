@@ -25,7 +25,7 @@ export type OnboardingResult = {
   shopId: string;
   shopName: string;
   recipientEmail: string;
-  key: string;
+  linkToken: string;
   loginUrl: string;
   emailStatus: "pending" | "sent" | "skipped" | "failed";
   emailDetail: string;

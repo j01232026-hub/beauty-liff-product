@@ -96,7 +96,7 @@ export default function PlatformOnboardingForm({
     try {
       const formData = new FormData();
       formData.set("shopId", shopId);
-      formData.set("key", state.result.key);
+      formData.set("token", state.result.linkToken);
       const result = await sendOnboardingActivationEmailAction(formData);
       setEmailOverride({ shopId, result });
     } catch {
@@ -132,8 +132,8 @@ export default function PlatformOnboardingForm({
           已開通帳號
         </h2>
         <p className={styles.accountsDesc}>
-          平台層與單店後台分開管理：開通新用戶、產生一次性金鑰並於 Webhook
-          完成後才寄給客戶、管理 LINE 資料；店家輸入金鑰並填完資料後才會綁定並啟用後台。
+          平台層與單店後台分開管理：開通新用戶、產生專屬開通連結並於 Webhook
+          完成後才寄給客戶、管理 LINE 資料；店家點連結並填完資料後才會綁定並啟用後台。
         </p>
         <div className={styles.accountsBottom}>
           <p className={styles.accountsCounts}>
@@ -158,8 +158,9 @@ export default function PlatformOnboardingForm({
               開通新用戶
             </h3>
             <p className={styles.sectionHint}>
-              填寫店家與 LINE 官方帳號資料（憑證加密入庫），送出後會產生一次性金鑰；
-              確認 Webhook 完成後才會出現郵件內容與寄出按鈕，郵件不會寄送 token 或密鑰。
+              填寫店家與 LINE 官方帳號資料（憑證加密入庫），送出後會產生含簽章資訊的專屬開通連結（7
+              天有效、只可使用一次）；確認 Webhook 完成後才會出現郵件內容與寄出按鈕，郵件只含連結，不會寄送金鑰、token
+              或密鑰。
             </p>
           </div>
           <form action={formAction}>
@@ -180,7 +181,7 @@ export default function PlatformOnboardingForm({
               </div>
               <div className={styles.field}>
                 <label className={styles.fieldLabel} htmlFor="onboard-email">
-                  收件 Email（寄送一次性金鑰）
+                  收件 Email（寄送專屬開通連結）
                 </label>
                 <input
                   id="onboard-email"
@@ -365,7 +366,7 @@ export default function PlatformOnboardingForm({
                       發送開通信
                     </h4>
                     <p className={styles.sendMailIntro}>
-                      Webhook 已完成，現在可以將一次性開通金鑰與登入連結寄給客戶。
+                      Webhook 已完成，現在可以將專屬開通連結寄給客戶（郵件只含連結，不含金鑰）。
                     </p>
                     <div className={styles.sendMailPreview}>
                       <p className={styles.keyLabel}>收件人</p>
@@ -374,14 +375,12 @@ export default function PlatformOnboardingForm({
                       </p>
                       <p className={styles.keyLabel}>主旨</p>
                       <p className={styles.sendMailValue}>
-                        【美業通mini】{state.result.shopName} 後台開通金鑰
+                        【美業通mini】{state.result.shopName} 管理後台開通連結
                       </p>
                       <p className={styles.keyLabel}>
-                        一次性開通金鑰（只顯示此次；郵件僅寄金鑰與登入連結）
+                        專屬開通連結（已含簽章資訊；7 天內有效、只可使用一次，郵件只寄連結）
                       </p>
-                      <p className={styles.keyValue}>{state.result.key}</p>
                       <p className={styles.keyMeta}>
-                        登入連結（已自動帶入金鑰）：
                         <a
                           href={state.result.loginUrl}
                           target="_blank"
@@ -413,10 +412,10 @@ export default function PlatformOnboardingForm({
                         role={emailState.emailStatus === "sent" ? "status" : "alert"}
                       >
                         {emailState.emailStatus === "sent"
-                          ? `已寄出至 ${emailState.recipientEmail || state.result.recipientEmail}（僅含金鑰與登入連結，未寄送 token）。`
+                          ? `已寄出至 ${emailState.recipientEmail || state.result.recipientEmail}（郵件只含專屬開通連結，不含金鑰或 token）。`
                           : emailState.emailStatus === "skipped"
-                            ? `寄信服務未設定（${emailState.emailDetail}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`
-                            : `寄信失敗（${emailState.emailDetail || emailState.error || "未知原因"}），請自行提供上方金鑰與連結給店家；郵件內容不含 token。`}
+                            ? `寄信服務未設定（${emailState.emailDetail}），請自行提供上方專屬開通連結給店家；郵件內容不含金鑰或 token。`
+                            : `寄信失敗（${emailState.emailDetail || emailState.error || "未知原因"}），請自行提供上方專屬開通連結給店家；郵件內容不含金鑰或 token。`}
                       </p>
                     )}
                     {state.result.richMenuStatus && (
@@ -440,11 +439,11 @@ export default function PlatformOnboardingForm({
             <div className={styles.formActions}>
               <p className={styles.formNote}>
                 送出後將建立待開通店家並停用前台顯示，確認 Webhook
-                完成後才會出現郵件內容與寄出按鈕；待店家完成 LINE
-                好友檢查、輸入金鑰及填寫店家資料後才啟用。
+                完成後才會出現郵件內容與寄出按鈕；待店家點擊專屬連結完成 LINE
+                登入、好友驗證及填寫店家資料後才啟用。
               </p>
               <BusyButton type="submit" className={styles.submitButton}>
-                建立店家並產生一次性金鑰
+                建立店家並產生專屬開通連結
               </BusyButton>
             </div>
           </form>
