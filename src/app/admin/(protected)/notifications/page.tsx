@@ -1,9 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import {
-  getLineMessagingConfig,
-  LINE_MESSAGING_DISABLED_MESSAGE,
-} from "@/lib/line-config";
+import { LINE_MESSAGING_DISABLED_MESSAGE } from "@/lib/line-config";
+import { resolveShopLineMessagingAccess } from "@/lib/line-connection-server";
 import {
   NOTIFICATION_QUEUE_KIND_LABELS,
   getMonthlyLineUsage,
@@ -55,7 +53,6 @@ export default async function AdminNotificationsPage() {
 
   const supabase = getSupabaseAdmin();
   const shop = await getAdminShopSettings();
-  const messaging = getLineMessagingConfig();
 
   if (!supabase || !shop) {
     return (
@@ -73,6 +70,7 @@ export default async function AdminNotificationsPage() {
     );
   }
 
+  const messagingAccess = await resolveShopLineMessagingAccess(supabase, shop.id);
   const [queueResult, logsResult, usageResult] = await Promise.all([
     supabase
       .from("notification_queue")
@@ -208,8 +206,12 @@ export default async function AdminNotificationsPage() {
         items={items}
         recentLogs={recentLogs}
         usage={usage}
-        messagingEnabled={messaging.enabled}
-        messagingDisabledText={LINE_MESSAGING_DISABLED_MESSAGE}
+        messagingEnabled={messagingAccess.ok}
+        messagingDisabledText={
+          messagingAccess.ok
+            ? LINE_MESSAGING_DISABLED_MESSAGE
+            : messagingAccess.error
+        }
       />
     </div>
   );

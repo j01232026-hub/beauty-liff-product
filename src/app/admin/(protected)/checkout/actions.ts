@@ -1069,25 +1069,38 @@ export async function createCheckoutAction(
     await supabase
       .from("deposit_credit_ledger")
       .delete()
+      .eq("shop_id", shop.id)
       .eq("checkout_id", checkoutId);
     await supabase
       .from("deposit_overpayment_actions")
       .delete()
+      .eq("shop_id", shop.id)
       .eq("checkout_id", checkoutId);
     await supabase
       .from("wallet_ledger")
       .delete()
+      .eq("shop_id", shop.id)
       .eq("checkout_id", checkoutId);
-    await supabase.from("entitlements").delete().eq("checkout_id", checkoutId);
+    await supabase
+      .from("entitlements")
+      .delete()
+      .eq("shop_id", shop.id)
+      .eq("checkout_id", checkoutId);
     await supabase
       .from("product_stock_logs")
       .delete()
+      .eq("shop_id", shop.id)
       .eq("checkout_id", checkoutId);
     await supabase
       .from("checkout_staff_logs")
       .delete()
+      .eq("shop_id", shop.id)
       .eq("checkout_id", checkoutId);
-    await supabase.from("checkouts").delete().eq("id", checkoutId);
+    await supabase
+      .from("checkouts")
+      .delete()
+      .eq("shop_id", shop.id)
+      .eq("id", checkoutId);
   };
 
   const hasProductItems = items.some((item) => item.kind === "product");
@@ -1333,6 +1346,7 @@ export async function createCheckoutAction(
     await supabase
       .from("product_stock_logs")
       .delete()
+      .eq("shop_id", shop.id)
       .eq("checkout_id", checkoutId);
   };
 
@@ -1760,6 +1774,7 @@ export async function voidCheckoutAction(input: {
     await supabase
       .from("product_stock_logs")
       .delete()
+      .eq("shop_id", shop.id)
       .eq("checkout_id", checkoutId)
       .eq("reason", "void_return");
   };

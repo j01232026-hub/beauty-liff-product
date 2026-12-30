@@ -22,16 +22,42 @@ export async function POST(request: Request) {
   const shopId = String(formData.get("shopId") ?? "").trim();
   const supabase = getSupabaseAdmin();
   if (!shopId || !supabase) {
+    console.warn(
+      "[platform/admin-view] rejected",
+      JSON.stringify({
+        action: "enter",
+        shopId: shopId || null,
+        reason: !shopId ? "missing_shop_id" : "missing_supabase",
+      }),
+    );
     return NextResponse.redirect(new URL("/platform?error=shop", request.url), 303);
   }
   const { data: shop } = await supabase
     .from("shops")
-    .select("id")
+    .select("id, name")
     .eq("id", shopId)
     .maybeSingle();
   if (!shop) {
+    console.warn(
+      "[platform/admin-view] rejected",
+      JSON.stringify({
+        action: "enter",
+        shopId,
+        reason: "shop_not_found",
+      }),
+    );
     return NextResponse.redirect(new URL("/platform?error=shop", request.url), 303);
   }
+  console.info(
+    "[platform/admin-view]",
+    JSON.stringify({
+      action: "enter",
+      shopId,
+      shopName: shop.name,
+      editable: false,
+      result: "ok",
+    }),
+  );
 
   const response = NextResponse.redirect(new URL("/admin", request.url), 303);
   response.cookies.set(

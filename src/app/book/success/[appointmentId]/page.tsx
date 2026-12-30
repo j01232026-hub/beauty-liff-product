@@ -79,10 +79,31 @@ export default async function BookingSuccessPage({
           | null;
       }
     | null;
-  if (!appointment) return <NotFound />;
+  if (!appointment) {
+    console.warn(
+      "[book/success] rejected",
+      JSON.stringify({
+        shopId: shop?.id ?? null,
+        appointmentId,
+        reason: "not_found_or_other_shop",
+      }),
+    );
+    return <NotFound />;
+  }
 
   const shopRow = shop && shop.id === appointment.shop_id ? shop : null;
-  if (!shopRow) return <NotFound />;
+  if (!shopRow) {
+    console.warn(
+      "[book/success] rejected",
+      JSON.stringify({
+        shopId: shop?.id ?? null,
+        appointmentShopId: appointment.shop_id,
+        appointmentId,
+        reason: "shop_mismatch_or_invalid_shop",
+      }),
+    );
+    return <NotFound />;
+  }
 
   const staffEmbed = appointment.staff_members;
   const staffName =

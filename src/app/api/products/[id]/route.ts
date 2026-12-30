@@ -17,6 +17,14 @@ export async function GET(
   const shop = await getShopSettingsCached();
   const supabase = getSupabaseAdmin();
   if (!shop || !supabase || shop.productMode === "off") {
+    console.warn(
+      "[api/products/id] rejected",
+      JSON.stringify({
+        shopId: shop?.id ?? null,
+        productId: id,
+        reason: !shop ? "missing_or_invalid_shop" : !supabase ? "missing_supabase" : "product_mode_off",
+      }),
+    );
     return NextResponse.json(
       { error: "找不到此商品。" },
       { status: 404, headers: { "Cache-Control": "no-store" } },
@@ -34,6 +42,14 @@ export async function GET(
     .maybeSingle();
 
   if (error || !data) {
+    console.warn(
+      "[api/products/id] rejected",
+      JSON.stringify({
+        shopId: shop.id,
+        productId: id,
+        reason: error ? "query_error" : "not_found_or_other_shop",
+      }),
+    );
     return NextResponse.json(
       {
         error: isMissingProductsError(error)

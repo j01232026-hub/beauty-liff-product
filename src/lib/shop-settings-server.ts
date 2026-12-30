@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { getRequestShopContext } from "./customer-shop-context";
 import { getAdminAccess } from "./admin-auth";
 import { REQUEST_PATH_HEADER } from "./platform-route";
+import { normalizeShopIdParam } from "./shop-context-cookie";
 import {
   loadShopSettings,
   loadShopSettingsById,
@@ -57,7 +58,12 @@ export const resolveCurrentShop = cache(
     let invalidRequestedShopId: string | null = null;
 
     if (context.requestedShopId) {
-      const requested = await getShopSettingsById(context.requestedShopId);
+      const normalizedRequestedShopId = normalizeShopIdParam(
+        context.requestedShopId,
+      );
+      const requested = normalizedRequestedShopId
+        ? await getShopSettingsById(normalizedRequestedShopId)
+        : null;
       if (requested && requested.isActive) {
         shop = requested;
         source = context.source;

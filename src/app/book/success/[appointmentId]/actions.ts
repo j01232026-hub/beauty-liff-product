@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 export type SubmitLast5Result =
@@ -32,15 +33,39 @@ export async function submitTransferLast5Action(input: {
     return { ok: false, error: "請輸入 5 位數字的匯款帳號末五碼。" };
   }
 
+  const shop = await getCurrentShopSettings();
+  if (!shop) {
+    console.warn(
+      "[book/success] transfer rejected",
+      JSON.stringify({
+        step: "resolve_shop",
+        appointmentId,
+        reason: "missing_or_invalid_shop",
+      }),
+    );
+    return { ok: false, error: "找不到店家資料，請重新由店家連結進入。" };
+  }
+
   const { data: appointment, error } = await supabase
     .from("appointments")
     .select(
-      "id, status, deposit_amount, deposit_status, deposit_due_at",
+      "id, shop_id, status, deposit_amount, deposit_status, deposit_due_at",
     )
     .eq("id", appointmentId)
+    .eq("shop_id", shop.id)
     .maybeSingle();
 
   if (error || !appointment) {
+    console.warn(
+      "[book/success] transfer rejected",
+      JSON.stringify({
+        step: "load_appointment",
+        shopId: shop.id,
+        appointmentId,
+        reason: "appointment_not_in_current_shop",
+        error: error?.message ?? null,
+      }),
+    );
     return { ok: false, error: "找不到這筆預約資料。" };
   }
   if (appointment.status !== "confirmed") {
@@ -71,6 +96,7 @@ export async function submitTransferLast5Action(input: {
       updated_at: new Date().toISOString(),
     })
     .eq("id", appointmentId)
+    .eq("shop_id", shop.id)
     .eq("status", "confirmed");
 
   if (updateError) {

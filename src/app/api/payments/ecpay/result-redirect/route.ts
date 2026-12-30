@@ -17,15 +17,20 @@ async function redirectToResult(
   }
   const { data: tx } = await supabase
     .from("ecpay_transactions")
-    .select("appointment_id, merchant_trade_no")
+    .select("appointment_id, merchant_trade_no, shop_id")
     .eq("merchant_trade_no", merchantTradeNo)
     .maybeSingle();
   const appointmentId = tx?.appointment_id;
+  const shopId = tx?.shop_id ? String(tx.shop_id) : "";
+  const shopQuery = shopId ? `shop=${encodeURIComponent(shopId)}` : "";
   if (!appointmentId) {
-    return NextResponse.redirect(`${baseUrl}/my-bookings`, 303);
+    return NextResponse.redirect(
+      `${baseUrl}/my-bookings${shopQuery ? `?${shopQuery}` : ""}`,
+      303,
+    );
   }
   return NextResponse.redirect(
-    `${baseUrl}/pay/${appointmentId}/result?tx=${encodeURIComponent(merchantTradeNo)}`,
+    `${baseUrl}/pay/${appointmentId}/result?tx=${encodeURIComponent(merchantTradeNo)}${shopId ? `&${shopQuery}` : ""}`,
     303,
   );
 }

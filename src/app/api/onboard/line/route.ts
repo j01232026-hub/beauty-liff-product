@@ -3,6 +3,7 @@ import {
   verifyLineAccessTokenOwner,
   verifyLineIdToken,
 } from "@/lib/line-auth-server";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { encryptSecret } from "@/lib/secret-crypto";
 import {
   ONBOARD_SESSION_COOKIE,
@@ -28,14 +29,36 @@ export async function POST(request: Request) {
   const accessToken =
     typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
   const shopId = typeof body?.shopId === "string" ? body.shopId.trim() : "";
-  const verified = await verifyLineIdToken(
-    idToken,
-    shopId ? { shopId } : undefined,
-  );
+  if (!shopId) {
+    console.warn(
+      "[onboard/line] verify rejected",
+      JSON.stringify({ reason: "missing_shop_id", error: "缺少店家資訊。" }),
+    );
+    return NextResponse.json(
+      { ok: false, error: "缺少店家資訊，請由開通連結重新開啟。", reason: "missing_shop_id" },
+      { status: 400 },
+    );
+  }
+  const currentShop = await getCurrentShopSettings();
+  if (!currentShop || currentShop.id !== shopId) {
+    console.warn(
+      "[onboard/line] verify rejected",
+      JSON.stringify({
+        reason: "shop_mismatch",
+        requestShopId: currentShop?.id ?? null,
+        targetShopId: shopId,
+      }),
+    );
+    return NextResponse.json(
+      { ok: false, error: "店家資訊不符，請由開通連結重新開啟。", reason: "shop_mismatch" },
+      { status: 400 },
+    );
+  }
+  const verified = await verifyLineIdToken(idToken, { shopId });
   if (!verified.ok) {
     console.warn(
       "[onboard/line] verify rejected",
-      JSON.stringify({ reason: verified.reason, error: verified.error }),
+      JSON.stringify({ shopId, reason: verified.reason, error: verified.error }),
     );
     return NextResponse.json(
       { ok: false, error: verified.error, reason: verified.reason },
@@ -46,11 +69,7 @@ export async function POST(request: Request) {
   let lineAccessTokenEnc: string | undefined;
   if (
     accessToken &&
-    (await verifyLineAccessTokenOwner(
-      accessToken,
-      verified.lineUserId,
-      shopId ? { shopId } : undefined,
-    ))
+    (await verifyLineAccessTokenOwner(accessToken, verified.lineUserId, { shopId }))
   ) {
     try {
       lineAccessTokenEnc = encryptSecret(accessToken);
@@ -61,8 +80,11 @@ export async function POST(request: Request) {
   console.info(
     "[line-auth] onboard session created",
     JSON.stringify({
+      shopId,
+      shopName: currentShop.name,
       lineUserId: verified.lineUserId,
       hasAccessToken: Boolean(lineAccessTokenEnc),
+      result: "ok",
     }),
   );
 
@@ -70,6 +92,7 @@ export async function POST(request: Request) {
   response.cookies.set(
     ONBOARD_SESSION_COOKIE,
     createOnboardSessionToken(secret, {
+      shopId,
       lineUserId: verified.lineUserId,
       displayName: verified.displayName,
       pictureUrl: verified.pictureUrl,

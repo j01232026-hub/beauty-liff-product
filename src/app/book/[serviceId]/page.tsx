@@ -111,6 +111,14 @@ export default async function BookPage({ params, searchParams }: BookPageProps) 
   } | null;
 
   if (!service) {
+    console.warn(
+      "[book] rejected",
+      JSON.stringify({
+        shopId: shop.id,
+        serviceId,
+        reason: "not_found_or_other_shop",
+      }),
+    );
     return <NoticePage message="此服務目前未開放或不存在。" />;
   }
 

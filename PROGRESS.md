@@ -1367,6 +1367,34 @@
   - **截圖 `.screenshots/m92/`**：`onni-me.png`、`life-me.png`、`onni-me-favorites.png`、`life-me-favorites.png`、`onni-my-bookings.png`、`life-my-bookings.png`、`onni-wallet.png`、`life-wallet.png`；兩店會員頁各自顯示店名／客人名／LINE 已綁定／各自收藏數與錢包摘要。
   - `npx tsc --noEmit`、`npm run lint`、`npm run build` 全部通過（exit 0）。
 
+### M93 全站多店隔離審計：查詢／寫入／登入綁定／通知／圖文選單／webhook／平台／客人端逐項修正
+- **全站審計範圍**：盤點 `src/proxy.ts`、`src/lib/shop-settings*.ts`、`customer-shop-context.ts`、`admin-auth.ts`、`platform-*`、`line-*`、`notification*`、`email-*`、`commission-report.ts`、`waitlist*`、`shop-rich-menu*`、所有 `src/app/**` 頁面／API／Server Action／Cron；確認 DB 除 `shops` 外所有公開表都有 `shop_id`，本輪無需新增 migration。
+- **查到的根源與直接修正**：
+  1. **無效 `?shop=` 回落生活美學**：`proxy.ts` 先把 `?shop=` 正規化，無效值被丟掉變成沒有指定店家，root layout 與 `/api/home-data` 因此 fallback 公開預設（生活美學）；且無效值未寫入 cookie，client fetch 再次 fallback。改為保留無效原始值到 request header／cookie 並在 `customer-shop-context.ts`、`shop-settings-server.ts` 標示 `source:"invalid"`，不再查 DB 或回預設店家；無效 `?shop=`／cookie 一律顯示找不到或 500 空狀態，並記 `[shop-resolve] ... source:"invalid"` log。
+  2. **LINE 憑證 fallback 全站可用**：`line-config.ts` 新增 `isLegacyLineEnvFallbackShop(shopId)`（預設僅生活美學 id，可用 `LINE_LEGACY_FALLBACK_SHOP_IDS` 覆寫）；`shop-line-config.ts`、`shop-rich-menu.ts`、`line-connection-server.ts` 只有該舊店且 DB 沒有 stored 憑證時才 fallback 環境變數，其餘店家缺 LIFF／Token 直接停用並拒絕。新增 `resolveShopLineMessagingAccess()` 依 `shopId` 解密 `line_messaging_token_enc`；`line-queue.ts` 推播改用本店 token／API base、加 `[line-queue] push` log（shopId、queueId、customerId、tokenSource、result），Cron 掃描改全部 active shops（移除 `.limit(10)`）；`admin/notifications/page.tsx` 改讀本店 token 狀態。
+  3. **webhook 缺本店 secret 與 legacy 邊界**：`api/line/webhook/route.ts` 依 URL `shop` 存在與 `shop_id` 解密 secret；只有 legacy 生活美學且 DB 無 secret 時才用 `LINE_LOGIN_CHANNEL_SECRET`（log 標示 `secretSource:"env_legacy"`），其他店缺 secret／錯簽章／無效 shop 一律拒絕並記 log。
+  4. **以 id 直接操作缺本店驗證**：`waitlist/claim/[token]/actions.ts` 的 4 個 update、`admin/checkout/actions.ts` 的 rollback／庫存 log 刪除、`customers/wallet-actions.ts` 的 rollbackCheckout、`book/success/[appointmentId]/actions.ts` 的末五碼回填、ECPay `status/checkout/result-redirect` 路由全部補 `shop_id` 條件與無效店／查無交易拒絕 log；ECPay 導回連結與 `status` 查詢都帶目前店家。
+  5. **開通與平台流程**：`onboard-session.ts` token 加入 `shopId`（舊 cookie 無 shopId 失效）；`api/onboard/line/route.ts` 強制 shopId 與目前店家一致才驗證；`onboard/page.tsx`、`onboard/actions.ts` 啟用／續用／金鑰更新都比對 session shopId 並記拒絕 log；平台 `admin-view/{enter,edit,readonly}` 驗證平台 context 與目標 shop 存在並記 `[platform/admin-view]` log；`platform/actions.ts`、`platform/line-actions.ts` 補商店／LINE 更新成功失敗 log。
+  6. **後台／平台 AppShell**：`app/layout.tsx` 對 admin／platform 路由不再解析客人會員與公開預設店家 LIFF／LINE 設定，避免後台請求出現在生活美學 LINE 設定或會員查詢（平台固定品牌、後台固定 admin header 店家）。
+  7. **跨店 ID 拒絕 log**：`services/item/[id]`、`portfolio/[id]`、`book/[serviceId]`、`book/success/[appointmentId]`、`api/products/[id]`、`waitlist/claim/[token]`、`api/bookings/[appointmentId]/ics` 查無或非本店時拒絕並記對應的 `rejected` log（含 shopId、目標 id、reason）。
+- **審計中確認原本正確／非串店的項目**：
+  - 後台主要頁面與 Server Actions、抽成／營收 API、客人清單、行事曆、通知佇列、商品／庫存、收藏／錢包／課程／權益、預約／候補／庫存／抽成等查詢與寫入，除上述缺口外皆已用 `getAdminShopSettings()`／`getCurrentShopSettings()` 並帶 `shop_id`。
+  - 歐妮抽成報表初測看似出現「思容」，追查為歐妮自己的店主也同名（`staff id c7d0b168...`），API 回應 `staffList` 僅含歐妮員工、`details` 為 0；已改以員工 id／生活專屬客人與服務名稱驗證，確認無生活資料外洩。
+- **兩店實測（本機 production build + mock LINE Login／Messaging／Rich Menu API + Playwright，18 項全 PASS）**：
+  - 後台：歐妮 overview／commission／customers／calendar 只顯示歐妮（`overviewHasOther:false`、`commissionApiHasOtherData:false`、`commissionDetailCount:0`、`customersHasLifeCustomer:false`、`calendarHasLifeService:false`）；生活保留原資料（commission 5 筆、生活客人可見）。SSR 標題／表頭與截圖皆為目前店家。
+  - 平台：進入歐妮後只看到歐妮、`readonlyMutation` 403、`edit` 切換後仍只操作歐妮、無效 shop enter 被拒並記 `shop_not_found`；平台品牌色固定。
+  - 客人端：同 LINE `U_M93_SHARED`、同手機 `0900000931` 兩店各一筆 customers；歐妮 `/me` 顯示 M93歐妮客人／錢包 531／課程 3／權益／預約／候補，生活顯示 M93生活客人／錢包 932／課程 1／權益／收藏 1；切店後 `/api/me-center`、`/api/wallet` 都 `loggedIn:false`。
+  - 拒絕：無效 `?shop=invalid-m93-shop` 首頁不再出現生活／歐妮店名、`/api/home-data` 500；跨店 service／product（API 404）／portfolio／appointment／waitlist token／ICS 全部顯示找不到或拒絕，`ownClaim` 兩店候補認領頁只顯示本店服務與店名；無效 shop／跨店 id 皆有 rejected log。
+  - 通知與圖文選單：歐妮／生活推播 token hash 各自等於本店加密 token（`c995fe5d...` / `e2e30ff8...`），送到同一客人的本店 queue；`[line-queue] push` log `tokenSource:"stored"`。兩店各按「套用內建圖文選單」，mock 收到各自 token hash、本店 LIFF ID（歐妮 `2013477883-tRrVnRA8`、生活 `2013350901-2qoGcj5u`）、6 個 LIFF 連結全部帶本店 `?shop=`、先諮詢連結用本店 OA。
+  - webhook：兩店各自 secret 驗簽 200、錯簽章 401、無效 shop 404；`/api/onboard/line` 無 shop 400。
+  - Email 模板：以 TypeScript 執行 `renderBookingConfirmationEmail`／`renderReminderEmail`／`renderCancellationEmail`／`renderRescheduleEmail`／`renderWaitlistOfferEmail` 兩店共 10 封，主旨／HTML 都只有本店店名，APP 連結全部帶本店 `?shop=`、0 個他店 `?shop=`。
+  - 截圖 `.screenshots/m93/`：兩店 `admin-overview/commission/customers/calendar`、`home/me/my-bookings/wallet`、`invalid-shop.png`、`platform.png`。
+- **測試資料清理（清理前後完全相同）**：
+  - 歐妮 10 表全部 0 → 全部 0；生活 `customers 15／services 58／appointments 30／checkouts 19／wallet_ledger 16／entitlements 5／waitlist_entries 5／customer_favorites 10／notification_queue 3／line_push_logs 1` → 完全相同；`remainingTempCustomers:0`。
+  - 驗證指令：`npx tsc --noEmit`、`npm run lint`、`npm run build` 全部 exit 0。
+- **保留的舊店相容 fallback（明確標示）**：生活美學（id `1a3c62ea-7162-481c-b3e7-b8439467351f`）目前 DB 未存 `line_liff_id_enc`／`line_channel_secret_enc`，沿用 `NEXT_PUBLIC_LIFF_ID`、`LINE_LOGIN_CHANNEL_SECRET` 為 legacy fallback；其他店家一律不得使用，建議之後在平台補齊生活美學的加密 LIFF／Channel Secret 後即可移除 fallback。
+- **剩餘風險**：未實際寄出 Resend 信件（只驗證模板與連結）；Cron 排程未在本機觸發完整到期掃描（已驗證逐店掃描程式與核准推播）；ECPay 真交易跨店流程僅驗證無效店／查無交易拒絕與路由帶 shop（未有兩店真實付款測試）；無效 `?shop=` 會寫入無效 cookie，之後需點有效店家連結才會恢復；本次無新增 DB migration。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1388,6 +1416,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M93 全站多店隔離審計：修正無效 `?shop=`／cookie 回落生活美學、LINE 憑證與推播改依 shop_id 解密（僅 legacy 生活美學保留明示 env fallback）、webhook 本店 secret 驗簽、候補／結帳 rollback／ECPay／開通 session／平台 admin-view 的 shop_id 驗證、後台 AppShell 不再解析客人預設店家，以及跨店 id 拒絕 log；兩店 production E2E 18 項全 PASS，截圖 `.screenshots/m93/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。
 - M92 客人綁定多店隔離全查：已確認 customers 綁定與 session 以 `(shop_id, line_user_id)`／`(shop_id, phone)` 及 session `sid` 隔離；修正 `my-bookings` 動作回退最早建立的店家（改只讀目前店家）、`createBookingAction` 驗證 `knownCustomerId` 所屬店家、候補認領／放棄驗證 entry.shop_id、ICS 與信件連結帶 `?shop=`、`line-queue` 服務名補 shop_id，並於登入 log 輸出 `shopCustomerCount`（實測歐妮 1／生活 16，清理後 0／15）；兩店各用同 LINE 帳號與同手機建立獨立客人，收藏／預約／候補／錢包／課程／權益與 `/me`、`/my-bookings`、`/wallet` 實測只看本店，切店 session 不沿用，截圖 `.screenshots/m92/`，build／lint／tsc 通過。
 - M91 客人端 LIFF ID 依店家：新增 `shop-line-config.ts` 統一讀取 `shops.line_liff_id_enc` 解密優先、沒有才退回環境變數，並由 LIFF ID 前綴推導各店 Channel ID 驗證 idToken；root layout、`/api/auth/line`、`/api/auth/line/complete`、`/api/me`、`/api/me-center`、`/api/wallet` 與開通頁／`/api/onboard/line` 全部改走目前或指定店家設定，並加 `"use cache"` 避免 PPR prerender fetch 失敗誤 fallback；已用 mock LINE verify（嚴格比對 client_id=aud）＋Playwright 實測歐妮 `liff.init("2013477883-tRrVnRA8")`、生活 `liff.init("2013350901-2qoGcj5u")` 兩店都登入成功（`/me` 顯示 LINE 已綁定），截圖 `.screenshots/m91/`、`[shop-line-liff]` log 顯示歐妮 source=stored／生活 source=env（load failed 0 筆），測試客人已清除，build／lint／tsc 通過。
 - M90 卡時段多日：卡時段改支援日期範圍起訖（同日即單日）、時段方式全天或每天固定時段（固定時段顯示起訖時間）、範圍全店或單人；全天逐日存 00:00–次日 00:00、固定時段逐日存每日起訖，一次寫入並在日曆顯示「全天」或起訖時間；跨日衝突一次查詢後逐日列出既有預約（日期＋時段＋客人／服務）與卡時段清單，衝突時不新增不覆蓋，並有 `[admin/block-create]` log；多日同系列可一次刪除並記 `[admin/block-delete]`；卡時段彈窗改毛玻璃（backdrop blur 24px）、日期範圍雙輸入與天數提示、全天／每天固定時段分段控制、毛玻璃示意摘要、琥珀色衝突警告；已截圖多日全天、單日固定時段、日曆結果與既有預約衝突警告（`.screenshots/m90/`）並驗證測試資料已清除，build／lint／tsc 通過。

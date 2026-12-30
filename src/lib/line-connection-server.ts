@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getLineApiBaseUrl } from "./line-config";
+import {
+  getLineApiBaseUrl,
+  getLineMessagingConfig,
+  isLegacyLineEnvFallbackShop,
+} from "./line-config";
 import { decryptSecret, maskSecret } from "./secret-crypto";
 
 export const LINE_CONNECTION_MIGRATION_HINT =
@@ -100,6 +104,56 @@ export async function loadLineConnectionPublic(
   return {
     ...toLineConnectionPublic(result.row),
     migrationMissing: false,
+  };
+}
+
+export type ShopMessagingAccess =
+  | {
+      ok: true;
+      token: string;
+      apiBase: string;
+      source: "stored" | "env_legacy";
+    }
+  | { ok: false; error: string };
+
+// LINE 推播一律使用本店加密儲存的 Channel Access Token；
+// 只有明確標示的舊店（預設生活美學）才允許退回全站環境變數。
+export async function resolveShopLineMessagingAccess(
+  supabase: SupabaseClient,
+  shopId: string,
+): Promise<ShopMessagingAccess> {
+  const id = String(shopId ?? "").trim();
+  if (!id) return { ok: false, error: "缺少店家資訊，無法發送 LINE 通知。" };
+  const envConfig = getLineMessagingConfig();
+  const result = await loadLineConnectionRow(supabase, id);
+  if (!result.ok) return { ok: false, error: result.error };
+  const stored = result.row.line_messaging_token_enc;
+  if (stored) {
+    const decrypted = decryptSecret(stored)?.trim() ?? "";
+    if (decrypted) {
+      return {
+        ok: true,
+        token: decrypted,
+        apiBase: envConfig.apiBase,
+        source: "stored",
+      };
+    }
+    return {
+      ok: false,
+      error: "本店 LINE Access Token 無法解密，請由平台或店家重新儲存。",
+    };
+  }
+  if (isLegacyLineEnvFallbackShop(id) && envConfig.enabled) {
+    return {
+      ok: true,
+      token: envConfig.accessToken,
+      apiBase: envConfig.apiBase,
+      source: "env_legacy",
+    };
+  }
+  return {
+    ok: false,
+    error: "尚未設定本店 LINE Messaging API Access Token，無法發送通知。",
   };
 }
 

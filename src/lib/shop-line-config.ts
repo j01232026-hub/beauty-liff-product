@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import {
   getLineLoginConfig,
+  isLegacyLineEnvFallbackShop,
   type LineLoginConfig,
 } from "./line-config";
 import { decryptSecret } from "./secret-crypto";
@@ -9,7 +10,7 @@ import { isValidLiffId } from "./platform-onboarding";
 import { getCurrentShopSettings } from "./shop-settings-server";
 import { getSupabaseAdmin } from "./supabase-admin";
 
-export type ShopLiffSource = "stored" | "env" | "none";
+export type ShopLiffSource = "stored" | "env_legacy" | "none";
 
 type RawLiffRow = {
   id?: string;
@@ -45,13 +46,21 @@ export function buildShopLineLoginConfig(input: {
   const storedLiffId = String(input.storedLiffId ?? "").trim();
   const validStoredLiffId =
     storedLiffId && isValidLiffId(storedLiffId) ? storedLiffId : "";
-  const liffId = validStoredLiffId || envConfig.liffId;
+  // 只有明確標示的舊店（預設生活美學）才允許退回全站環境變數；
+  // 其他店家沒有自己的 LIFF ID 就停用，不借用別店設定。
+  const legacyEnvFallback =
+    isLegacyLineEnvFallbackShop(input.shopId) &&
+    Boolean(envConfig.liffId) &&
+    isValidLiffId(envConfig.liffId);
+  const legacyLiffId = legacyEnvFallback ? envConfig.liffId : "";
+  const liffId = validStoredLiffId || legacyLiffId;
   const derivedChannelId = deriveLineChannelIdFromLiffId(liffId);
-  const channelId = derivedChannelId || envConfig.channelId;
+  const channelId =
+    derivedChannelId || (legacyEnvFallback ? envConfig.channelId : "");
   const source: ShopLiffSource = validStoredLiffId
     ? "stored"
     : liffId
-      ? "env"
+      ? "env_legacy"
       : "none";
   const missing = envConfig.missing.filter(
     (item) => item !== "LINE_LOGIN_CHANNEL_ID" && item !== "NEXT_PUBLIC_LIFF_ID",
@@ -149,6 +158,8 @@ export const getCurrentShopLineLoginConfig = cache(
     const built = buildShopLineLoginConfig({
       storedLiffId: parsed.liffId,
       storedDecryptFailed: parsed.decryptFailed,
+      shopId: shop.id,
+      shopName: shop.name,
     });
     logResolvedShopLiff({
       shopId: shop.id,
@@ -182,6 +193,8 @@ export const getShopLineLoginConfigById = cache(
     const built = buildShopLineLoginConfig({
       storedLiffId: parsed.liffId,
       storedDecryptFailed: parsed.decryptFailed,
+      shopId: id,
+      shopName: stored.shopName,
     });
     logResolvedShopLiff({
       shopId: id,

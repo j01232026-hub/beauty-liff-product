@@ -81,6 +81,17 @@ export async function activateOnboardingKeyAction(
   const shopId = String(formData.get("shopId") ?? "").trim();
   const rawKey = String(formData.get("key") ?? "").trim();
   if (!shopId) return { error: "缺少店家資訊，請由 Email 中的開通連結重新開啟。" };
+  if (user.shopId !== shopId) {
+    console.warn(
+      "[onboard] activate rejected",
+      JSON.stringify({
+        sessionShopId: user.shopId,
+        targetShopId: shopId,
+        reason: "shop_mismatch",
+      }),
+    );
+    return { error: "登入店家與開通店家不符，請由 Email 中的開通連結重新登入。" };
+  }
   if (!rawKey) return { error: "請輸入一次性開通金鑰。" };
 
   const { data: shop, error: shopError } = await supabase
@@ -151,6 +162,7 @@ export async function activateOnboardingKeyAction(
       used_by_line_user_id: user.lineUserId,
     })
     .eq("id", keyRow.id)
+    .eq("shop_id", shopId)
     .eq("status", "issued")
     .select("id")
     .maybeSingle();
@@ -198,6 +210,17 @@ export async function resumeOwnerAdminAction(formData: FormData): Promise<void> 
   const user = await getOnboardUser();
   const shopId = String(formData.get("shopId") ?? "").trim();
   if (!user || !shopId) redirect("/onboard");
+  if (user.shopId !== shopId) {
+    console.warn(
+      "[onboard] resume rejected",
+      JSON.stringify({
+        sessionShopId: user.shopId,
+        targetShopId: shopId,
+        reason: "shop_mismatch",
+      }),
+    );
+    redirect("/onboard");
+  }
   const supabase = getSupabaseAdmin();
   if (!supabase) redirect(`/onboard?shop=${encodeURIComponent(shopId)}`);
 

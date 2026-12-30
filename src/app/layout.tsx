@@ -226,16 +226,24 @@ export default async function RootLayout({
 
 // 會員狀態與頁面資料都在 Loading 靜態區塊之後才串流輸出，不阻塞首次回應
 async function AppShell({ children }: { children: React.ReactNode }) {
-  const customer = await getCurrentCustomer();
-  const lineLogin = await getCurrentShopLineLoginConfig();
+  const requestHeaders = await headers();
+  const isPlatformRoute = requestHeaders.get(PLATFORM_ROUTE_HEADER) === "1";
+  const isAdminRoute = requestHeaders.get(ADMIN_ROUTE_HEADER) === "1";
+  // 後台與平台不使用客人 LINE 登入，也不應解析公開預設店家的 LIFF／會員狀態
+  const customerLineLogin = isPlatformRoute || isAdminRoute
+    ? null
+    : {
+        customer: await getCurrentCustomer(),
+        lineLogin: await getCurrentShopLineLoginConfig(),
+      };
 
   return (
     <GlobalLoadingProvider>
       <LineAuthProvider
-        enabled={lineLogin.enabled}
-        liffId={lineLogin.liffId}
-        liffSdkUrl={lineLogin.liffSdkUrl}
-        loggedIn={Boolean(customer)}
+        enabled={Boolean(customerLineLogin?.lineLogin.enabled)}
+        liffId={customerLineLogin?.lineLogin.liffId ?? ""}
+        liffSdkUrl={customerLineLogin?.lineLogin.liffSdkUrl ?? ""}
+        loggedIn={Boolean(customerLineLogin?.customer)}
         disabledMessage={LINE_LOGIN_DISABLED_MESSAGE}
       >
         <Suspense fallback={null}>

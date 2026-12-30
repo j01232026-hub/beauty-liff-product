@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCurrentShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
@@ -20,12 +21,29 @@ export async function GET(request: Request) {
       { status: 500, headers: NO_STORE },
     );
   }
+  const shop = await getCurrentShopSettings();
+  if (!shop) {
+    console.warn(
+      "[ecpay/status] rejected",
+      JSON.stringify({
+        step: "resolve_shop",
+        tx,
+        appointmentId,
+        reason: "missing_or_invalid_shop",
+      }),
+    );
+    return NextResponse.json(
+      { ok: false, error: "找不到付款交易。" },
+      { status: 404, headers: NO_STORE },
+    );
+  }
   let query = supabase
     .from("ecpay_transactions")
     .select(
-      "merchant_trade_no, appointment_id, status, amount, is_test, ecpay_trade_no, payment_date, rtn_code, rtn_msg, failure_reason, paid_at, created_at, order_type",
+      "shop_id, merchant_trade_no, appointment_id, status, amount, is_test, ecpay_trade_no, payment_date, rtn_code, rtn_msg, failure_reason, paid_at, created_at, order_type",
     )
-    .eq("merchant_trade_no", tx);
+    .eq("merchant_trade_no", tx)
+    .eq("shop_id", shop.id);
   if (appointmentId) {
     query = query.eq("appointment_id", appointmentId);
   }
@@ -37,6 +55,16 @@ export async function GET(request: Request) {
     );
   }
   if (!data) {
+    console.warn(
+      "[ecpay/status] rejected",
+      JSON.stringify({
+        step: "load_transaction",
+        shopId: shop.id,
+        tx,
+        appointmentId,
+        reason: "transaction_not_in_current_shop",
+      }),
+    );
     return NextResponse.json(
       { ok: false, error: "找不到付款交易。" },
       { status: 404, headers: NO_STORE },

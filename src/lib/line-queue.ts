@@ -1,10 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isoToTaipeiParts } from "./calendar";
 import { formatTaipeiDateTime, isPeakDate } from "./deposit";
-import {
-  getLineMessagingConfig,
-  LINE_MESSAGING_DISABLED_MESSAGE,
-} from "./line-config";
+import { resolveShopLineMessagingAccess } from "./line-connection-server";
 
 export const LINE_MONTHLY_LIMIT = 200;
 
@@ -509,9 +506,18 @@ export async function approveNotificationQueueItem(
   supabase: SupabaseClient,
   input: { shopId: string; queueId: string; operator: string },
 ): Promise<ApproveQueueResult> {
-  const config = getLineMessagingConfig();
-  if (!config.enabled) {
-    return { ok: false, error: LINE_MESSAGING_DISABLED_MESSAGE };
+  const messaging = await resolveShopLineMessagingAccess(supabase, input.shopId);
+  if (!messaging.ok) {
+    console.warn(
+      "[line-queue] push rejected",
+      JSON.stringify({
+        shopId: input.shopId,
+        queueId: input.queueId,
+        reason: "messaging_not_configured",
+        error: messaging.error,
+      }),
+    );
+    return { ok: false, error: messaging.error };
   }
 
   const { data: queueData, error: queueError } = await supabase
@@ -564,10 +570,10 @@ export async function approveNotificationQueueItem(
   let pushOk = false;
   let pushError = "";
   try {
-    const response = await fetch(`${config.apiBase}/v2/bot/message/push`, {
+    const response = await fetch(`${messaging.apiBase}/v2/bot/message/push`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${config.accessToken}`,
+        Authorization: `Bearer ${messaging.token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -586,6 +592,18 @@ export async function approveNotificationQueueItem(
   } catch (error) {
     pushError = `無法連線至 LINE API：${errorText(error)}`;
   }
+
+  console.info(
+    "[line-queue] push",
+    JSON.stringify({
+      shopId: input.shopId,
+      queueId: input.queueId,
+      customerId: row.customer_id,
+      tokenSource: messaging.source,
+      result: pushOk ? "sent" : "failed",
+      error: pushOk ? null : pushError || "unknown",
+    }),
+  );
 
   if (!pushOk) {
     const friendly = `LINE 發送失敗：${pushError || "未知錯誤"}`.slice(0, 500);
@@ -690,8 +708,7 @@ export async function enqueueScheduledLineNotifications(
       .from("shops")
       .select("id, peak_mode, peak_start_date, peak_end_date")
       .eq("is_active", true)
-      .order("created_at", { ascending: true })
-      .limit(10);
+      .order("created_at", { ascending: true });
     if (shopsError || !shops?.length) return { peakQueued, depositQueued };
 
     const now = new Date();

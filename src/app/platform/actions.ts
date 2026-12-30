@@ -441,6 +441,14 @@ export async function regenerateShopKeyAction(
     .eq("id", shopId)
     .maybeSingle();
   if (shopError || !shopData) {
+    console.warn(
+      "[platform/shop] rejected",
+      JSON.stringify({
+        action: "regenerate_key",
+        shopId,
+        reason: shopError ? "query_failed" : "shop_not_found",
+      }),
+    );
     return {
       ok: false,
       error: isMissingColumnError(shopError)
@@ -513,6 +521,16 @@ export async function regenerateShopKeyAction(
     loginUrl,
   });
   revalidatePath("/platform");
+  console.info(
+    "[platform/shop]",
+    JSON.stringify({
+      action: "regenerate_key",
+      shopId,
+      shopName,
+      emailStatus: emailResult.status,
+      result: "ok",
+    }),
+  );
 
   return {
     ok: true,
@@ -559,6 +577,14 @@ export async function deleteShopAction(
     .eq("id", shopId)
     .maybeSingle();
   if (shopError || !shopData) {
+    console.warn(
+      "[platform/shop] rejected",
+      JSON.stringify({
+        action: "delete_shop",
+        shopId,
+        reason: shopError ? "query_failed" : "shop_not_found",
+      }),
+    );
     return {
       ok: false,
       error: isMissingColumnError(shopError)
@@ -593,6 +619,15 @@ export async function deleteShopAction(
   revalidatePath("/platform");
   revalidatePath("/admin");
   revalidatePath("/");
+  console.info(
+    "[platform/shop]",
+    JSON.stringify({
+      action: "delete_shop",
+      shopId,
+      shopName: shopData.name ?? null,
+      result: "ok",
+    }),
+  );
   return {
     ok: true,
     error: null,

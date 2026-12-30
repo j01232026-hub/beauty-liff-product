@@ -4,6 +4,7 @@ export const ONBOARD_SESSION_COOKIE = "nuna_onboard_session";
 export const ONBOARD_SESSION_MAX_AGE = 60 * 30;
 
 export type OnboardSessionUser = {
+  shopId: string;
   lineUserId: string;
   displayName: string;
   pictureUrl: string;
@@ -26,6 +27,7 @@ export function createOnboardSessionToken(
   const payload = Buffer.from(
     JSON.stringify({
       typ: "onboard",
+      shopId: user.shopId,
       lineUserId: user.lineUserId,
       displayName: user.displayName,
       pictureUrl: user.pictureUrl,
@@ -60,6 +62,7 @@ export function verifyOnboardSessionToken(
       Buffer.from(payload, "base64url").toString("utf8"),
     ) as {
       typ?: unknown;
+      shopId?: unknown;
       lineUserId?: unknown;
       displayName?: unknown;
       pictureUrl?: unknown;
@@ -68,6 +71,8 @@ export function verifyOnboardSessionToken(
     };
     if (
       data.typ !== "onboard" ||
+      typeof data.shopId !== "string" ||
+      !data.shopId.trim() ||
       typeof data.lineUserId !== "string" ||
       !data.lineUserId ||
       typeof data.exp !== "number" ||
@@ -76,6 +81,7 @@ export function verifyOnboardSessionToken(
       return null;
     }
     return {
+      shopId: data.shopId.trim(),
       lineUserId: data.lineUserId,
       displayName:
         typeof data.displayName === "string" ? data.displayName : "LINE 使用者",

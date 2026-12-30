@@ -125,12 +125,26 @@ export default async function OnboardPage({
 
   const onboardSecret = getOnboardSessionSecret();
   const cookieStore = await cookies();
-  const onboardUser = onboardSecret
+  const rawOnboardUser = onboardSecret
     ? verifyOnboardSessionToken(
         cookieStore.get(ONBOARD_SESSION_COOKIE)?.value,
         onboardSecret,
       )
     : null;
+  // 開通 session 必須綁定目前 shop；他店的登入狀態不可沿用到本店。
+  const onboardUser =
+    rawOnboardUser && rawOnboardUser.shopId === shop.id ? rawOnboardUser : null;
+  if (rawOnboardUser && rawOnboardUser.shopId !== shop.id) {
+    console.warn(
+      "[onboard] session shop mismatch",
+      JSON.stringify({
+        sessionShopId: rawOnboardUser.shopId,
+        currentShopId: shop.id,
+        lineUserId: rawOnboardUser.lineUserId,
+        result: "ignored",
+      }),
+    );
+  }
 
   let friendStatus: OnboardFriendStatus | null = null;
   if (onboardUser) {

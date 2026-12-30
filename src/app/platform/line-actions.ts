@@ -81,11 +81,28 @@ export async function updatePlatformShopLineAction(
     };
   }
   if (!updated) {
+    console.warn(
+      "[platform/line] rejected",
+      JSON.stringify({
+        action: "update_line",
+        shopId,
+        reason: "shop_not_found",
+      }),
+    );
     return { error: "找不到要設定的店家。", success: null };
   }
 
   revalidatePath("/platform");
   revalidatePath(`/platform/shops/${shopId}/line`);
+  console.info(
+    "[platform/line]",
+    JSON.stringify({
+      action: "update_line",
+      shopId,
+      tokenUpdated: Boolean(rawLineToken),
+      result: "ok",
+    }),
+  );
   return {
     error: null,
     success: rawLineToken

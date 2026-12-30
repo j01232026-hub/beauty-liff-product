@@ -168,6 +168,7 @@ export async function claimWaitlistEntryAction(input: {
     .from("waitlist_entries")
     .update({ status: "claimed", updated_at: nowIso })
     .eq("id", entry.id)
+    .eq("shop_id", entry.shop_id)
     .eq("status", "offered")
     .gt("claim_deadline", nowIso)
     .select("id");
@@ -223,6 +224,7 @@ export async function claimWaitlistEntryAction(input: {
         .from("waitlist_entries")
         .update({ status: "expired", updated_at: new Date().toISOString() })
         .eq("id", entry.id)
+        .eq("shop_id", entry.shop_id)
         .eq("status", "claimed");
       if (expireError) {
         console.error("[waitlist-claim] 衝突後標記 expired 失敗", {
@@ -248,6 +250,7 @@ export async function claimWaitlistEntryAction(input: {
       .from("waitlist_entries")
       .update({ status: "offered", updated_at: new Date().toISOString() })
       .eq("id", entry.id)
+      .eq("shop_id", entry.shop_id)
       .eq("status", "claimed");
     if (restoreError) {
       console.error("[waitlist-claim] 還原候補 offered 失敗", {
@@ -277,7 +280,8 @@ export async function claimWaitlistEntryAction(input: {
           claimed_appointment_id: appointmentId,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", entry.id);
+        .eq("id", entry.id)
+        .eq("shop_id", entry.shop_id);
       if (error) {
         console.error("[waitlist-claim] 背景回寫 claimed_appointment_id 失敗", {
           entryId: entry.id,

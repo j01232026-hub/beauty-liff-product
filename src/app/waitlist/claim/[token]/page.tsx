@@ -79,6 +79,14 @@ export default async function WaitlistClaimPage({ params }: ClaimPageProps) {
     .maybeSingle();
 
   if (!data || (data as WaitlistEntryRow).shop_id !== shop.id) {
+    console.warn(
+      "[waitlist/claim] rejected",
+      JSON.stringify({
+        shopId: shop.id,
+        entryShopId: data ? (data as WaitlistEntryRow).shop_id : null,
+        reason: data ? "shop_mismatch" : "token_not_found",
+      }),
+    );
     return (
       <FriendlyMessage
         title="這個連結已失效"

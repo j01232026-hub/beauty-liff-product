@@ -46,6 +46,14 @@ export default async function CustomerServiceItemPage({
   const service = services.find((item) => item.id === id);
 
   if (!service || !tree.byId.has(service.category_id)) {
+    console.warn(
+      "[services/item] rejected",
+      JSON.stringify({
+        shopId: result.catalog.shop.id ?? null,
+        serviceId: id,
+        reason: "not_found_or_other_shop",
+      }),
+    );
     return (
       <main className={styles.page}>
         <div className={styles.container}>

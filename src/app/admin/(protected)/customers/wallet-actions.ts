@@ -114,7 +114,11 @@ async function createSaleCheckout(
   ]);
 
   if (itemResult.error || paymentResult.error) {
-    await supabase.from("checkouts").delete().eq("id", checkoutId);
+    await supabase
+      .from("checkouts")
+      .delete()
+      .eq("shop_id", shopId)
+      .eq("id", checkoutId);
     return { ok: false, error: "建立收款紀錄失敗，請稍後再試。" };
   }
 
@@ -123,10 +127,19 @@ async function createSaleCheckout(
 
 async function rollbackCheckout(
   supabase: SupabaseClient,
+  shopId: string,
   checkoutId: string,
 ) {
-  await supabase.from("wallet_ledger").delete().eq("checkout_id", checkoutId);
-  await supabase.from("checkouts").delete().eq("id", checkoutId);
+  await supabase
+    .from("wallet_ledger")
+    .delete()
+    .eq("shop_id", shopId)
+    .eq("checkout_id", checkoutId);
+  await supabase
+    .from("checkouts")
+    .delete()
+    .eq("shop_id", shopId)
+    .eq("id", checkoutId);
 }
 
 function revalidateCustomerPaths(customerId: string) {
@@ -452,7 +465,7 @@ export async function createWalletSaleAction(
       .from("wallet_ledger")
       .insert(ledgerRows);
     if (ledgerError) {
-      await rollbackCheckout(supabase, checkout.checkoutId);
+      await rollbackCheckout(supabase, shop.id, checkout.checkoutId);
       if (isMissingWalletTable(ledgerError)) {
         return { ok: false, error: WALLET_MIGRATION_HINT };
       }
@@ -544,7 +557,7 @@ export async function createWalletSaleAction(
     .from("wallet_ledger")
     .insert(ledgerRows);
   if (ledgerError) {
-    await rollbackCheckout(supabase, checkout.checkoutId);
+    await rollbackCheckout(supabase, shop.id, checkout.checkoutId);
     if (isMissingWalletTable(ledgerError)) {
       return { ok: false, error: WALLET_MIGRATION_HINT };
     }

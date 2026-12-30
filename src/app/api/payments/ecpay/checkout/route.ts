@@ -60,12 +60,13 @@ export async function POST(request: Request) {
   if (!appointmentId) {
     return errorPage("找不到預約資料，請回到預約頁重新操作。", "/my-bookings");
   }
-  const payHref = `/pay/${appointmentId}`;
-
   const shop = await getCurrentShopSettings();
   if (!shop) {
-    return errorPage("找不到店家資料，請稍後再試。", payHref);
+    return errorPage("找不到店家資料，請稍後再試。", `/pay/${appointmentId}`);
   }
+  const payHref = `/pay/${appointmentId}?shop=${encodeURIComponent(shop.id)}`;
+  const successHref = `/book/success/${appointmentId}?shop=${encodeURIComponent(shop.id)}`;
+  const myBookingsHref = `/my-bookings?shop=${encodeURIComponent(shop.id)}`;
   const supabase = getSupabaseAdmin();
   if (!supabase) {
     return errorPage("系統尚未完成設定，請稍後再試。", payHref);
@@ -79,12 +80,12 @@ export async function POST(request: Request) {
     .eq("shop_id", shop.id)
     .maybeSingle();
   if (appointmentError || !appointment) {
-    return errorPage("找不到這筆預約，請回到預約頁重新操作。", "/my-bookings");
+    return errorPage("找不到這筆預約，請回到預約頁重新操作。", myBookingsHref);
   }
 
   if (paymentMethod !== "credit") {
     return NextResponse.redirect(
-      `${resolveEcpayBaseUrl(request)}/book/success/${appointment.id}`,
+      `${resolveEcpayBaseUrl(request)}${successHref}`,
       303,
     );
   }
@@ -100,11 +101,11 @@ export async function POST(request: Request) {
   const config = configResult.config;
 
   if (appointment.status !== "confirmed") {
-    return errorPage("此預約目前無法付款，請回到我的預約確認狀態。", "/my-bookings");
+    return errorPage("此預約目前無法付款，請回到我的預約確認狀態。", myBookingsHref);
   }
   const depositAmount = Math.round(Number(appointment.deposit_amount ?? 0));
   if (depositAmount <= 0) {
-    return errorPage("此預約不需支付訂金。", `/book/success/${appointment.id}`);
+    return errorPage("此預約不需支付訂金。", successHref);
   }
   if (appointment.deposit_status === "confirmed") {
     const { data: paidTx } = await supabase
@@ -118,12 +119,12 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (paidTx?.merchant_trade_no) {
       return NextResponse.redirect(
-        `${resolveEcpayBaseUrl(request)}/pay/${appointment.id}/result?tx=${encodeURIComponent(paidTx.merchant_trade_no)}`,
+        `${resolveEcpayBaseUrl(request)}/pay/${appointment.id}/result?tx=${encodeURIComponent(paidTx.merchant_trade_no)}&shop=${encodeURIComponent(shop.id)}`,
         303,
       );
     }
     return NextResponse.redirect(
-      `${resolveEcpayBaseUrl(request)}/book/success/${appointment.id}`,
+      `${resolveEcpayBaseUrl(request)}${successHref}`,
       303,
     );
   }

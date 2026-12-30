@@ -65,6 +65,14 @@ export default async function PortfolioDetailPage({
   const item = await loadPublishedPortfolioItem(supabase, shop.id, id);
 
   if (!item) {
+    console.warn(
+      "[portfolio] rejected",
+      JSON.stringify({
+        shopId: shop.id,
+        portfolioId: id,
+        reason: "not_found_or_other_shop",
+      }),
+    );
     return (
       <NoticePage
         message="此作品目前未公開或不存在。"

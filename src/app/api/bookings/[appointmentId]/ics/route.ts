@@ -30,6 +30,14 @@ export async function GET(
 
   const shopRow = await getCurrentShopSettings();
   if (!shopRow) {
+    console.warn(
+      "[api/bookings/ics] rejected",
+      JSON.stringify({
+        shopId: null,
+        appointmentId,
+        reason: "missing_or_invalid_shop",
+      }),
+    );
     return new Response("Not found", { status: 404 });
   }
 
@@ -44,6 +52,14 @@ export async function GET(
     .maybeSingle();
 
   if (!appointment) {
+    console.warn(
+      "[api/bookings/ics] rejected",
+      JSON.stringify({
+        shopId: shopRow.id,
+        appointmentId,
+        reason: "not_found_or_other_shop",
+      }),
+    );
     return new Response("Not found", { status: 404 });
   }
 
@@ -57,6 +73,15 @@ export async function GET(
     : { data: null, error: null };
 
   if (!shopRow || shopRow.id !== appointment.shop_id) {
+    console.warn(
+      "[api/bookings/ics] rejected",
+      JSON.stringify({
+        shopId: shopRow?.id ?? null,
+        appointmentShopId: appointment.shop_id,
+        appointmentId,
+        reason: "shop_mismatch",
+      }),
+    );
     return new Response("Not found", { status: 404 });
   }
 

@@ -22,10 +22,12 @@ export const getRequestShopContext = cache(
 
     try {
       const headerStore = await headers();
-      requestedShopId = normalizeShopIdParam(
-        headerStore.get(CUSTOMER_SHOP_HEADER),
-      );
-      if (requestedShopId) {
+      // proxy 注入的 header 可能保留無效的原始 ?shop= 值，讓解析層回 invalid 而非 fallback
+      const headerShop = (headerStore.get(CUSTOMER_SHOP_HEADER) ?? "")
+        .trim()
+        .slice(0, 128);
+      if (headerShop) {
+        requestedShopId = headerShop;
         const rawSource = headerStore.get(CUSTOMER_SHOP_SOURCE_HEADER);
         source =
           rawSource === "query" || rawSource === "cookie"

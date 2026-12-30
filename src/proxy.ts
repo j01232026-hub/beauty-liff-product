@@ -61,12 +61,28 @@ export async function proxy(request: NextRequest) {
 
   // 客人端店家情境：圖文選單連結帶 ?shop=<shopId>，第一次進站寫入 cookie，
   // 之後所有頁面／API／Server Action 由 cookie 延續同一店家，彼此不串資料。
-  const shopQuery = normalizeShopIdParam(request.nextUrl.searchParams.get("shop"));
-  const shopCookie = normalizeShopIdParam(
-    request.cookies.get(CUSTOMER_SHOP_COOKIE)?.value,
-  );
-  const customerShopId = shopQuery ?? shopCookie ?? null;
-  const shopSource = shopQuery ? "query" : shopCookie ? "cookie" : "default";
+  const rawShopQuery = (
+    request.nextUrl.searchParams.get("shop") ?? ""
+  )
+    .trim()
+    .slice(0, 128);
+  const shopQuery = normalizeShopIdParam(rawShopQuery);
+  const invalidShopQuery = rawShopQuery && !shopQuery ? rawShopQuery : null;
+  const rawShopCookie = (
+    request.cookies.get(CUSTOMER_SHOP_COOKIE)?.value ?? ""
+  )
+    .trim()
+    .slice(0, 128);
+  const shopCookie = normalizeShopIdParam(rawShopCookie);
+  const invalidShopCookie = rawShopCookie && !shopCookie ? rawShopCookie : null;
+  // 無效的 ?shop=／cookie 必須保留為無效情境，不能退回其他店家或公開預設店家
+  const customerShopId =
+    shopQuery ?? invalidShopQuery ?? shopCookie ?? invalidShopCookie ?? null;
+  const shopSource = rawShopQuery
+    ? "query"
+    : rawShopCookie
+      ? "cookie"
+      : "default";
   const customerRequestHeaders = sanitizeHeaders();
   customerRequestHeaders.set(REQUEST_PATH_HEADER, pathname);
   if (customerShopId) {
@@ -80,8 +96,9 @@ export async function proxy(request: NextRequest) {
     const response = NextResponse.next({
       request: { headers: customerRequestHeaders },
     });
-    if (shopQuery) {
-      response.cookies.set(CUSTOMER_SHOP_COOKIE, shopQuery, {
+    if (rawShopQuery) {
+      // 有效 shop 寫入正規化值；無效值也寫入，讓後續 client fetch 持續維持無效情境
+      response.cookies.set(CUSTOMER_SHOP_COOKIE, shopQuery ?? rawShopQuery, {
         httpOnly: true,
         sameSite: "lax",
         secure: isHttps,
