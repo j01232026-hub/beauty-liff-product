@@ -1570,7 +1570,7 @@
   - 開通成功：`[onboard/link] {"event":"activate","shopId":"7e1cb591-…","linkRowId":"6cce9419-…","linkKind":"activation","lineUserId":"Uaaa***aaaa","result":"ok"}`、`[onboard] owner line binding {"event":"activate","shopId":"7e1cb591-…","newOwnerLineUserId":"Uaaa***aaaa","result":"ok"}`
   - 完成後連結失效：`[onboard/link] {...,"result":"used"}`
 - **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
-- **部署**：commit 待推送 GitHub main 後由 Vercel 自動部署。
+- **部署**：功能 commit `2a390b0` 已推送 GitHub main，Vercel 自動部署完成；正式站實測 `/onboard?shop=test&key=...` 顯示「開通連結無效／請聯絡平台重新發送開通連結」，`/platform` 卡片按鈕已顯示「重新發送開通信」且舊「重新產生金鑰」不存在。
 
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
@@ -1593,7 +1593,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
-- M99 開通改專屬簽章連結（拿掉金鑰）：開通／店主重新綁定改寄含簽章 token 的專屬連結（payload 含 shopId、7 天到期、kind；HMAC-SHA256 簽章＋DB `shop_activation_keys.key_hash=sha256(token)`），郵件只放連結、不含金鑰；`/onboard` 不出現金鑰輸入欄，改用連結驗證（無效／過期／已使用／已重發作廢皆顯示清楚提示請聯絡平台重發、不跳別店後台），LINE 登入也驗證連結屬於該店；平台卡片「重新產生金鑰」改「重新發送開通信」，立即作廢舊連結；好友驗證流程未改；本機 production build＋mock LINE＋Playwright 11/11 PASS，截圖 `.screenshots/m99/`，build／lint／tsc 通過；無新增 migration。
+- M99 開通改專屬簽章連結（拿掉金鑰）：開通／店主重新綁定改寄含簽章 token 的專屬連結（payload 含 shopId、7 天到期、kind；HMAC-SHA256 簽章＋DB `shop_activation_keys.key_hash=sha256(token)`），郵件只放連結、不含金鑰；`/onboard` 不出現金鑰輸入欄，改用連結驗證（無效／過期／已使用／已重發作廢皆顯示清楚提示請聯絡平台重發、不跳別店後台），LINE 登入也驗證連結屬於該店；平台卡片「重新產生金鑰」改「重新發送開通信」，立即作廢舊連結；好友驗證流程未改；本機 production build＋mock LINE＋Playwright 11/11 PASS，截圖 `.screenshots/m99/`，build／lint／tsc 通過；無新增 migration；commit `2a390b0` 已推送 GitHub main 並由 Vercel 自動部署，正式站已顯示新連結失效提示與「重新發送開通信」按鈕。
 - M98 平台開通完成頁調整：建立店家後不再立即寄出開通信，完成頁先只顯示 Webhook 三態（「Webhook 已完成」／「差一步：請開 Use webhook 開關」大字＋重新檢查／失敗原因＋重新設定）；Webhook 完成後才顯示「發送開通信」區塊（收件人、主旨、金鑰、登入連結與「寄出開通信」按鈕），按下才由 `sendOnboardingActivationEmailAction()` 驗證平台登入與有效金鑰後寄信；金鑰產生、好友驗證、開通流程未改；本機 production build＋mock LINE＋Playwright 4/4 PASS，截圖 `.screenshots/m98/`，build／lint／tsc 通過；無新增 migration；commit `681bba4` 已推送 GitHub main 並由 Vercel 自動部署，正式站表單已顯示新版順序文案。
 - M97 平台儲存 LINE 資料後自動補 Webhook：`updatePlatformShopLineAction()` 儲存後自動用本店 Token 設定 `?shop=` 本店專屬 Webhook URL（開通流程原本已自動設定），平台卡片改三狀態顯示「Webhook 已完成」／「差一步：請開 Use webhook 開關」（18px 放大提醒＋Console／OA Manager 連結與步驟）／設定失敗（原因＋「重新設定」按鈕），inactive 保留「重新檢查」按鈕；只動 Webhook 自動設定與狀態顯示，金鑰／寄信／好友驗證未改；本機 production build＋mock LINE＋Playwright 6/6 PASS，截圖 `.screenshots/m97/`，build／lint／tsc 通過；無新增 migration；commit `c3995a1` 已推送 GitHub main 並由 Vercel 自動部署，正式站平台頁已顯示新版狀態文案。
 - M96 生活美學 Webhook Verify 401 修復：查證生活 `line_channel_secret_enc` 為空、舊程式 fallback 全站 `LINE_LOGIN_CHANNEL_SECRET`（LINE Login 設定而非本店 Messaging API Channel Secret），演算法正確但密鑰不同才 401；平台編輯 LINE 資料新增 LIFF ID（顯示目前值）與 Channel Secret（遮罩、留空不變更）且只更新目前 shop_id，Webhook 只讀本店 stored Secret 並全面移除全站 legacy fallback；生活 LIFF 已補存 `2013350901-2qoGcj5u`，測試 Secret 驗證 200/401／跨店隔離後已清除，**待平台貼上生活真實 Messaging API Channel Secret**；E2E 7/7 PASS，截圖 `.screenshots/m96/`，build／lint／tsc 通過；無新增 migration。
