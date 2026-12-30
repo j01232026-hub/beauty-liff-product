@@ -233,6 +233,24 @@ export default function PlatformLineForm({
           {state.success}
         </p>
       )}
+      {state.webhookStatus && (
+        <p
+          className={
+            state.webhookStatus.state === "active"
+              ? styles.notice
+              : state.webhookStatus.state === "inactive"
+                ? styles.warning
+                : styles.formError
+          }
+          role={state.webhookStatus.state === "active" ? "status" : "alert"}
+        >
+          {state.webhookStatus.state === "active"
+            ? "Webhook 已完成：Webhook URL 已設定為本店專屬網址，且 LINE 的 Use webhook 已啟用。"
+            : state.webhookStatus.state === "inactive"
+              ? "差一步：請開 Use webhook 開關（Webhook URL 已設定完成，請到平台卡片依步驟開啟後按「重新檢查」）。"
+              : `Webhook 設定失敗：${state.webhookStatus.reason || "未知原因"}（請到平台卡片按「重新設定」重試）。`}
+        </p>
+      )}
 
       <div className={styles.lineActions}>
         <BusyButton

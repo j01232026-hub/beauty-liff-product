@@ -58,6 +58,7 @@ export default function PlatformShopCard({
   const [webhookWarning, setWebhookWarning] = useState<string | null>(null);
   const webhookActive = shop.webhookStatus.state === "active";
   const webhookInactive = shop.webhookStatus.state === "inactive";
+  const webhookFailed = !webhookActive && !webhookInactive;
   const lineOaId = shop.lineOaId?.trim() || "";
   const oamAccountPath = lineOaId
     ? lineOaId.startsWith("@")
@@ -186,7 +187,7 @@ export default function PlatformShopCard({
       if (!result.ok) {
         if (result.status.state === "inactive") {
           setWebhookWarning(
-            "Webhook URL 已設定為本店網址，但 LINE 的 Use webhook 尚未啟用；請依下方步驟手動開啟後，再按「重新檢查 Webhook」。",
+            "差一步：請開 Use webhook 開關。Webhook URL 已設定為本店專屬網址，請依下方步驟手動開啟後，再按「重新檢查」。",
           );
         } else {
           setWebhookError(
@@ -194,7 +195,10 @@ export default function PlatformShopCard({
           );
         }
       } else {
-        setWebhookNotice(result.message || "Webhook 已設定並啟用 Use webhook。");
+        setWebhookNotice(
+          result.message ||
+            "Webhook 已完成：Webhook URL 已設定為本店專屬網址，且 Use webhook 已啟用。",
+        );
       }
       router.refresh();
     } catch {
@@ -292,28 +296,43 @@ export default function PlatformShopCard({
         className={`${styles.webhookStatusBox} ${
           webhookActive
             ? styles.webhookStatusActive
-            : styles.webhookStatusPending
+            : webhookInactive
+              ? styles.webhookStatusInactive
+              : styles.webhookStatusFailed
         }`}
       >
         <div className={styles.webhookStatusHead}>
-          <p className={styles.webhookStatusLabel}>Webhook 自動設定狀態</p>
+          <p className={styles.webhookStatusLabel}>
+            {webhookActive
+              ? "Webhook 已完成"
+              : webhookInactive
+                ? "差一步：請開 Use webhook 開關"
+                : "Webhook 設定失敗"}
+          </p>
           <span
             className={`${styles.badge} ${
-              webhookActive ? styles.badgeActive : styles.badgePending
+              webhookActive
+                ? styles.badgeActive
+                : webhookInactive
+                  ? styles.badgePending
+                  : styles.badgeDisabled
             }`}
           >
-            {webhookActive ? "已啟用" : "未生效"}
+            {webhookActive ? "已完成" : webhookInactive ? "待開開關" : "失敗"}
           </span>
         </div>
         <p className={styles.webhookStatusText}>
           {webhookActive
-            ? "Webhook URL 已設定為本店網址，且 LINE 的 Use webhook 已啟用。"
-            : shop.webhookStatus.reason || "尚未設定 Webhook。"}
+            ? "Webhook URL 已設定為本店專屬網址，且 LINE 的 Use webhook 已啟用。"
+            : webhookInactive
+              ? shop.webhookStatus.reason ||
+                "Webhook URL 已設定為本店專屬網址，但 LINE 的 Use webhook 開關尚未開啟。"
+              : `失敗原因：${shop.webhookStatus.reason || "尚未設定 Webhook。"}`}
         </p>
         {webhookInactive && (
           <div className={styles.webhookGuide}>
             <p className={styles.webhookGuideTitle}>
-              請手動開啟 Use webhook（LINE 官方 API 只能設定 URL）：
+              請開啟 Use webhook 開關（LINE 官方 API 只能設定 URL，無法代開）：
             </p>
             <ol className={styles.webhookSteps}>
               <li>
@@ -339,13 +358,14 @@ export default function PlatformShopCard({
                 </a>{" "}
                 → 開啟「Webhook」。
               </li>
-              <li>回到本卡片按「重新檢查 Webhook」，狀態就會變成「已啟用」。</li>
+              <li>回到本卡片按「重新檢查」，狀態就會更新為「Webhook 已完成」。</li>
             </ol>
           </div>
         )}
-        {!webhookActive && !webhookInactive && (
+        {webhookFailed && (
           <p className={styles.webhookStatusHint}>
-            按下方「一鍵補設 Webhook」會自動用 LINE API 設定本店 URL。
+            按「重新設定」會自動用本店 Token 呼叫 LINE API 重新設定本店專屬 Webhook
+            URL。
           </p>
         )}
         {!webhookActive &&
@@ -376,13 +396,7 @@ export default function PlatformShopCard({
           disabled={webhookPending}
           onClick={() => void handleSetupWebhook()}
         >
-          {webhookPending
-            ? "設定中…"
-            : webhookActive
-              ? "重新設定 Webhook"
-              : webhookInactive
-                ? "重新檢查 Webhook"
-                : "一鍵補設 Webhook"}
+          {webhookPending ? "設定中…" : webhookInactive ? "重新檢查" : "重新設定"}
         </button>
       </div>
 

@@ -113,7 +113,7 @@ export async function getShopWebhookStatus(
         expectedUrl,
         active: false,
         reason:
-          "Webhook URL 已指向本店，但 LINE 的 Use webhook 尚未啟用（LINE 官方 Messaging API 只能設定 URL，沒有可用 Token 開啟 Use webhook 的 API）。請依下方步驟手動開啟後，再按「重新檢查 Webhook」。",
+          "Webhook URL 已設定為本店專屬網址，但 LINE 的 Use webhook 開關尚未開啟（LINE 官方 Messaging API 只能設定 URL，無法用 Token 代開）。請依下方步驟手動開啟後，再按「重新檢查」。",
       };
     }
     if (!endpoint) {
@@ -285,7 +285,8 @@ export async function applyShopWebhook(
     return {
       ok: true,
       error: null,
-      message: "Webhook 已設定完成，LINE 的 Use webhook 已啟用。",
+      message:
+        "Webhook 已完成：Webhook URL 已設定為本店專屬網址，且 LINE 的 Use webhook 已啟用。",
       status,
     };
   } catch {

@@ -346,6 +346,29 @@
   background: color-mix(in srgb, var(--brand-soft) 20%, var(--glass-bg));
 }
 
+.webhookStatusInactive {
+  background: rgba(255, 247, 232, 0.9);
+  border-color: #ecd5b0;
+}
+
+.webhookStatusInactive .webhookStatusLabel {
+  font-size: 18px;
+  font-weight: 700;
+  color: #8a5a22;
+  line-height: 1.45;
+}
+
+.webhookStatusInactive .webhookStatusText {
+  font-size: 16px;
+  font-weight: 500;
+  color: #7a4f1d;
+}
+
+.webhookStatusFailed {
+  background: rgba(255, 236, 233, 0.72);
+  border-color: #e9c4be;
+}
+
 .webhookStatusHead {
   display: flex;
   align-items: center;
@@ -432,8 +455,8 @@
 
 .webhookGuideTitle {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   line-height: 1.5;
   color: #8a5a22;
 }

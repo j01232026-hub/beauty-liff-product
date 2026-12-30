@@ -1493,6 +1493,32 @@
   - 歐妮 `line_channel_secret_enc`、`line_liff_id_enc` 未改動；兩店 OA／Token 未改動。
 - **剩餘風險**：正式環境需確認 `LINE_LOGIN_CHANNEL_SECRET` 等舊 env 即使仍存在也不再被任何店家借用；既有用舊全站 LINE 設定的其他店家（若有）需在平台編輯頁各自補上自己的 LIFF ID、Channel Secret、Token。`.screenshots/m96/` 未加入 commit。
 
+### M97 平台儲存 LINE 資料後自動補 Webhook＋卡片三狀態顯示
+- **需求**：平台「開通新店」與「編輯 LINE 資料」儲存成功後，自動用本店 Token 設定本店專屬 Webhook URL（`?shop=<本店 shopId>`），不用再按一鍵補設；卡片清楚區分「Webhook 已完成」／「差一步：請開 Use webhook 開關」／設定失敗（失敗原因＋「重新設定」按鈕），並保留「重新檢查」按鈕；只改 Webhook 自動設定與狀態顯示，不動金鑰、寄信、好友驗證流程。
+- **修正內容**：
+  - `src/app/platform/line-actions.ts`：`updatePlatformShopLineAction()` 更新本店 LINE 資料後（Token 留空沿用原加密 Token、有填則用新 Token），立即呼叫 `applyShopWebhook(shopId, savedTokenEnc)` 自動用本店 Token `PUT /v2/bot/channel/webhook/endpoint` 設定 `buildShopWebhookUrl(shopId)`（含 `?shop=` 本店參數），再以 `GET` 檢查 Use webhook 開關；`revalidatePath("/platform")` 讓卡片狀態重新查詢；log 記 `shopId`、`webhookResult`（`completed`／`url_set_use_webhook_off`／`failed`）、`webhookState`、`webhookActive`、`webhookUrlMatched`、`webhookEndpoint`、`webhookExpectedUrl`、`webhookReason`（不記 Token）。回傳 `webhookStatus` 供編輯頁顯示結果。
+  - `src/lib/line-webhook-setup.ts`：狀態文案對齊三狀態：Use webhook 未開 reason 為「Webhook URL 已設定為本店專屬網址，但 LINE 的 Use webhook 開關尚未開啟…請依下方步驟手動開啟後，再按『重新檢查』」；成功訊息改「Webhook 已完成：Webhook URL 已設定為本店專屬網址，且 LINE 的 Use webhook 已啟用。」（沿用既有 `[platform/webhook-setup]` log，含 `shopId`、`step`、`endpoint`、`ok`、`active`、`reason`）。
+  - `src/app/platform/(protected)/shop-card.tsx`：卡片狀態框改三態：`active` → 標題「Webhook 已完成」／徽章「已完成」；`inactive` → 標題「差一步：請開 Use webhook 開關」／徽章「待開開關」，附 Console（`https://developers.line.biz/console/`）與 OA Manager 回應設定（`https://manager.line.biz/account/<本店 OA>/setting/response`）連結與三步驟；其餘（`unconfigured`／`mismatch`／`error`）→「Webhook 設定失敗」＋失敗原因；按鈕 inactive 為「重新檢查」，其餘為「重新設定」；開關開啟後按「重新檢查」會重新呼叫 LINE API 並 refresh 卡片狀態。
+  - `src/app/platform/platform.module.css`：新增 `.webhookStatusInactive`（琥珀提醒框）、`.webhookStatusFailed`（淡紅失敗框）；inactive 標題 18px／700、說明 16px／500、指引標題 16px／700，提醒文字放大。
+  - `src/app/platform/(protected)/onboarding-form.tsx`：開通完成結果同步顯示三狀態文案（已完成／差一步請開 Use webhook 開關／設定失敗＋重新設定）；開通流程原本已在建立店家後自動呼叫 `applyShopWebhook`，金鑰、寄信、好友驗證流程未改。
+  - `src/app/platform/(protected)/shops/[shopId]/line/line-form.tsx`：儲存成功後顯示 Webhook 自動設定結果（已完成／差一步／失敗原因）；不改表單欄位與驗證規則。
+- **修改檔案**：`src/app/platform/line-actions.ts`、`src/lib/line-webhook-setup.ts`、`src/app/platform/(protected)/shop-card.tsx`、`src/app/platform/(protected)/onboarding-form.tsx`、`src/app/platform/(protected)/shops/[shopId]/line/line-form.tsx`、`src/app/platform/platform.module.css`、`PROGRESS.md`。**無新增 migration**。
+- **驗證（本機 production build 3422 + mock LINE API 4201 + Playwright 390×844，6/6 PASS；測試建立兩間暫存店 A／B，測後皆刪除，既有歐妮／生活美學等真實店家資料前後完全一致）**：
+  - A 店編輯 LINE 資料儲存（Token 留空沿用既有加密 Token）→ 自動呼叫 mock `PUT /v2/bot/channel/webhook/endpoint`，body 只有 `endpoint`，值為 `https://beauty-liff-product.vercel.app/api/line/webhook?shop=<A店ID>`；GET 回 `active:false`；同時只呼叫 A 店 Token、B 店未被設定（多店隔離 PUT 僅 1 次且 Token 為 A）。
+  - 卡片開關未開：顯示「差一步：請開 Use webhook 開關」、徽章「待開開關」、Console 連結、OA Manager 回應設定連結 `https://manager.line.biz/account/@m97shopa/setting/response`、三步驟與「重新檢查」按鈕；標題 computed font-size 18px、font-weight 700。
+  - 模擬 Console／OAM 開啟 Use webhook（mock `active:true`）後按「重新檢查」→ 卡片更新「Webhook 已完成」／徽章「已完成」，顯示「Webhook URL 已設定為本店專屬網址，且 LINE 的 Use webhook 已啟用。」與「重新設定」按鈕。
+  - B 店無效 Token 按「重新設定」→ 卡片顯示「Webhook 設定失敗」、失敗原因「LINE Channel Access Token 無效或已過期（HTTP 401…）」與「重新設定」按鈕；A 店維持「Webhook 已完成」不受影響。
+  - 儲存後 A 店 Token／Channel Secret 密文未變、LIFF ID 解密值不變；無新增或修改任何金鑰、寄信、好友驗證資料。
+  - 截圖：`.screenshots/m97/m97-01-line-save-inactive.png`（儲存後自動設定＋開關未開）、`m97-02-card-inactive.png`（卡片差一步提醒與連結）、`m97-03-card-active.png`（開關開啟後已完成）、`m97-04-card-failed.png`（失敗原因與重新設定）。
+- **Log 證據（節錄，A 店 `48087065-…`、B 店 `de4b3d4f-…`）**：
+  - `[platform/webhook-setup] {"shopId":"48087065-…","step":"set_endpoint","endpoint":"https://beauty-liff-product.vercel.app/api/line/webhook?shop=48087065-…","ok":true,"status":200}`
+  - `[platform/webhook-setup] {"shopId":"48087065-…","step":"enable_required",...,"urlSet":true,"ok":false,"state":"inactive","active":false,...,"reason":"Webhook URL 已設定為本店專屬網址，但 LINE 的 Use webhook 開關尚未開啟…"}`
+  - `[platform/line] {"action":"update_line","shopId":"48087065-…","tokenUpdated":false,"secretUpdated":false,"liffUpdated":true,"webhookResult":"url_set_use_webhook_off","webhookState":"inactive","webhookActive":false,"webhookUrlMatched":true,...}`
+  - 開關開啟後重檢：`[platform/webhook-setup] {"shopId":"48087065-…","step":"webhook_ready","endpoint":"https://beauty-liff-product.vercel.app/api/line/webhook?shop=48087065-…","ok":true,"active":true}`
+  - 失敗店：`[platform/webhook-setup] {"shopId":"de4b3d4f-…","step":"set_endpoint",...,"ok":false,"status":401,"reason":"LINE Channel Access Token 無效或已過期（HTTP 401…）"}`
+- **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
+- **部署**：commit 待推送 GitHub main 後由 Vercel 自動部署。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1514,6 +1540,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M97 平台儲存 LINE 資料後自動補 Webhook：`updatePlatformShopLineAction()` 儲存後自動用本店 Token 設定 `?shop=` 本店專屬 Webhook URL（開通流程原本已自動設定），平台卡片改三狀態顯示「Webhook 已完成」／「差一步：請開 Use webhook 開關」（18px 放大提醒＋Console／OA Manager 連結與步驟）／設定失敗（原因＋「重新設定」按鈕），inactive 保留「重新檢查」按鈕；只動 Webhook 自動設定與狀態顯示，金鑰／寄信／好友驗證未改；本機 production build＋mock LINE＋Playwright 6/6 PASS，截圖 `.screenshots/m97/`，build／lint／tsc 通過；無新增 migration。
 - M96 生活美學 Webhook Verify 401 修復：查證生活 `line_channel_secret_enc` 為空、舊程式 fallback 全站 `LINE_LOGIN_CHANNEL_SECRET`（LINE Login 設定而非本店 Messaging API Channel Secret），演算法正確但密鑰不同才 401；平台編輯 LINE 資料新增 LIFF ID（顯示目前值）與 Channel Secret（遮罩、留空不變更）且只更新目前 shop_id，Webhook 只讀本店 stored Secret 並全面移除全站 legacy fallback；生活 LIFF 已補存 `2013350901-2qoGcj5u`，測試 Secret 驗證 200/401／跨店隔離後已清除，**待平台貼上生活真實 Messaging API Channel Secret**；E2E 7/7 PASS，截圖 `.screenshots/m96/`，build／lint／tsc 通過；無新增 migration。
 - M95 齒輪真機排查修復：證實歐妮店主舊綁定 `U68e...` 來自 M91 前的全站生活 Channel (`2013350901`)，與歐妮自己的 LIFF Channel (`2013477883`) 客人 uid `Ube2...` 不符；平台新增「重新綁定店主 LINE」一次性金鑰流程與已開通店家的 `/onboard` 重新綁定表單，修正 `/api/onboard/line` 讓 `is_active=false` 新店也能用本店 LIFF 完成綁定；歐妮店主已更正為 `Ube2...`，舊錯誤 owner row 已清、生活不受影響；主 E2E 14/14 PASS＋新店開通 3/3 PASS，截圖 `.screenshots/m95/`，build／lint／tsc 通過；無新增 migration。
 - M94 客人端後台入口＋人員指定流程：新增客人端表頭齒輪（本店店主或本店美容師且勾「可進後台」才顯示，44px 毛玻璃按壓回饋）、LINE 齒輪免密碼進本店後台、人員管理改為搜尋本店已綁定 LINE 客人後帶入頭像／名稱／電話／LINE 加入美容師、可進後台開關與 9 項功能權限、取消權限立即失效、後端 `getAdminAccess` 每次驗證 staff 狀態與功能路徑阻擋；兩店 production E2E 17 項全 PASS，截圖 `.screenshots/m94/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。

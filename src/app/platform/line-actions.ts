@@ -6,10 +6,13 @@ import { isValidLineOaIdInput } from "@/lib/line-consult";
 import { isValidLiffId } from "@/lib/platform-onboarding";
 import { encryptSecret } from "@/lib/secret-crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { applyShopWebhook } from "@/lib/line-webhook-setup";
+import type { PlatformShopWebhookStatus } from "@/lib/platform-types";
 
 export type PlatformLineState = {
   error: string | null;
   success: string | null;
+  webhookStatus?: PlatformShopWebhookStatus | null;
 };
 
 function text(formData: FormData, key: string): string {
@@ -77,7 +80,7 @@ export async function updatePlatformShopLineAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", shopId)
-    .select("id")
+    .select("id, line_messaging_token_enc")
     .maybeSingle();
 
   if (updateError) {
@@ -107,6 +110,15 @@ export async function updatePlatformShopLineAction(
     return { error: "找不到要設定的店家。", success: null };
   }
 
+  const savedTokenEnc =
+    lineTokenEncrypted ||
+    (updated as { line_messaging_token_enc?: string | null })
+      .line_messaging_token_enc ||
+    null;
+  // 儲存 LINE 資料後自動用本店 Token 設定本店專屬 Webhook（?shop=本店 shopId）；
+  // 失敗不影響已儲存的 LINE 設定，結果交由平台卡片顯示原因與重試按鈕。
+  const webhookSetup = await applyShopWebhook(shopId, savedTokenEnc);
+
   revalidatePath("/platform");
   revalidatePath(`/platform/shops/${shopId}/line`);
   updateTag("shop-line-liff");
@@ -119,6 +131,20 @@ export async function updatePlatformShopLineAction(
       tokenUpdated: Boolean(rawLineToken),
       secretUpdated: Boolean(rawChannelSecret),
       liffUpdated: Boolean(rawLiffId),
+      webhookResult:
+        webhookSetup.status.state === "active"
+          ? "completed"
+          : webhookSetup.status.state === "inactive"
+            ? "url_set_use_webhook_off"
+            : "failed",
+      webhookState: webhookSetup.status.state,
+      webhookActive: webhookSetup.status.active,
+      webhookUrlMatched:
+        Boolean(webhookSetup.status.endpoint) &&
+        webhookSetup.status.endpoint === webhookSetup.status.expectedUrl,
+      webhookEndpoint: webhookSetup.status.endpoint,
+      webhookExpectedUrl: webhookSetup.status.expectedUrl,
+      webhookReason: webhookSetup.status.reason,
       result: "ok",
     }),
   );
@@ -128,5 +154,6 @@ export async function updatePlatformShopLineAction(
   return {
     error: null,
     success: `已儲存 LINE 連線設定（${updatedParts.join("、")}已更新${rawLineToken || rawChannelSecret ? "，Token／Secret 已加密" : ""}）。`,
+    webhookStatus: webhookSetup.status,
   };
 }

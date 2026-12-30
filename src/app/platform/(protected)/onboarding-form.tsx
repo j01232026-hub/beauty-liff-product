@@ -218,10 +218,10 @@ export default function PlatformOnboardingForm({
                     }
                   >
                     {state.result.webhookStatus.state === "active"
-                      ? "Webhook 已透過 LINE API 設定本店 URL，且 LINE 的 Use webhook 已啟用。"
+                      ? "Webhook 已完成：Webhook URL 已設定為本店專屬網址，且 LINE 的 Use webhook 已啟用。"
                       : state.result.webhookStatus.state === "inactive"
-                        ? "Webhook URL 已設定完成，但 LINE 的 Use webhook 尚未啟用（LINE 官方 API 無法代開）。請到下方商店卡片查看開啟步驟，開啟後按「重新檢查 Webhook」。"
-                        : `Webhook 自動設定失敗：${state.result.webhookStatus.reason || "未知原因"}。請到下方商店卡片按「一鍵補設 Webhook」重試。`}
+                        ? "差一步：請開 Use webhook 開關（Webhook URL 已設定完成）。請到下方商店卡片查看開啟步驟，開啟後按「重新檢查」。"
+                        : `Webhook 設定失敗：${state.result.webhookStatus.reason || "未知原因"}。請到下方商店卡片按「重新設定」重試。`}
                   </p>
                 )}
               </div>
