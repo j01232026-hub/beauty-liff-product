@@ -170,6 +170,57 @@
   outline-offset: 2px;
 }
 
+.headerActions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.adminEntryLink {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  backdrop-filter: var(--glass-blur-soft);
+  text-decoration: none;
+  touch-action: manipulation;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.adminEntryLink:hover {
+  background: var(--glass-bg-hover);
+  border-color: var(--glass-border-strong);
+}
+
+.adminEntryLink:active {
+  transform: scale(0.92);
+  background: color-mix(in srgb, var(--brand-soft) 22%, var(--glass-bg));
+}
+
+.adminEntryLink:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.adminEntryIcon {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
 .accountLink {
   flex: 0 0 auto;
   width: 44px;

@@ -1,13 +1,41 @@
 import { NextResponse } from "next/server";
+import { resolveCustomerAdminEntry } from "@/lib/customer-admin";
 import { getCurrentCustomer } from "@/lib/customer-session";
+import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 export async function GET() {
-  const customer = await getCurrentCustomer();
+  const [shopSettings, customer] = await Promise.all([
+    getShopSettingsCached(),
+    getCurrentCustomer(),
+  ]);
   if (!customer) {
     return NextResponse.json(
-      { customer: null, favoriteKeys: [] },
+      { customer: null, favoriteKeys: [], adminEntry: false },
       { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
+  const entry =
+    shopSettings && customer.shopId === shopSettings.id
+      ? await resolveCustomerAdminEntry({ shopId: shopSettings.id, customer })
+      : null;
+  if (shopSettings) {
+    console.info(
+      "[customer/admin-entry]",
+      JSON.stringify({
+        event: "visibility",
+        source: "home-me",
+        shopId: shopSettings.id,
+        customerId: customer.id,
+        staffId: entry?.staffId ?? null,
+        role: entry?.role ?? null,
+        visible: entry?.visible ?? false,
+        reason:
+          customer.shopId === shopSettings.id
+            ? (entry?.reason ?? "not_admin")
+            : "shop_mismatch",
+      }),
     );
   }
 
@@ -35,6 +63,7 @@ export async function GET() {
         needsPhone: !customer.phone,
       },
       favoriteKeys,
+      adminEntry: entry?.visible ?? false,
     },
     { headers: { "Cache-Control": "private, no-store" } },
   );

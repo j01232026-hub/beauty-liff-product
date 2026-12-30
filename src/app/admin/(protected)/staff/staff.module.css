@@ -921,6 +921,238 @@
   }
 }
 
+.addIntro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.addIntroTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.addIntroHint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+}
+
+.searchForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.searchForm .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.searchForm .primaryButton {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.searchResults {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+}
+
+.searchAvatar,
+.avatar {
+  overflow: hidden;
+}
+
+.searchAvatar {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--brand);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.avatarImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.searchMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.searchName {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--brand);
+  overflow-wrap: anywhere;
+}
+
+.searchPhone {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-cocoa-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.alreadyTag,
+.addCustomerButton {
+  flex: 0 0 auto;
+}
+
+.alreadyTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--color-cocoa-soft);
+  background: var(--soft);
+}
+
+.addCustomerButton {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.lineTag,
+.adminTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.lineTag {
+  color: var(--color-cocoa-soft);
+  background: var(--soft);
+}
+
+.adminTag {
+  color: color-mix(in srgb, var(--brand) 78%, var(--surface));
+  background: color-mix(in srgb, var(--brand-soft) 24%, var(--surface));
+}
+
+.boundCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+}
+
+.boundMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.boundName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--brand);
+  overflow-wrap: anywhere;
+}
+
+.boundMeta {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+  overflow-wrap: anywhere;
+}
+
+.permissionGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.permissionItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.permissionItemDisabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.permissionCheckbox {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--brand);
+}
+
+.permissionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.permissionLabel {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--brand);
+}
+
+.permissionDesc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-cocoa-soft);
+}
+
 @media (max-width: 360px) {
   .addButton {
     padding: 0 14px;

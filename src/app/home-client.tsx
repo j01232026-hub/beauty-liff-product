@@ -34,6 +34,7 @@ type HomeMe = {
     needsPhone: boolean;
   } | null;
   favoriteKeys: string[];
+  adminEntry?: boolean;
 };
 
 function HomeSkeleton() {
@@ -103,7 +104,7 @@ export default function HomeClient() {
       fetchJsonWithCache<HomeMe>(
         CLIENT_CACHE_KEYS.homeMe,
         "/api/home-me",
-        { maxAgeMs: 15_000, force: reloadKey > 0 },
+        { maxAgeMs: 0, force: reloadKey > 0 },
       ).catch(() => null),
     ])
       .then(([dataJson, meJson]) => {
@@ -164,6 +165,7 @@ export default function HomeClient() {
       products={data.products ?? []}
       shop={data.shop}
       customer={me.customer}
+      adminEntry={Boolean(me.adminEntry)}
       initialFavoriteKeys={me.favoriteKeys}
     />
   );

@@ -43,6 +43,7 @@ type HomeWallProps = {
   productMode?: ProductMode;
   shop: WallShop;
   customer?: WallCustomer | null;
+  adminEntry?: boolean;
   initialFavoriteKeys?: string[];
 };
 
@@ -146,6 +147,7 @@ export default function HomeWall({
   productMode = "inventory",
   shop,
   customer = null,
+  adminEntry = false,
   initialFavoriteKeys = [],
 }: HomeWallProps) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
@@ -534,7 +536,12 @@ export default function HomeWall({
 
   return (
     <div className={styles.page}>
-      <CustomerHeader shop={shop} customer={customer} hidden={headerHidden}>
+      <CustomerHeader
+        shop={shop}
+        customer={customer}
+        adminEntry={adminEntry}
+        hidden={headerHidden}
+      >
         <div className={styles.pills} role="group" aria-label="分類篩選">
           <button
             type="button"

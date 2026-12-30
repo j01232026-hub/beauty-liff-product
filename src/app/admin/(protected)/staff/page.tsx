@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import { parseStaffPermissions } from "@/lib/admin-permissions";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import StaffList, { type StaffListItem } from "./staff-list";
@@ -40,7 +41,9 @@ export default async function AdminStaffPage({ searchParams }: StaffPageProps) {
       const [staffResult, linksResult] = await Promise.all([
         supabase
           .from("staff_members")
-          .select("id, display_name, is_service_provider, is_active")
+          .select(
+            "id, display_name, is_service_provider, is_active, line_user_id, permissions",
+          )
           .eq("shop_id", shop.id)
           .order("created_at", { ascending: true }),
         supabase
@@ -63,14 +66,23 @@ export default async function AdminStaffPage({ searchParams }: StaffPageProps) {
             display_name: string;
             is_service_provider: boolean;
             is_active: boolean;
+            line_user_id: string | null;
+            permissions: unknown;
           }[]
-        ).map((row) => ({
-          id: row.id,
-          name: row.display_name,
-          isServiceProvider: row.is_service_provider,
-          isActive: row.is_active,
-          serviceCount: counts.get(row.id) ?? 0,
-        }));
+        ).map((row) => {
+          const parsed = parseStaffPermissions(row.permissions);
+          return {
+            id: row.id,
+            name: row.display_name,
+            isServiceProvider: row.is_service_provider,
+            isActive: row.is_active,
+            serviceCount: counts.get(row.id) ?? 0,
+            lineBound: Boolean(row.line_user_id && row.line_user_id.trim()),
+            adminAccess: parsed.adminAccess,
+            avatarUrl: parsed.linePictureUrl,
+            phone: parsed.phone,
+          };
+        });
       }
     }
   }

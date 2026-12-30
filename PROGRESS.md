@@ -1395,6 +1395,41 @@
 - **保留的舊店相容 fallback（明確標示）**：生活美學（id `1a3c62ea-7162-481c-b3e7-b8439467351f`）目前 DB 未存 `line_liff_id_enc`／`line_channel_secret_enc`，沿用 `NEXT_PUBLIC_LIFF_ID`、`LINE_LOGIN_CHANNEL_SECRET` 為 legacy fallback；其他店家一律不得使用，建議之後在平台補齊生活美學的加密 LIFF／Channel Secret 後即可移除 fallback。
 - **剩餘風險**：未實際寄出 Resend 信件（只驗證模板與連結）；Cron 排程未在本機觸發完整到期掃描（已驗證逐店掃描程式與核准推播）；ECPay 真交易跨店流程僅驗證無效店／查無交易拒絕與路由帶 shop（未有兩店真實付款測試）；無效 `?shop=` 會寫入無效 cookie，之後需點有效店家連結才會恢復；本次無新增 DB migration。
 
+### M94 客人端後台入口＋人員指定流程：齒輪入口、LINE 店主／美容師判斷、搜尋綁定客人加入、功能權限與後端阻擋
+- **無新增 migration**：沿用既有 `staff_members.line_user_id`、`display_name`、`permissions jsonb` 儲存 `admin_access`、`admin_features`、`customer_id`、`phone`、`line_picture_url`；`customers` 既有 `line_*` 欄位。未修改 schema，不需到 Supabase 執行 SQL。
+- **根源與修正**：
+  1. **沒有客人端後台入口**：原本客人端表頭只有頭像；新增 `resolveCustomerAdminEntry()` 統一依「目前登入 LINE + 目前店家 shop_id」判斷是否為本店店主或本店美容師且 `admin_access=true`。店主判斷來源：`shops.owner_line_user_id`、`shop_admins(role=owner)`，以及本店 legacy owner staff（`permissions.all/manage_shops` 且已綁 LINE）兼容。
+  2. **沒有免密碼進後台機制**：新增 `GET /api/customer/admin-entry`，驗證目前店家與客人會員後簽發 `role=owner|staff`、`via=line`、`customerId` 的 admin session 與本店 admin context，303 導向 `/admin`；店主全權，美容師帶入被勾選的功能權限。一般客人／未綁 LINE／未勾可進後台／別店人一律拒絕並記 `[customer/admin-entry] rejected` log。
+  3. **後台 session 與權限後端驗證**：`admin-auth.ts` 每次 `getAdminAccess()` 都查詢 `staff_members` 最新狀態，確認 `is_active`、`permissions.admin_access`、`customer_id` 與目前顧客 session／`nuna_shop` cookie 一致；切店、登出、取消勾選或停用會立即失效並記 `[admin-access] rejected`。功能權限依 `admin-permissions.ts` 的 `adminFeatureForPath()` 在頁面、API、Server Action 統一攔截，未授權直接打 `/admin/...` 或 `/api/admin/...` 會被擋下並清除 session 導回登入頁。`/admin` 總覽依功能權限隱藏未授權的營收、訂金／候補等資訊卡，`AdminNav` 只顯示被授權的功能。
+  4. **人員加入流程改版**：`staff-list.tsx` 移除手動新增表單，改為搜尋本店 `shop_id` 且 `line_user_id` 非空的客人（姓名／LINE 名稱／完整電話），結果顯示頭像、名稱、完整電話；已是美容師依 `line_user_id` 或 `permissions.customer_id` 標示「已加入」且不能重複加。`addStaffFromCustomerAction()` 後端再次以 `id + shop_id` 驗證客人、檢查重複，加入時寫入頭像／名稱／電話／LINE 綁定與 `admin_access:false`、建立 7 天預設班表並記 log。
+  5. **人員權限編輯**：`staff/[id]` 表單新增「後台權限」卡，顯示綁定 LINE 的頭像／名稱／電話、可進後台開關與 9 項功能權限（行事曆、客人回客、候補訂金、通知、結帳營收、抽成、ECPay、作品商品服務、店家設定）；只有店主／平台可管理，美容師不能進人員管理。取消「可進後台」後儲存會清空功能權限並立即撤銷 session。
+  6. **客人端表頭齒輪**：`CustomerHeader` 在頭像左側加入齒輪（Lucide 風格線條 SVG，依店家主題 `--ink`、毛玻璃 `--glass-bg` 與 44px 圓形點擊區、hover／active scale 回饋），只在 `/api/home-me` 與 `/api/customer-frame` 回傳 `adminEntry:true` 時顯示；快取改為即時刷新（maxAge 0），取消權限後重新整理即消失。後台／平台路由的 AppShell 不解析客人齒輪狀態。
+- **修改檔案**：`src/lib/admin-permissions.ts`（新建）、`src/lib/customer-admin.ts`（新建）、`src/app/api/customer/admin-entry/route.ts`（新建）、`src/app/api/admin/session-expired/route.ts`（新建）、`src/lib/admin-auth.ts`、`src/lib/admin-session.ts`、`src/app/api/customer-frame/route.ts`、`src/app/api/home-me/route.ts`、`src/components/customer-frame.tsx`、`src/app/home-client.tsx`、`src/app/home-wall.tsx`、`src/app/page.module.css`、`src/app/admin/(protected)/layout.tsx`、`admin-nav.tsx`、`page.tsx`、`staff/page.tsx`、`staff/staff-list.tsx`、`staff/staff.module.css`、`staff/actions.ts`、`staff/[id]/page.tsx`、`staff/[id]/staff-edit-form.tsx`、`src/app/admin/login/actions.ts`、`src/app/onboard/actions.ts`、`PROGRESS.md`。
+- **兩店 production E2E（本機 production build + mock LINE API + Playwright，17 / 17 PASS）**：
+  - 同 LINE `U_M94_STAFF`／同手機 `0900000941` 在歐妮、生活各一筆客人（id 不同）；歐妮 `401e8534...`、生活 `04e567b0...`。
+  - 歐妮店主（既有真實店主 LINE `U68eeb...`）LINE 登入後表頭顯示齒輪（44×44），點擊直接進 `/admin` 不需密碼；截圖 `onni-owner-gear.png`、`onni-owner-admin.png`。
+  - 歐妮人員管理搜尋 `M94美甲師` 只命中歐妮客人，顯示頭像、名稱、完整電話；加入後帶入 display_name、line_user_id、customer_id、phone、avatar，`admin_access:false`、7 天班表，重新搜尋顯示「已加入」且無加入按鈕。
+  - 搜尋隔離：歐妮搜 `M94未綁定客人` 0 筆、搜生活客人電話 `0935676871` 0 筆、搜 `M94歐妮限定客` 1 筆；生活搜 `M94美甲師` 只命中生活自己的客人、搜 `M94歐妮限定客` 與未綁定者皆 0 筆、搜 `0935676871` 命中生活既有客人；兩店 boundCustomerCount 各自計算，無跨店結果。
+  - 店主勾選「可進後台」＋「行事曆與預約／客人與回客」後，美容師在歐妮表頭出現齒輪；點擊進歐妮後台只看到總覽／行事曆／客人，未顯示營收、抽成、人員、店家設定；直接呼叫 `/api/admin/reports/revenue` 回 401、直接打 `/admin/settings` 被後端擋下並導向 `/admin/login`；截圖 `onni-staff-gear.png`、`onni-staff-admin.png`、`onni-staff-permissions.png`。
+  - 同一人在生活美學只是客人：生活表頭沒有齒輪（`life-customer-no-gear.png`），`/api/customer-frame` `adminEntry:false`；直接打後台入口 API 與 `/admin` 均被拒導登入。
+  - 切店測試：美容師在歐妮後台有效 session 時切到生活，再打 `/admin` 被擋下並記 `line_session_or_shop_mismatch`，不會沿用歐妮 session。
+  - 取消勾選後 postgres `admin_access=false`、`admin_features=[]`；既有美容師後台 session 立即被擋（`admin_access_revoked`），客人端 reload 後齒輪消失（`onni-staff-gear-removed.png`）。
+- **Log 證據（節錄）**：
+  - 顯示判斷：`[customer/admin-entry] {"event":"visibility","source":"home-me","shopId":"0d5e...","customerId":"401e...","staffId":null,"role":"owner","visible":true,"reason":"owner"}`；生活一般客人 `visible:false,"reason":"not_admin"`；權限撤銷後 `staffId":"eac7...","role":null,"visible":false,"reason":"staff_no_admin_access"`。
+  - 進入後台：`[customer/admin-entry] entered {"shopId":"0d5e...","customerId":"401e...","staffId":"eac7...","role":"staff","features":["calendar","customers"],"result":"ok"}`。
+  - 搜尋：`[admin/staff-search] {"shopId":"0d5e...","query":"m94美甲師","boundCustomerCount":3,"resultCount":1,"results":[{"customerId":"401e...","alreadyStaff":false}]}`；生活 `shopId":"1a3c..."` 搜 `m94歐妮限定客` `resultCount:0`；已加入 `alreadyStaff:true`。
+  - 加入：`[admin/staff] added from customer {"shopId":"0d5e...","staffId":"eac7...","customerId":"401e...","lineUserId":"U_M94_STAFF","displayName":"M94美甲師","phone":"0900000941","hasAvatar":true,"adminAccess":false,"result":"ok"}`。
+  - 權限更新／撤銷：`[admin/staff] permissions updated ... "canAccessAdmin":true,"features":["calendar","customers"]`；`[admin/staff] admin access revoked ... "previousAdminAccess":true,"result":"revoked"`。
+  - 後端阻擋：`[admin-access] rejected ... "pathname":"/admin/settings","feature":"settings","reason":"feature_not_granted"`；`[admin-access] rejected ... "reason":"line_session_or_shop_mismatch"`；`[admin-access] rejected ... "reason":"admin_access_revoked"`。
+- **測試資料清理（清理前後完全相同）**：歐妮 `customers 0／staff 1／staff_working_hours 0` → 完全相同；生活 `customers 15／staff 1／staff_working_hours 7` → 完全相同；`remainingTempCustomers: 0`；測試建立的臨時 staff、班表、客人與 owner LINE 綁定客人全部刪除，生活既有客人與員工未被改動。
+- **截圖**（`.screenshots/m94/`）：`onni-owner-gear.png`、`life-customer-no-gear.png`、`onni-staff-search.png`、`onni-staff-already.png`、`onni-staff-edit.png`、`onni-staff-permissions.png`、`onni-staff-gear.png`、`onni-staff-gear-removed.png`、`onni-owner-admin.png`、`onni-staff-admin.png`、`life-staff-search.png`。
+- **剩餘風險／資料前提**：
+  - 生活美學目前 `shops.owner_line_user_id` 與 `shop_admins` 無店主 LINE 設定，因此生活店主無法由 LINE 齒輪辨識（本次以密碼管理員實測生活搜尋隔離）；若生活店主也要免密碼齒輪，需先在平台／開通流程補上該店店主 LINE 綁定，不會自動沿用其他店主身份。
+  - 舊有未綁 LINE 的 staff（例如生活舊資料）在人員管理會停用後台開關，需待該人於客人端綁定後再搜尋加入；舊資料不會自動對應新 LINE，避免誤認同姓名。
+  - 權限資料存於既有 `permissions jsonb`，無 DB unique 約束；已以「加入前查同店 line_user_id」與 UI 已加入標示防重複，並以 shop_id 隔離。若未來要 DB 級唯一約束可另加可重複 migration。
+  - 新增加後台功能頁／API 需在 `adminFeatureForPath()` 補上功能映射，未映射者對美容師一律視為 restricted；店主與平台不受影響。
+  - `.screenshots/m94/` 為本機驗證截圖，未加入 commit。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1416,6 +1451,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M94 客人端後台入口＋人員指定流程：新增客人端表頭齒輪（本店店主或本店美容師且勾「可進後台」才顯示，44px 毛玻璃按壓回饋）、LINE 齒輪免密碼進本店後台、人員管理改為搜尋本店已綁定 LINE 客人後帶入頭像／名稱／電話／LINE 加入美容師、可進後台開關與 9 項功能權限、取消權限立即失效、後端 `getAdminAccess` 每次驗證 staff 狀態與功能路徑阻擋；兩店 production E2E 17 項全 PASS，截圖 `.screenshots/m94/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。
 - M93 全站多店隔離審計：修正無效 `?shop=`／cookie 回落生活美學、LINE 憑證與推播改依 shop_id 解密（僅 legacy 生活美學保留明示 env fallback）、webhook 本店 secret 驗簽、候補／結帳 rollback／ECPay／開通 session／平台 admin-view 的 shop_id 驗證、後台 AppShell 不再解析客人預設店家，以及跨店 id 拒絕 log；兩店 production E2E 18 項全 PASS，截圖 `.screenshots/m93/`，測試資料清理前後數量一致，build／lint／tsc 通過；無新增 migration。
 - M92 客人綁定多店隔離全查：已確認 customers 綁定與 session 以 `(shop_id, line_user_id)`／`(shop_id, phone)` 及 session `sid` 隔離；修正 `my-bookings` 動作回退最早建立的店家（改只讀目前店家）、`createBookingAction` 驗證 `knownCustomerId` 所屬店家、候補認領／放棄驗證 entry.shop_id、ICS 與信件連結帶 `?shop=`、`line-queue` 服務名補 shop_id，並於登入 log 輸出 `shopCustomerCount`（實測歐妮 1／生活 16，清理後 0／15）；兩店各用同 LINE 帳號與同手機建立獨立客人，收藏／預約／候補／錢包／課程／權益與 `/me`、`/my-bookings`、`/wallet` 實測只看本店，切店 session 不沿用，截圖 `.screenshots/m92/`，build／lint／tsc 通過。
 - M91 客人端 LIFF ID 依店家：新增 `shop-line-config.ts` 統一讀取 `shops.line_liff_id_enc` 解密優先、沒有才退回環境變數，並由 LIFF ID 前綴推導各店 Channel ID 驗證 idToken；root layout、`/api/auth/line`、`/api/auth/line/complete`、`/api/me`、`/api/me-center`、`/api/wallet` 與開通頁／`/api/onboard/line` 全部改走目前或指定店家設定，並加 `"use cache"` 避免 PPR prerender fetch 失敗誤 fallback；已用 mock LINE verify（嚴格比對 client_id=aud）＋Playwright 實測歐妮 `liff.init("2013477883-tRrVnRA8")`、生活 `liff.init("2013350901-2qoGcj5u")` 兩店都登入成功（`/me` 顯示 LINE 已綁定），截圖 `.screenshots/m91/`、`[shop-line-liff]` log 顯示歐妮 source=stored／生活 source=env（load failed 0 筆），測試客人已清除，build／lint／tsc 通過。

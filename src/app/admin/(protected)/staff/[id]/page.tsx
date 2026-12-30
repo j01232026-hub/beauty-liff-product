@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import { parseStaffPermissions } from "@/lib/admin-permissions";
 import { resolveShopWorkingRange } from "@/lib/calendar";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -60,7 +61,9 @@ export default async function AdminStaffEditPage({
   const { data: staff } = UUID_PATTERN.test(id)
     ? await supabase
         .from("staff_members")
-        .select("id, display_name, is_service_provider, is_active")
+        .select(
+          "id, display_name, is_service_provider, is_active, line_user_id, permissions",
+        )
         .eq("id", id)
         .eq("shop_id", shop.id)
         .maybeSingle()
@@ -235,6 +238,9 @@ export default async function AdminStaffEditPage({
     serviceDurations[row.service_id] = row.duration_minutes;
   }
 
+  const parsedPermissions = parseStaffPermissions(
+    (staff as { permissions?: unknown }).permissions,
+  );
   const initial: StaffEditInitial = {
     id: staff.id,
     name: staff.display_name,
@@ -242,6 +248,14 @@ export default async function AdminStaffEditPage({
     isActive: staff.is_active,
     hours,
     serviceDurations,
+    lineBound: Boolean(
+      (staff as { line_user_id?: string | null }).line_user_id?.trim(),
+    ),
+    lineBoundName: (staff as { display_name?: string }).display_name ?? "",
+    phone: parsedPermissions.phone,
+    avatarUrl: parsedPermissions.linePictureUrl,
+    canAccessAdmin: parsedPermissions.adminAccess,
+    features: parsedPermissions.features,
   };
 
   return (

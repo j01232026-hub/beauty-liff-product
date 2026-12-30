@@ -41,7 +41,11 @@ async function grantOwnerAdmin(shopId: string): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(
     ADMIN_SESSION_COOKIE,
-    createSessionToken(adminSecret, { shopId, role: "owner" }),
+    createSessionToken(adminSecret, {
+      shopId,
+      role: "owner",
+      via: "onboard",
+    }),
     {
       httpOnly: true,
       sameSite: "lax",

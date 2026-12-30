@@ -2,7 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import BusyButton from "@/components/busy-button";
-import { createStaffAction } from "./actions";
+import {
+  addStaffFromCustomerAction,
+  searchBoundCustomersAction,
+  type BoundCustomerSearchItem,
+} from "./actions";
 import styles from "./staff.module.css";
 
 export type StaffListItem = {
@@ -11,6 +15,10 @@ export type StaffListItem = {
   isServiceProvider: boolean;
   isActive: boolean;
   serviceCount: number;
+  lineBound: boolean;
+  adminAccess: boolean;
+  avatarUrl: string | null;
+  phone: string | null;
 };
 
 const TONE_CLASSES = [
@@ -29,33 +37,59 @@ export default function StaffList({
   shopName: string;
 }) {
   const [showAdd, setShowAdd] = useState(false);
-  const [name, setName] = useState("");
-  const [isServiceProvider, setIsServiceProvider] = useState(true);
-  const [pending, setPending] = useState(false);
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<BoundCustomerSearchItem[] | null>(
+    null,
+  );
+  const [addingId, setAddingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (pending) return;
+  const handleSearch = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (searching) return;
     setError(null);
-    setPending(true);
+    setSearching(true);
     let result;
     try {
-      result = await createStaffAction({ name, isServiceProvider });
+      result = await searchBoundCustomersAction({ query });
     } catch {
-      setError("新增失敗，請檢查網路後再試。");
+      setSearching(false);
+      setError("搜尋失敗，請檢查網路後再試。");
       return;
-    } finally {
-      setPending(false);
     }
+    setSearching(false);
+    if (!result.ok) {
+      setError(result.error);
+      setResults([]);
+      return;
+    }
+    setResults(result.results);
+  };
+
+  const handleAdd = async (customer: BoundCustomerSearchItem) => {
+    if (addingId) return;
+    setError(null);
+    setAddingId(customer.customerId);
+    let result;
+    try {
+      result = await addStaffFromCustomerAction({
+        customerId: customer.customerId,
+      });
+    } catch {
+      setAddingId(null);
+      setError("加入失敗，請檢查網路後再試。");
+      return;
+    }
+    setAddingId(null);
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    const message = `已新增人員「${name.trim()}」`;
+    const message = `已將「${customer.name}」加入美容師，請設定後台權限`;
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(
-      `/admin/staff?type=success&notice=${encodeURIComponent(message)}&t=${Date.now()}`,
+      `/admin/staff/${result.staffId}?type=success&notice=${encodeURIComponent(message)}`,
     );
   };
 
@@ -72,43 +106,97 @@ export default function StaffList({
           onClick={() => {
             setShowAdd((value) => !value);
             setError(null);
+            setResults(null);
           }}
           aria-expanded={showAdd}
         >
-          ＋ 新增人員
+          ＋ 加入美容師
         </button>
       </header>
 
       {showAdd && (
-        <form className={styles.addPanel} onSubmit={handleSubmit}>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>顯示名稱</span>
+        <div className={styles.addPanel}>
+          <div className={styles.addIntro}>
+            <p className={styles.addIntroTitle}>搜尋本店已綁定 LINE 的客人</p>
+            <p className={styles.addIntroHint}>
+              請美容師先在客人端用 LINE 登入完成綁定，再從這裡輸入姓名或完整電話搜尋，確認是本人後加入；只會顯示本店已綁定的客人。
+            </p>
+          </div>
+          <form className={styles.searchForm} onSubmit={handleSearch}>
             <input
               className={styles.input}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="輸入姓名、LINE 名稱或完整電話"
+              aria-label="搜尋本店已綁定 LINE 的客人"
               maxLength={80}
-              placeholder="例如：小美"
-              required
             />
-          </label>
-          <div className={styles.switchRow}>
-            <span className={styles.switchText}>
-              <span className={styles.switchLabel}>是否接客</span>
-              <span className={styles.switchHint}>
-                關閉後不列入可預約人員
-              </span>
-            </span>
-            <label className={styles.switch}>
-              <input
-                type="checkbox"
-                checked={isServiceProvider}
-                onChange={(event) => setIsServiceProvider(event.target.checked)}
-                aria-label="是否接客"
-              />
-              <span className={styles.switchTrack} />
-            </label>
-          </div>
+            <BusyButton
+              type="submit"
+              className={styles.primaryButton}
+              busy={searching}
+              busyText="搜尋中…"
+            >
+              搜尋
+            </BusyButton>
+          </form>
+
+          {results !== null && (
+            <div className={styles.searchResults}>
+              {results.length === 0 ? (
+                <p className={styles.emptyHint}>
+                  找不到符合的本店已綁定 LINE 客人；請確認對方已在本店完成 LINE 登入綁定。
+                </p>
+              ) : (
+                results.map((item) => {
+                  const initial = Array.from(item.name.trim())[0] ?? "客";
+                  const adding = addingId === item.customerId;
+                  return (
+                    <div
+                      key={item.customerId}
+                      className={styles.searchRow}
+                      data-customer-id={item.customerId}
+                      data-already-staff={item.alreadyStaff ? "true" : "false"}
+                    >
+                      <span className={styles.searchAvatar} aria-hidden="true">
+                        {item.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.avatarUrl}
+                            alt=""
+                            className={styles.avatarImg}
+                          />
+                        ) : (
+                          initial
+                        )}
+                      </span>
+                      <span className={styles.searchMain}>
+                        <span className={styles.searchName}>{item.name}</span>
+                        <span className={styles.searchPhone}>
+                          {item.phone || "未填手機"}
+                        </span>
+                      </span>
+                      {item.alreadyStaff ? (
+                        <span className={styles.alreadyTag}>已加入</span>
+                      ) : (
+                        <BusyButton
+                          type="button"
+                          className={styles.addCustomerButton}
+                          busy={adding}
+                          busyText="加入中…"
+                          disabled={addingId !== null}
+                          onClick={() => void handleAdd(item)}
+                        >
+                          加入美容師
+                        </BusyButton>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
           {error && (
             <div className={styles.errorBox} role="alert">
               {error}
@@ -120,26 +208,21 @@ export default function StaffList({
               className={styles.secondaryButton}
               onClick={() => {
                 setShowAdd(false);
-                setName("");
+                setQuery("");
+                setResults(null);
                 setError(null);
               }}
             >
-              取消
+              收起
             </button>
-            <BusyButton
-              type="submit"
-              className={styles.primaryButton}
-              busy={pending}
-              disabled={!name.trim()}
-            >
-              新增人員
-            </BusyButton>
           </div>
-        </form>
+        </div>
       )}
 
       {staff.length === 0 ? (
-        <p className={styles.emptyState}>目前還沒有人員，請先新增。</p>
+        <p className={styles.emptyState}>
+          目前還沒有人員，請先加入本店已綁定 LINE 的美容師。
+        </p>
       ) : (
         <div className={styles.staffList}>
           {staff.map((member, index) => {
@@ -161,7 +244,16 @@ export default function StaffList({
                   }`}
                   aria-hidden="true"
                 >
-                  {initial}
+                  {member.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={member.avatarUrl}
+                      alt=""
+                      className={styles.avatarImg}
+                    />
+                  ) : (
+                    initial
+                  )}
                 </span>
                 <span className={styles.staffMain}>
                   <span className={styles.staffNameRow}>
@@ -180,6 +272,12 @@ export default function StaffList({
                     >
                       {member.isServiceProvider ? "接客中" : "不接客"}
                     </span>
+                    {member.lineBound && (
+                      <span className={styles.lineTag}>已綁 LINE</span>
+                    )}
+                    {member.adminAccess && (
+                      <span className={styles.adminTag}>可進後台</span>
+                    )}
                   </span>
                 </span>
                 <span className={styles.staffRight}>

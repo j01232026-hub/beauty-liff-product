@@ -34,6 +34,7 @@ type CustomerFramePayload = {
   shop: CustomerHeaderShop;
   productMode: ProductMode;
   customer: CustomerHeaderCustomer | null;
+  adminEntry?: boolean;
 };
 
 // 智慧收放：往下滑超過門檻收起表頭，往上滑超過門檻立刻彈回；頂部永遠顯示
@@ -96,11 +97,13 @@ export function useSmartHeader(): boolean {
 export function CustomerHeader({
   shop,
   customer,
+  adminEntry = false,
   hidden,
   children,
 }: {
   shop: CustomerHeaderShop | null;
   customer: CustomerHeaderCustomer | null;
+  adminEntry?: boolean;
   hidden: boolean;
   children?: ReactNode;
 }) {
@@ -166,18 +169,42 @@ export function CustomerHeader({
             </div>
 
             {customer ? (
-              <Link
-                href="/me"
-                prefetch
-                onPointerEnter={() => prefetchPageData("/me")}
-                className={pageStyles.accountLink}
-                aria-label={`會員中心，${customer.name || "會員"}`}
-              >
-                <CustomerAvatar
-                  avatarUrl={customer.avatarUrl}
-                  alt={customer.name || "會員頭像"}
-                />
-              </Link>
+              <div className={pageStyles.headerActions}>
+                {adminEntry && (
+                  <a
+                    href="/api/customer/admin-entry"
+                    className={pageStyles.adminEntryLink}
+                    aria-label="進入店家後台"
+                    title="店家後台"
+                  >
+                    <svg
+                      className={pageStyles.adminEntryIcon}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </a>
+                )}
+                <Link
+                  href="/me"
+                  prefetch
+                  onPointerEnter={() => prefetchPageData("/me")}
+                  className={pageStyles.accountLink}
+                  aria-label={`會員中心，${customer.name || "會員"}`}
+                >
+                  <CustomerAvatar
+                    avatarUrl={customer.avatarUrl}
+                    alt={customer.name || "會員頭像"}
+                  />
+                </Link>
+              </div>
             ) : (
               <LineLoginButton className={pageStyles.headerLoginButton}>
                 LINE 登入
@@ -438,7 +465,7 @@ export default function CustomerFrame({
     void fetchJsonWithCache<CustomerFramePayload>(
       CLIENT_CACHE_KEYS.customerFrame,
       "/api/customer-frame",
-      { maxAgeMs: 60_000 },
+      { maxAgeMs: 0 },
     )
       .then((data) => {
         if (!cancelled && data?.shop) {
@@ -458,6 +485,7 @@ export default function CustomerFrame({
       <CustomerHeader
         shop={payload?.shop ?? null}
         customer={payload?.customer ?? null}
+        adminEntry={Boolean(payload?.adminEntry)}
         hidden={headerHidden}
       />
       <main className={styles.main}>{children}</main>

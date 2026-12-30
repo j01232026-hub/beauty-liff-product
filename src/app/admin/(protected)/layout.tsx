@@ -170,6 +170,11 @@ export default async function AdminProtectedLayout({
           waitlistWaitingCount={badgeCounts.waitlistWaiting}
           returnReminderCount={badgeCounts.returnReminder}
           pendingNotificationCount={badgeCounts.pendingNotifications}
+          allowedFeatures={
+            access.mode === "platform" || access.role === "owner"
+              ? null
+              : access.features
+          }
         />
         <div className={styles.content}>
           {readOnly ? (

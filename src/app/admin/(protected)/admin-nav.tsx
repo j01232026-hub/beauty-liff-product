@@ -2,6 +2,10 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import {
+  adminNavFeatureForHref,
+  type AdminFeatureKey,
+} from "@/lib/admin-permissions";
 import styles from "./admin.module.css";
 
 type NavIconName =
@@ -83,8 +87,6 @@ const LINKS: NavLink[] = [
   { href: "/admin/staff", label: "人員與班表", icon: "staff" },
   { href: "/admin/settings", label: "店家設定", icon: "settings" },
 ];
-
-const PAGES = [LINKS.slice(0, 10), LINKS.slice(10)];
 
 const PAGE_TITLES: { prefix: string; title: string }[] = [
   { prefix: "/admin/calendar", title: "行事曆" },
@@ -304,14 +306,27 @@ export default function AdminNav({
   returnReminderCount = 0,
   pendingNotificationCount = 0,
   mobileOnly = false,
+  allowedFeatures = null,
 }: {
   depositPendingCount?: number;
   waitlistWaitingCount?: number;
   returnReminderCount?: number;
   pendingNotificationCount?: number;
   mobileOnly?: boolean;
+  allowedFeatures?: AdminFeatureKey[] | null;
 }) {
   const pathname = usePathname();
+  const visibleLinks =
+    allowedFeatures === null
+      ? LINKS
+      : LINKS.filter((link) => {
+          const feature = adminNavFeatureForHref(link.href);
+          if (feature === null) return true;
+          return feature !== "restricted" && allowedFeatures.includes(feature);
+        });
+  const pages = [visibleLinks.slice(0, 10), visibleLinks.slice(10)].filter(
+    (pageLinks) => pageLinks.length > 0,
+  );
   const router = useRouter();
   const pagerRef = useRef<HTMLDivElement | null>(null);
   const [page, setPage] = useState(0);
@@ -349,7 +364,7 @@ export default function AdminNav({
     if (!el || !el.clientWidth) return;
     const next = Math.max(
       0,
-      Math.min(PAGES.length - 1, Math.round(el.scrollLeft / el.clientWidth)),
+      Math.min(pages.length - 1, Math.round(el.scrollLeft / el.clientWidth)),
     );
     setPage((prev) => (prev === next ? prev : next));
   };
@@ -377,7 +392,7 @@ export default function AdminNav({
             onScroll={handleScroll}
             aria-label="後台功能選單"
           >
-          {PAGES.map((links, pageIndex) => (
+          {pages.map((links, pageIndex) => (
             <div
               key={pageIndex}
               className={styles.pagerPage}
@@ -386,7 +401,9 @@ export default function AdminNav({
               {links.map((link) => {
                 const active = isActivePath(pathname, link);
                 const badgeCount = badgeFor(link);
-                const linkIndex = LINKS.findIndex((item) => item.href === link.href);
+                const linkIndex = visibleLinks.findIndex(
+                  (item) => item.href === link.href,
+                );
                 return (
                   // 原生連結：確保切換頁面時重新向伺服器取得最新設定與資料
                   <a
@@ -420,7 +437,7 @@ export default function AdminNav({
           ))}
         </div>
           <div className={styles.pagerIndicators}>
-            {PAGES.map((_, index) => (
+            {pages.map((_, index) => (
               <button
                 key={index}
                 type="button"
@@ -466,7 +483,7 @@ export default function AdminNav({
       {showDesktopNav && (
         <aside className={styles.desktopNav} aria-label="後台導覽">
           <nav className={styles.desktopNavList}>
-            {LINKS.map((link, index) => {
+            {visibleLinks.map((link, index) => {
               const active = isActivePath(pathname, link);
               const badgeCount = badgeFor(link);
               return (

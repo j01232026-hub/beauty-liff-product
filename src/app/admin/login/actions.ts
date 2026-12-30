@@ -99,7 +99,7 @@ export async function loginAction(
   const secure = process.env.NODE_ENV === "production";
   cookieStore.set(
     ADMIN_SESSION_COOKIE,
-    createSessionToken(secret, { shopId, role: "owner" }),
+    createSessionToken(secret, { shopId, role: "owner", via: "password" }),
     {
       httpOnly: true,
       sameSite: "lax",

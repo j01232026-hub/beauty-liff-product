@@ -2,6 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import BusyButton from "@/components/busy-button";
+import {
+  ADMIN_FEATURES,
+  type AdminFeatureKey,
+} from "@/lib/admin-permissions";
 import { deactivateStaffAction, saveStaffAction } from "../actions";
 import styles from "./../staff.module.css";
 
@@ -24,6 +28,12 @@ export type StaffEditInitial = {
     end: string;
   }[];
   serviceDurations: Record<string, number | null>;
+  lineBound: boolean;
+  lineBoundName: string;
+  phone: string | null;
+  avatarUrl: string | null;
+  canAccessAdmin: boolean;
+  features: AdminFeatureKey[];
 };
 
 type HourState = {
@@ -68,6 +78,12 @@ export default function StaffEditForm({
     initial.isServiceProvider,
   );
   const [isActive, setIsActive] = useState(initial.isActive);
+  const [canAccessAdmin, setCanAccessAdmin] = useState(
+    initial.lineBound && initial.canAccessAdmin,
+  );
+  const [features, setFeatures] = useState<AdminFeatureKey[]>(
+    initial.features,
+  );
   const [hours, setHours] = useState<Record<number, HourState>>(() => {
     const next: Record<number, HourState> = {};
     for (let weekday = 0; weekday < 7; weekday += 1) {
@@ -219,6 +235,8 @@ export default function StaffEditForm({
         name: trimmedName,
         isServiceProvider,
         isActive,
+        canAccessAdmin: initial.lineBound && canAccessAdmin,
+        features: canAccessAdmin ? features : [],
         hours: hoursPayload,
         services: servicesPayload,
       });
@@ -351,6 +369,92 @@ export default function StaffEditForm({
             此人員目前已停用；可開啟上方「啟用」開關後儲存以恢復。
           </p>
         )}
+      </section>
+
+      <section className={styles.sectionCard}>
+        <h2 className={styles.sectionTitle}>後台權限</h2>
+        {initial.lineBound ? (
+          <div className={styles.boundCard}>
+            <span className={`${styles.avatar} ${styles.toneRose}`} aria-hidden="true">
+              {initial.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={initial.avatarUrl}
+                  alt=""
+                  className={styles.avatarImg}
+                />
+              ) : (
+                Array.from((initial.lineBoundName || initial.name).trim())[0] ??
+                "員"
+              )}
+            </span>
+            <span className={styles.boundMain}>
+              <span className={styles.boundName}>
+                {initial.lineBoundName || initial.name}
+              </span>
+              <span className={styles.boundMeta}>
+                已綁定 LINE
+                {initial.phone ? `・${initial.phone}` : "・未填手機"}
+              </span>
+            </span>
+          </div>
+        ) : (
+          <p className={styles.emptyHint}>
+            此人員尚未綁定 LINE。請美容師先在客人端用 LINE 登入完成綁定，再由人員管理搜尋加入，才能開後台權限。
+          </p>
+        )}
+
+        <div className={styles.switchRow}>
+          <span className={styles.switchText}>
+            <span className={styles.switchLabel}>可進後台</span>
+            <span className={styles.switchHint}>
+              勾選後，客人端表頭會出現齒輪，可直接進本店後台；取消勾選立即失效。
+            </span>
+          </span>
+          <label className={styles.switch}>
+            <input
+              type="checkbox"
+              checked={initial.lineBound && canAccessAdmin}
+              disabled={!initial.lineBound}
+              onChange={(event) => setCanAccessAdmin(event.target.checked)}
+              aria-label="可進後台"
+            />
+            <span className={styles.switchTrack} />
+          </label>
+        </div>
+
+        {initial.lineBound && canAccessAdmin ? (
+          <div className={styles.permissionGrid}>
+            {ADMIN_FEATURES.map((feature) => (
+              <label key={feature.key} className={styles.permissionItem}>
+                <input
+                  type="checkbox"
+                  className={styles.permissionCheckbox}
+                  checked={features.includes(feature.key)}
+                  onChange={(event) =>
+                    setFeatures((prev) =>
+                      event.target.checked
+                        ? Array.from(new Set([...prev, feature.key]))
+                        : prev.filter((key) => key !== feature.key),
+                    )
+                  }
+                />
+                <span className={styles.permissionText}>
+                  <span className={styles.permissionLabel}>
+                    {feature.label}
+                  </span>
+                  <span className={styles.permissionDesc}>
+                    {feature.description}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        ) : initial.lineBound ? (
+          <p className={styles.emptyHint}>
+            開啟「可進後台」後，即可勾選要開放的功能權限。
+          </p>
+        ) : null}
       </section>
 
       <section className={styles.sectionCard}>

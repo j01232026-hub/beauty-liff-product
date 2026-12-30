@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { loadAdminNavBadgeCounts } from "@/lib/admin-overview";
+import type { AdminFeatureKey } from "@/lib/admin-permissions";
 import {
   WEEKDAY_LABELS,
   addMonths,
@@ -57,7 +58,7 @@ function formatMoney(value: number): string {
 
 export default async function AdminPage() {
   await connection();
-  await requireAdmin();
+  const access = await requireAdmin();
 
   const supabase = getSupabaseAdmin();
   const shop = await getAdminShopSettings();
@@ -166,6 +167,16 @@ export default async function AdminPage() {
     0,
   );
   const returnReminderCount = badgeCounts.returnReminder;
+  const hasFullAccess =
+    access.mode === "platform" ||
+    access.role === "owner" ||
+    access.features === null;
+  const canSeeFeature = (feature: AdminFeatureKey) =>
+    hasFullAccess || (access.features ?? []).includes(feature);
+  const canSeeCalendar = canSeeFeature("calendar");
+  const canSeeCheckout = canSeeFeature("checkout");
+  const canSeeCustomers = canSeeFeature("customers");
+  const canSeeWaitlist = canSeeFeature("waitlist");
 
   const serviceProviders = ((staffResult.data ?? []) as StaffRow[]).filter(
     (member) => member.is_active && member.is_service_provider,
@@ -223,32 +234,38 @@ export default async function AdminPage() {
     <div className={styles.overview}>
       <h1 className={styles.srOnly}>管理後台總覽</h1>
 
-      <section className={styles.heroCard} aria-label="今日預約總覽">
-        <p className={styles.heroDate}>{todayLabel}</p>
-        {todayCount === 0 ? (
-          <p className={`${styles.heroEmpty} ${styles.serif}`}>
-            今天還沒有預約
-          </p>
-        ) : (
-          <>
-            <p className={`${styles.heroCount} ${styles.serif}`}>
-              {todayCount} 筆預約
+      {canSeeCalendar && (
+        <section className={styles.heroCard} aria-label="今日預約總覽">
+          <p className={styles.heroDate}>{todayLabel}</p>
+          {todayCount === 0 ? (
+            <p className={`${styles.heroEmpty} ${styles.serif}`}>
+              今天還沒有預約
             </p>
-            <p className={styles.heroNext}>
-              {nextLabel ?? "今日預約已結束"}
-            </p>
-          </>
-        )}
-        <div className={styles.heroBottom}>
-          <p className={styles.heroMeta}>
-            待核對訂金 {badgeCounts.depositPending} 筆・候補{" "}
-            {badgeCounts.waitlistWaiting} 人
-          </p>
-          <a href="/admin/calendar" className={styles.heroButton}>
-            看行事曆
-          </a>
-        </div>
-      </section>
+          ) : (
+            <>
+              <p className={`${styles.heroCount} ${styles.serif}`}>
+                {todayCount} 筆預約
+              </p>
+              <p className={styles.heroNext}>
+                {nextLabel ?? "今日預約已結束"}
+              </p>
+            </>
+          )}
+          <div className={styles.heroBottom}>
+            {canSeeWaitlist ? (
+              <p className={styles.heroMeta}>
+                待核對訂金 {badgeCounts.depositPending} 筆・候補{" "}
+                {badgeCounts.waitlistWaiting} 人
+              </p>
+            ) : (
+              <span />
+            )}
+            <a href="/admin/calendar" className={styles.heroButton}>
+              看行事曆
+            </a>
+          </div>
+        </section>
+      )}
 
       <AdminNav
         mobileOnly
@@ -256,23 +273,37 @@ export default async function AdminPage() {
         waitlistWaitingCount={badgeCounts.waitlistWaiting}
         returnReminderCount={badgeCounts.returnReminder}
         pendingNotificationCount={badgeCounts.pendingNotifications}
+        allowedFeatures={
+          access.mode === "platform" || access.role === "owner"
+            ? null
+            : access.features
+        }
       />
 
-      <section className={styles.statsGrid} aria-label="本月與回客統計">
-        <a href="/admin/calendar?view=month" className={styles.statCard}>
-          <span className={styles.statLabel}>本月預約</span>
-          <span className={styles.statValue}>{monthAppointmentCount}</span>
-        </a>
-        <a href="/admin/reports/daily" className={styles.statCard}>
-          <span className={styles.statLabel}>本月營收</span>
-          <span className={styles.statValue}>{formatMoney(monthRevenue)}</span>
-        </a>
-        <a href="/admin/return-list" className={styles.statCard}>
-          <span className={styles.statLabel}>回客提醒</span>
-          <span className={styles.statValue}>{returnReminderCount} 人</span>
-        </a>
-      </section>
+      {(canSeeCalendar || canSeeCheckout || canSeeCustomers) && (
+        <section className={styles.statsGrid} aria-label="本月與回客統計">
+          {canSeeCalendar && (
+            <a href="/admin/calendar?view=month" className={styles.statCard}>
+              <span className={styles.statLabel}>本月預約</span>
+              <span className={styles.statValue}>{monthAppointmentCount}</span>
+            </a>
+          )}
+          {canSeeCheckout && (
+            <a href="/admin/reports/daily" className={styles.statCard}>
+              <span className={styles.statLabel}>本月營收</span>
+              <span className={styles.statValue}>{formatMoney(monthRevenue)}</span>
+            </a>
+          )}
+          {canSeeCustomers && (
+            <a href="/admin/return-list" className={styles.statCard}>
+              <span className={styles.statLabel}>回客提醒</span>
+              <span className={styles.statValue}>{returnReminderCount} 人</span>
+            </a>
+          )}
+        </section>
+      )}
 
+      {canSeeCalendar && (
       <section className={styles.staffCard} aria-label="接客人員">
         <h2 className={`${styles.sectionTitle} ${styles.serif}`}>接客人員</h2>
         {staffCards.length === 0 ? (
@@ -306,6 +337,7 @@ export default async function AdminPage() {
           </ul>
         )}
       </section>
+      )}
     </div>
   );
 }
