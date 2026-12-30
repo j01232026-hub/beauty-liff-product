@@ -29,6 +29,7 @@ import {
 import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import type {
   OnboardingFormState,
+  OnboardingSendEmailResult,
   PlatformRegenerateKeyState,
   PlatformShopResult,
   PlatformWebhookSetupResult,
@@ -218,14 +219,21 @@ export async function createShopOnboardingAction(
 
   const baseUrl = await resolveBaseUrl();
   const loginUrl = buildOnboardUrl(baseUrl, shopId, keyDisplay);
-  const emailResult = await sendActivationEmail({
-    to: recipientEmail,
-    shopName,
-    key: keyDisplay,
-    loginUrl,
-  });
 
   revalidatePath("/platform");
+  console.info(
+    "[platform/onboarding]",
+    JSON.stringify({
+      action: "create_shop",
+      shopId,
+      lineOaId,
+      webhookState: webhookSetup.status.state,
+      webhookActive: webhookSetup.status.active,
+      webhookEndpoint: webhookSetup.status.endpoint,
+      emailStatus: "pending",
+      result: "ok",
+    }),
+  );
 
   return {
     ok: true,
@@ -236,13 +244,9 @@ export async function createShopOnboardingAction(
       recipientEmail,
       key: keyDisplay,
       loginUrl,
-      emailStatus: emailResult.status,
-      emailDetail:
-        emailResult.status === "skipped"
-          ? emailResult.reason
-          : emailResult.status === "failed"
-            ? emailResult.error
-            : "",
+      emailStatus: "pending",
+      emailDetail: "",
+      lineOaId,
       webhookStatus: webhookSetup.status,
       richMenuStatus: richMenuSetup.ok
         ? {
@@ -260,6 +264,133 @@ export async function createShopOnboardingAction(
             error: richMenuSetup.error,
           },
     },
+  };
+}
+
+/** 開通完成頁：Webhook 確認完成後，才由「發送開通信」按鈕寄出一次性金鑰與登入連結 */
+export async function sendOnboardingActivationEmailAction(
+  formData: FormData,
+): Promise<OnboardingSendEmailResult> {
+  if (!(await isPlatformAuthenticated())) {
+    return {
+      ok: false,
+      error: "平台登入已失效，請重新登入平台。",
+      emailStatus: null,
+      emailDetail: "",
+      recipientEmail: "",
+    };
+  }
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return {
+      ok: false,
+      error: "尚未設定 Supabase 環境變數，無法寄出開通信。",
+      emailStatus: null,
+      emailDetail: "",
+      recipientEmail: "",
+    };
+  }
+  const shopId = text(formData, "shopId");
+  const key = text(formData, "key");
+  if (!shopId || !key) {
+    return {
+      ok: false,
+      error: "缺少開通店家或金鑰資訊，請重新整理後再試。",
+      emailStatus: null,
+      emailDetail: "",
+      recipientEmail: "",
+    };
+  }
+
+  const { data: shopData, error: shopError } = await supabase
+    .from("shops")
+    .select("id, name, owner_email, contact_email")
+    .eq("id", shopId)
+    .maybeSingle();
+  if (shopError || !shopData) {
+    return {
+      ok: false,
+      error: isMissingColumnError(shopError)
+        ? "資料庫尚未套用平台開通 migration（20261229_0031_platform_onboarding.sql）。"
+        : "找不到要寄送開通信的店家，請重新整理後再試。",
+      emailStatus: null,
+      emailDetail: "",
+      recipientEmail: "",
+    };
+  }
+  const shop = shopData as {
+    id: string;
+    name: string | null;
+    owner_email: string | null;
+    contact_email: string | null;
+  };
+  const shopName = String(shop.name ?? "").trim() || "未命名店家";
+  const recipientEmail = (shop.owner_email || shop.contact_email || "").trim();
+  if (!isValidEmail(recipientEmail)) {
+    return {
+      ok: false,
+      error: "此店家尚未設定有效的收件 Email，請先按「編輯店家」更新。",
+      emailStatus: null,
+      emailDetail: "",
+      recipientEmail: recipientEmail,
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: keyRow, error: keyError } = await supabase
+    .from("shop_activation_keys")
+    .select("id")
+    .eq("shop_id", shopId)
+    .eq("key_hash", hashActivationKey(key))
+    .eq("status", "issued")
+    .gt("expires_at", nowIso)
+    .maybeSingle();
+  if (keyError || !keyRow) {
+    return {
+      ok: false,
+      error: "找不到此店家的有效一次性金鑰，請按「重新產生金鑰」後再試。",
+      emailStatus: null,
+      emailDetail: "",
+      recipientEmail,
+    };
+  }
+
+  const baseUrl = await resolveBaseUrl();
+  const loginUrl = buildOnboardUrl(baseUrl, shopId, key);
+  const emailResult = await sendActivationEmail({
+    to: recipientEmail,
+    shopName,
+    key,
+    loginUrl,
+  });
+  revalidatePath("/platform");
+  console.info(
+    "[platform/onboarding]",
+    JSON.stringify({
+      action: "send_activation_email",
+      shopId,
+      recipientEmail,
+      emailStatus: emailResult.status,
+      result: emailResult.status === "sent" ? "ok" : "not_sent",
+    }),
+  );
+
+  return {
+    ok: emailResult.status === "sent",
+    error:
+      emailResult.status === "failed"
+        ? emailResult.error
+        : emailResult.status === "skipped"
+          ? emailResult.reason
+          : null,
+    emailStatus: emailResult.status,
+    emailDetail:
+      emailResult.status === "skipped"
+        ? emailResult.reason
+        : emailResult.status === "failed"
+          ? emailResult.error
+          : "",
+    recipientEmail,
   };
 }
 

@@ -689,6 +689,71 @@
   border: 1px solid var(--glass-border);
 }
 
+.onboardingComplete {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sendMailSection {
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sendMailTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-cocoa);
+  letter-spacing: 0.03em;
+}
+
+.sendMailIntro {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-cocoa-soft);
+}
+
+.sendMailPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border);
+}
+
+.sendMailValue {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-cocoa);
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.sendMailPreview .keyLabel {
+  margin: 0 0 2px;
+}
+
+.sendMailPreview .keyValue {
+  margin: 2px 0 8px;
+}
+
+.sendMailPreview .keyMeta {
+  margin: 2px 0 0;
+}
+
+.sendMailButton {
+  align-self: stretch;
+  width: 100%;
+}
+
 .keyLabel {
   font-size: 15px;
   color: var(--color-cocoa-soft);

@@ -27,8 +27,9 @@ export type OnboardingResult = {
   recipientEmail: string;
   key: string;
   loginUrl: string;
-  emailStatus: "sent" | "skipped" | "failed";
+  emailStatus: "pending" | "sent" | "skipped" | "failed";
   emailDetail: string;
+  lineOaId?: string;
   webhookStatus?: PlatformShopWebhookStatus;
   richMenuStatus?: PlatformRichMenuAutoStatus;
 };
@@ -37,6 +38,14 @@ export type OnboardingFormState = {
   ok: boolean;
   error: string | null;
   result: OnboardingResult | null;
+};
+
+export type OnboardingSendEmailResult = {
+  ok: boolean;
+  error: string | null;
+  emailStatus: "sent" | "skipped" | "failed" | null;
+  emailDetail: string;
+  recipientEmail: string;
 };
 
 export type ActivateKeyState = {

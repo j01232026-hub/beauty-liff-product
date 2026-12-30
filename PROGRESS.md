@@ -1519,6 +1519,26 @@
 - **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
 - **部署**：功能 commit `c3995a1` 已推送 GitHub main，Vercel 自動部署完成；正式站 `https://beauty-liff-product.vercel.app/platform` 實測已顯示新版卡片文案「Webhook 已完成／Webhook URL 已設定為本店專屬網址，且 LINE 的 Use webhook 已啟用。／重新設定」，舊「Webhook 自動設定狀態」已不存在。
 
+### M98 平台開通完成頁調整（先確認 Webhook，完成後才顯示「發送開通信」）
+- **需求**：平台開通新店第一步完成後，不直接顯示開通信郵件內容；完成頁先只顯示 Webhook 狀態（已完成／差一步請開 Use webhook 開關＋重新檢查／失敗原因＋重新設定），Webhook 已完成後才顯示「發送開通信」區塊（郵件內容與寄出按鈕）；只改完成頁顯示順序，不改金鑰、好友驗證、開通流程。
+- **修正內容**：
+  - `src/app/platform/actions.ts`：`createShopOnboardingAction()` 建立店家、產生一次性金鑰、自動設定本店 Webhook／上傳內建圖文選單流程不變，但**不再於建立時自動寄出開通信**；回傳 `emailStatus:"pending"`、`lineOaId` 與 Webhook 狀態，新增 `[platform/onboarding] action:"create_shop"` log（`shopId`、`lineOaId`、`webhookState`、`webhookActive`、`webhookEndpoint`、`emailStatus:"pending"`）。新增 `sendOnboardingActivationEmailAction()`：平台登入後才可呼叫，以 `shopId` 取店名與 DB 收件 Email 並驗證，核對 `shop_activation_keys` 仍有此店未過期 `issued` 金鑰（`hashActivationKey`），由伺服器重建登入連結後呼叫既有 `sendActivationEmail()`；回傳寄信結果並記 `[platform/onboarding] action:"send_activation_email"` log（`shopId`、`recipientEmail`、`emailStatus`、`result`），不改金鑰產生／使用與好友驗證流程。
+  - `src/app/platform/(protected)/onboarding-form.tsx`：開通完成區改為先渲染 Webhook 狀態框（沿用卡片三態樣式與 18px 大字提醒）：`inactive` 顯示「差一步：請開 Use webhook 開關」＋Console／OA Manager 回應設定連結與步驟＋「重新檢查」按鈕；`error` 等失敗顯示「Webhook 設定失敗」＋失敗原因＋「重新設定」按鈕；`active` 才顯示「Webhook 已完成」。**只有 `active` 時**才渲染「發送開通信」區塊：收件人、主旨「【美業通mini】<店名> 後台開通金鑰」、一次性金鑰、自動帶入金鑰的登入連結與「寄出開通信」按鈕（寄送中／重新寄出狀態）；按下才呼叫 `sendOnboardingActivationEmailAction()` 顯示寄出／未設定／失敗結果。重檢與寄信結果以 shopId 綁定 state，不因 rerender 覆蓋；未完成時不顯示金鑰、登入連結、主旨、圖文選單結果等完成資訊。表單與提示文案同步改為「建立店家並產生一次性金鑰」／「確認 Webhook 完成後才會出現郵件內容與寄出按鈕」。
+  - `src/lib/platform-types.ts`：`OnboardingResult` 的 `emailStatus` 新增 `"pending"`、新增 `lineOaId?: string`；新增 `OnboardingSendEmailResult`。
+  - `src/app/platform/platform.module.css`：新增 `.onboardingComplete`、`.sendMailSection`、`.sendMailTitle`、`.sendMailIntro`、`.sendMailPreview`、`.sendMailValue`、`.sendMailButton` 樣式（沿用奶茶裸粉玻璃風格）。
+- **修改檔案**：`src/app/platform/(protected)/onboarding-form.tsx`、`src/app/platform/actions.ts`、`src/app/platform/platform.module.css`、`src/lib/platform-types.ts`、`PROGRESS.md`。**無新增 migration**。
+- **驗證（本機 production build 3422＋mock LINE API 4201＋Playwright 390×844，4/4 PASS；測試建立兩間暫存店 A／B，測後 shops 與 activation keys 皆清除、真正店家資料前後完全一致）**：
+  - A 店走完整開通表單送出（Webhook mock 回 `active:false`）：完成頁只顯示「差一步：請開 Use webhook 開關」與「重新檢查」按鈕；body 無「發送開通信」、無「寄出開通信」、無「登入連結（已自動帶入金鑰）」、無「後台開通金鑰」；一次性金鑰已正常建立（`status:"issued"`），Webhook 已自動 PUT 到 A 店專屬 URL。截圖 `.screenshots/m98/m98-01-completion-webhook-inactive.png`。
+  - 模擬開啟 Use webhook 後按完成頁「重新檢查」：Webhook 轉為「Webhook 已完成」，才出現「發送開通信」區塊，內含收件人 Email、主旨、一次性金鑰、`/onboard?shop=<A店ID>&key=<金鑰>` 登入連結與「寄出開通信」按鈕。截圖 `.screenshots/m98/m98-02-completion-email-ready.png`。
+  - 按「寄出開通信」才進入寄信流程（測試環境無 `RESEND_API_KEY`／`EMAIL_FROM`，回 skipped 並顯示「寄信服務未設定（RESEND_API_KEY 或 EMAIL_FROM 未設定）…」，未真的寄信）。截圖 `.screenshots/m98/m98-03-email-send-result.png`。
+  - B 店使用無效 Token 開通：完成頁顯示「Webhook 設定失敗」、失敗原因（HTTP 401）與「重新設定」按鈕，不顯示開通信。截圖 `.screenshots/m98/m98-04-completion-webhook-failed.png`。
+- **Log 證據（`.screenshots/m98/m98-onboarding.log`）**：
+  - `[platform/onboarding] {"action":"create_shop","shopId":"1309915b-…","lineOaId":"@m98shopa","webhookState":"inactive","webhookActive":false,"webhookEndpoint":"https://beauty-liff-product.vercel.app/api/line/webhook?shop=1309915b-…","emailStatus":"pending","result":"ok"}`
+  - `[platform/onboarding] {"action":"send_activation_email","shopId":"1309915b-…","recipientEmail":"m98-a-…@example.com","emailStatus":"skipped","result":"not_sent"}`
+  - `[platform/onboarding] {"action":"create_shop","shopId":"54b342ac-…","lineOaId":"@m98shopb","webhookState":"error","webhookActive":false,"webhookEndpoint":null,"emailStatus":"pending","result":"ok"}`
+- **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
+- **部署**：commit 待推送 GitHub main 後由 Vercel 自動部署。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1540,6 +1560,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M98 平台開通完成頁調整：建立店家後不再立即寄出開通信，完成頁先只顯示 Webhook 三態（「Webhook 已完成」／「差一步：請開 Use webhook 開關」大字＋重新檢查／失敗原因＋重新設定）；Webhook 完成後才顯示「發送開通信」區塊（收件人、主旨、金鑰、登入連結與「寄出開通信」按鈕），按下才由 `sendOnboardingActivationEmailAction()` 驗證平台登入與有效金鑰後寄信；金鑰產生、好友驗證、開通流程未改；本機 production build＋mock LINE＋Playwright 4/4 PASS，截圖 `.screenshots/m98/`，build／lint／tsc 通過；無新增 migration。
 - M97 平台儲存 LINE 資料後自動補 Webhook：`updatePlatformShopLineAction()` 儲存後自動用本店 Token 設定 `?shop=` 本店專屬 Webhook URL（開通流程原本已自動設定），平台卡片改三狀態顯示「Webhook 已完成」／「差一步：請開 Use webhook 開關」（18px 放大提醒＋Console／OA Manager 連結與步驟）／設定失敗（原因＋「重新設定」按鈕），inactive 保留「重新檢查」按鈕；只動 Webhook 自動設定與狀態顯示，金鑰／寄信／好友驗證未改；本機 production build＋mock LINE＋Playwright 6/6 PASS，截圖 `.screenshots/m97/`，build／lint／tsc 通過；無新增 migration；commit `c3995a1` 已推送 GitHub main 並由 Vercel 自動部署，正式站平台頁已顯示新版狀態文案。
 - M96 生活美學 Webhook Verify 401 修復：查證生活 `line_channel_secret_enc` 為空、舊程式 fallback 全站 `LINE_LOGIN_CHANNEL_SECRET`（LINE Login 設定而非本店 Messaging API Channel Secret），演算法正確但密鑰不同才 401；平台編輯 LINE 資料新增 LIFF ID（顯示目前值）與 Channel Secret（遮罩、留空不變更）且只更新目前 shop_id，Webhook 只讀本店 stored Secret 並全面移除全站 legacy fallback；生活 LIFF 已補存 `2013350901-2qoGcj5u`，測試 Secret 驗證 200/401／跨店隔離後已清除，**待平台貼上生活真實 Messaging API Channel Secret**；E2E 7/7 PASS，截圖 `.screenshots/m96/`，build／lint／tsc 通過；無新增 migration。
 - M95 齒輪真機排查修復：證實歐妮店主舊綁定 `U68e...` 來自 M91 前的全站生活 Channel (`2013350901`)，與歐妮自己的 LIFF Channel (`2013477883`) 客人 uid `Ube2...` 不符；平台新增「重新綁定店主 LINE」一次性金鑰流程與已開通店家的 `/onboard` 重新綁定表單，修正 `/api/onboard/line` 讓 `is_active=false` 新店也能用本店 LIFF 完成綁定；歐妮店主已更正為 `Ube2...`，舊錯誤 owner row 已清、生活不受影響；主 E2E 14/14 PASS＋新店開通 3/3 PASS，截圖 `.screenshots/m95/`，build／lint／tsc 通過；無新增 migration。
