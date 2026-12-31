@@ -185,8 +185,13 @@ export async function POST(request: Request) {
       logError(requestId, { step: "cache_invalidation", shopId }, cacheError);
     }
 
+    const inLineClient = /\bLine\//i.test(
+      request.headers.get("user-agent") ?? "",
+    );
     const redirectTo = wasOnboarding
-      ? "/admin"
+      ? inLineClient
+        ? "/admin/settings?onboarding=1"
+        : "/admin"
       : `/admin/setup?${new URLSearchParams({
           type: "success",
           notice: "已儲存店鋪開通資料。",
@@ -197,6 +202,8 @@ export async function POST(request: Request) {
       step: "success",
       shopId,
       wasOnboarding,
+      inLineClient,
+      redirectTo,
       elapsedMs: Date.now() - startedAt,
     });
     return json({ ok: true, redirectTo, requestId });

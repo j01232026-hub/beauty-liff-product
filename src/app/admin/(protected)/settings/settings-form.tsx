@@ -34,6 +34,7 @@ import ShopLogoField from "../shop-logo-field";
 import styles from "./settings.module.css";
 
 type SectionId =
+  | "settings-hours"
   | "settings-products"
   | "settings-appearance"
   | "settings-rich-menu"
@@ -45,6 +46,7 @@ type SectionId =
   | "settings-preview";
 
 const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
+  { id: "settings-hours", label: "營業時間" },
   { id: "settings-products", label: "商品" },
   { id: "settings-appearance", label: "外觀" },
   { id: "settings-rich-menu", label: "圖文選單" },
@@ -54,6 +56,16 @@ const QUICK_SECTIONS: { id: SectionId; label: string }[] = [
   { id: "settings-return", label: "回客" },
   { id: "settings-notifications", label: "通知" },
   { id: "settings-preview", label: "預覽" },
+];
+
+const WEEKDAYS = [
+  { value: 1, label: "週一" },
+  { value: 2, label: "週二" },
+  { value: 3, label: "週三" },
+  { value: 4, label: "週四" },
+  { value: 5, label: "週五" },
+  { value: 6, label: "週六" },
+  { value: 0, label: "週日" },
 ];
 
 type AppearanceRow = "theme" | "logo" | "headerBg";
@@ -93,9 +105,11 @@ export default function SettingsForm({
   initial,
   savedNotice = null,
   richMenuInitial = null,
+  onboardingFlow = false,
 }: {
   initial: ShopSettings;
   savedNotice?: string | null;
+  onboardingFlow?: boolean;
   richMenuInitial?: {
     source: "builtin" | "custom";
     customImageUrl: string | null;
@@ -116,6 +130,15 @@ export default function SettingsForm({
 
   const name = initial.name;
   const nameEn = initial.nameEn;
+  const [openTime, setOpenTime] = useState(() =>
+    /^\d{2}:\d{2}$/.test(initial.openTime) ? initial.openTime : "10:00",
+  );
+  const [closeTime, setCloseTime] = useState(() =>
+    /^\d{2}:\d{2}$/.test(initial.closeTime) ? initial.closeTime : "20:00",
+  );
+  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
+    Array.isArray(initial.closedWeekdays) ? initial.closedWeekdays : [],
+  );
   const [primary, setPrimary] = useState(initial.themeColor);
   const [secondary, setSecondary] = useState(initial.accentColor);
   const [background, setBackground] = useState(initial.backgroundColor);
@@ -190,7 +213,7 @@ export default function SettingsForm({
   );
 
   const [activeSection, setActiveSection] =
-    useState<SectionId>("settings-products");
+    useState<SectionId>("settings-hours");
   const [openAppearance, setOpenAppearance] = useState<AppearanceRow | null>(
     null,
   );
@@ -339,6 +362,15 @@ export default function SettingsForm({
     );
   };
 
+  const toggleClosedWeekday = (day: number) => {
+    markDirty();
+    setClosedWeekdays((prev) =>
+      prev.includes(day)
+        ? prev.filter((value) => value !== day)
+        : [...prev, day].sort((a, b) => a - b),
+    );
+  };
+
   const handleLogoSelectCustom = (url: string) => {
     markDirty();
     setLogoState({ source: "custom", customUrl: url, builtinCode: "" });
@@ -406,6 +438,12 @@ export default function SettingsForm({
       onChange={markDirty}
       onInput={markDirty}
     >
+      <input
+        type="hidden"
+        name="onboarding_flow"
+        value={onboardingFlow ? "1" : "0"}
+      />
+      <input type="hidden" name="hours_fields" value="1" />
       <input type="hidden" name="theme_color" value={primary} />
       <input type="hidden" name="accent_color" value={secondary} />
       <input type="hidden" name="background_color" value={background} />
@@ -451,6 +489,69 @@ export default function SettingsForm({
           })}
         </div>
       </nav>
+
+      <section id="settings-hours" className={styles.card}>
+        <h2 className={styles.sectionTitle}>營業時間與公休</h2>
+        <p className={styles.sectionHintTight}>
+          設定每週營業時間與固定公休日，修改後儲存才會生效。
+        </p>
+        <div className={styles.fieldGroup}>
+          <div className={styles.timeGrid}>
+            <label className={styles.field}>
+              <span>開始營業時間</span>
+              <input
+                type="time"
+                name="open_time"
+                value={openTime}
+                onChange={(event) => {
+                  markDirty();
+                  setOpenTime(event.target.value);
+                }}
+                required
+                className={styles.input}
+              />
+            </label>
+            <label className={styles.field}>
+              <span>結束營業時間</span>
+              <input
+                type="time"
+                name="close_time"
+                value={closeTime}
+                onChange={(event) => {
+                  markDirty();
+                  setCloseTime(event.target.value);
+                }}
+                required
+                className={styles.input}
+              />
+            </label>
+          </div>
+          <div className={styles.field}>
+            <span>公休日</span>
+            <div className={styles.weekdayChips}>
+              {WEEKDAYS.map((day) => {
+                const active = closedWeekdays.includes(day.value);
+                return (
+                  <label
+                    key={day.value}
+                    className={active ? styles.chipActive : styles.chip}
+                  >
+                    <input
+                      type="checkbox"
+                      name="closed_weekdays"
+                      value={day.value}
+                      checked={active}
+                      onChange={() => toggleClosedWeekday(day.value)}
+                      className={styles.hiddenCheckbox}
+                    />
+                    <span>{day.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section id="settings-products" className={styles.card}>
         <h2 className={styles.sectionTitle}>商品設定</h2>

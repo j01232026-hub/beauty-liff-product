@@ -1,7 +1,5 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { buildOaMessageUrl } from "@/lib/platform-onboarding";
-import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
 import SetupForm from "./setup-form";
 import styles from "./setup.module.css";
@@ -38,10 +36,6 @@ export default async function AdminSetupPage({ searchParams }: SetupPageProps) {
     );
   }
   const onboarding = !shop.setupCompleted;
-  const lineConfig = await getShopLineLoginConfigById(shop.id);
-  const lineChatUrl = shop.lineOaId
-    ? buildOaMessageUrl(shop.lineOaId, "")
-    : "";
   const closedWeekdays = Array.isArray(shop.closedWeekdays)
     ? shop.closedWeekdays
     : [];
@@ -91,7 +85,7 @@ export default async function AdminSetupPage({ searchParams }: SetupPageProps) {
           </h2>
           <p className={styles.lead}>
             {onboarding
-              ? "金鑰驗證成功！請先填寫店名、電話、地址與營業時間等基本資料，完成後即可開始使用店家後台與 LINE 圖文選單。"
+              ? "金鑰驗證成功！請先填寫店名、電話、地址與營業時間等基本資料，完成後接著前往店鋪設定。"
               : "修改店名、電話、地址、營業時間等開通基本資料；外觀、訂金、通知與付款設定請到「店鋪設定」。"}
           </p>
           <p className={styles.note}>
@@ -100,9 +94,6 @@ export default async function AdminSetupPage({ searchParams }: SetupPageProps) {
         </div>
         <SetupForm
           onboarding={onboarding}
-          shopId={shop.id}
-          liffSdkUrl={lineConfig.liffSdkUrl}
-          lineChatUrl={lineChatUrl}
           initial={{
             name: shop.name,
             nameEn: shop.nameEn,

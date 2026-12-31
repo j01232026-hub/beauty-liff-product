@@ -32,108 +32,16 @@ const WEEKDAYS = [
   { value: 0, label: "週日" },
 ];
 
-type ReturnLiffSdk = {
-  closeWindow?: () => void;
-  isInClient?: () => boolean;
-};
-
-type WindowWithLiff = Window & { liff?: ReturnLiffSdk };
-
-let returnLiffScriptPromise: Promise<ReturnLiffSdk | null> | null = null;
-
-function isLineInAppBrowser(): boolean {
-  return (
-    typeof navigator !== "undefined" && /\bLine\//i.test(navigator.userAgent)
-  );
-}
-
-function loadReturnLiffSdk(src: string): Promise<ReturnLiffSdk | null> {
-  if (typeof window === "undefined" || !src) return Promise.resolve(null);
-  const existing = (window as WindowWithLiff).liff;
-  if (existing) return Promise.resolve(existing);
-  if (returnLiffScriptPromise) return returnLiffScriptPromise;
-
-  returnLiffScriptPromise = new Promise((resolve) => {
-    document
-      .querySelectorAll('script[data-nuna-liff-return="1"]')
-      .forEach((node) => node.remove());
-
-    const script = document.createElement("script");
-    let settled = false;
-    let timer = 0;
-    const finish = (sdk: ReturnLiffSdk | null) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      if (!sdk) {
-        returnLiffScriptPromise = null;
-        script.remove();
-      }
-      resolve(sdk);
-    };
-
-    timer = window.setTimeout(() => finish(null), 5000);
-    script.addEventListener(
-      "load",
-      () => finish((window as WindowWithLiff).liff ?? null),
-      { once: true },
-    );
-    script.addEventListener("error", () => finish(null), { once: true });
-    script.src = src;
-    script.async = true;
-    script.dataset.nunaLiffReturn = "1";
-    document.head.appendChild(script);
-  });
-  return returnLiffScriptPromise;
-}
-
-async function closeLiffToShopChat(
-  shopId: string,
-  liffSdkUrl: string,
-): Promise<boolean> {
-  if (!isLineInAppBrowser()) return false;
-  try {
-    const sdk =
-      (window as WindowWithLiff).liff ?? (await loadReturnLiffSdk(liffSdkUrl));
-    if (!sdk || typeof sdk.closeWindow !== "function") return false;
-    if (typeof sdk.isInClient === "function" && !sdk.isInClient()) return false;
-    sdk.closeWindow();
-    console.info(
-      "[admin/setup] return to LINE chat",
-      JSON.stringify({
-        event: "close_liff_to_chat",
-        shopId,
-        method: "closeWindow",
-        result: "ok",
-      }),
-    );
-    return true;
-  } catch (error) {
-    console.warn("[admin/setup] closeWindow failed", {
-      shopId,
-      message: error instanceof Error ? error.message : String(error),
-    });
-    return false;
-  }
-}
-
 export default function SetupForm({
   initial,
   onboarding,
-  shopId,
-  liffSdkUrl,
-  lineChatUrl,
 }: {
   initial: SetupInitial;
   onboarding: boolean;
-  shopId: string;
-  liffSdkUrl: string;
-  lineChatUrl: string;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [redirectTarget, setRedirectTarget] = useState<string | null>(null);
-  const [returningToLine, setReturningToLine] = useState(false);
 
   useEffect(() => {
     if (!redirectTarget) return;
@@ -143,7 +51,7 @@ export default function SetupForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || redirectTarget || returningToLine) return;
+    if (submitting || redirectTarget) return;
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
 
@@ -180,47 +88,8 @@ export default function SetupForm({
         setSubmitting(false);
         return;
       }
-      const redirectTo = data.redirectTo;
-      if (redirectTo) {
-        if (isLineInAppBrowser()) {
-          setReturningToLine(true);
-          const closed = await closeLiffToShopChat(shopId, liffSdkUrl);
-          if (closed) {
-            // closeWindow 沒有 callback；LINE 未關閉時退回本店官帳聊天室
-            window.setTimeout(() => {
-              if (lineChatUrl) {
-                console.info(
-                  "[admin/setup] return to LINE chat",
-                  JSON.stringify({
-                    event: "close_liff_to_chat",
-                    shopId,
-                    method: "openChatUrl",
-                    result: "fallback",
-                  }),
-                );
-                window.location.assign(lineChatUrl);
-              } else {
-                setRedirectTarget(redirectTo);
-              }
-            }, 2000);
-            return;
-          }
-          if (lineChatUrl) {
-            console.info(
-              "[admin/setup] return to LINE chat",
-              JSON.stringify({
-                event: "close_liff_to_chat",
-                shopId,
-                method: "openChatUrl",
-                result: "fallback",
-              }),
-            );
-            window.location.assign(lineChatUrl);
-            return;
-          }
-          setReturningToLine(false);
-        }
-        setRedirectTarget(redirectTo);
+      if (data.redirectTo) {
+        setRedirectTarget(data.redirectTo);
         return;
       }
       setError("儲存成功但找不到導向頁面，請重新整理頁面。");
@@ -232,7 +101,7 @@ export default function SetupForm({
     }
   }
 
-  const busy = submitting || Boolean(redirectTarget) || returningToLine;
+  const busy = submitting || Boolean(redirectTarget);
 
   return (
     <form
@@ -375,13 +244,7 @@ export default function SetupForm({
         type="submit"
         className={styles.submitButton}
         busy={busy}
-        busyText={
-          returningToLine
-            ? "已儲存，正在返回 LINE 聊天室…"
-            : redirectTarget
-              ? "已儲存，正在重新整理…"
-              : "處理中…"
-        }
+        busyText={redirectTarget ? "已儲存，正在前往下一步…" : "處理中…"}
       >
         {onboarding ? "完成開通" : "儲存開通資料"}
       </BusyButton>

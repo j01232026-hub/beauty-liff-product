@@ -692,8 +692,18 @@ export default function OnboardFlow({
             )}
             {verificationCode && (
               <div className={styles.verifyBox}>
-                <p className={styles.verifyLabel}>
-                  已自動預填到官方帳號對話框的驗證碼
+                <p className={styles.verifyActionCallout}>
+                  請按下方按鈕驗證，並將預填驗證碼送出
+                  <svg
+                    className={styles.verifySendIcon}
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="currentColor"
+                      d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"
+                    />
+                  </svg>
                 </p>
                 <p className={styles.verifyCode}>{verificationCode.code}</p>
                 <p className={styles.verifyHint}>

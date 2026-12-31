@@ -35,6 +35,8 @@ import {
 import { normalizeProductMode, PRODUCT_MODE_OPTIONS } from "@/lib/products";
 import type { SettingsFormState } from "./form-state";
 
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 const MIGRATION_HINT =
   "資料庫尚未套用最新 migration（缺少店家設定欄位），請先執行 supabase/migrations/20261220_0003_shop_theme.sql、supabase/migrations/20261221_0009_topup_plans.sql、supabase/migrations/20261221_0011_notifications.sql、supabase/migrations/20261221_0012_return_list.sql、supabase/migrations/20261221_0013_peak_deposit.sql、supabase/migrations/20261221_0019_peak_payment_rules.sql、supabase/migrations/20261222_0020_header_background.sql、supabase/migrations/20261222_0021_shop_logo.sql、supabase/migrations/20261222_0024_line_login_and_notification_queue.sql、supabase/migrations/20261222_0025_products_inventory.sql、supabase/migrations/20261223_0029_customer_notify_prefs.sql 與 supabase/migrations/20261223_0030_line_connection.sql。";
 
@@ -75,6 +77,7 @@ export async function updateShopSettingsAction(
   if (!(await isAdminAuthenticated())) {
     redirect("/admin/login");
   }
+  const onboardingFlow = formData.get("onboarding_flow") === "1";
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -88,7 +91,7 @@ export async function updateShopSettingsAction(
   const { data: shop, error: shopError } = await supabase
     .from("shops")
     .select(
-      "id, theme_color, accent_color, background_color, category_colors, logo_url, logo_source, logo_builtin, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
+      "id, open_time, close_time, closed_weekdays, theme_color, accent_color, background_color, category_colors, logo_url, logo_source, logo_builtin, header_bg_enabled, header_bg_source, header_bg_builtin, header_bg_image_url",
     )
     .eq("id", adminSettings.id)
     .maybeSingle();
@@ -111,6 +114,9 @@ export async function updateShopSettingsAction(
 
   const existingShop = shop as {
     id: string;
+    open_time: string | null;
+    close_time: string | null;
+    closed_weekdays: number[] | null;
     theme_color: string | null;
     accent_color: string | null;
     background_color: string | null;
@@ -385,9 +391,44 @@ export async function updateShopSettingsAction(
   const urlError = validateUrl(messengerUrl, "Messenger 連結");
   if (urlError) return { error: urlError };
 
+  const hasHoursFields = formData.get("hours_fields") === "1";
+  const rawOpenTime = text(formData, "open_time");
+  const rawCloseTime = text(formData, "close_time");
+  let nextOpenTime = (existingShop.open_time ?? "").slice(0, 5) || "10:00";
+  let nextCloseTime = (existingShop.close_time ?? "").slice(0, 5) || "20:00";
+  if (hasHoursFields || rawOpenTime || rawCloseTime) {
+    if (!TIME_PATTERN.test(rawOpenTime) || !TIME_PATTERN.test(rawCloseTime)) {
+      return { error: "營業時間格式需為 HH:MM。" };
+    }
+    if (rawOpenTime >= rawCloseTime) {
+      return { error: "結束營業時間需晚於開始營業時間。" };
+    }
+    nextOpenTime = rawOpenTime;
+    nextCloseTime = rawCloseTime;
+  }
+  let nextClosedWeekdays = Array.isArray(existingShop.closed_weekdays)
+    ? existingShop.closed_weekdays
+        .map((day) => Number(day))
+        .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+        .sort((a, b) => a - b)
+    : [];
+  if (hasHoursFields) {
+    nextClosedWeekdays = Array.from(
+      new Set(
+        formData
+          .getAll("closed_weekdays")
+          .map((value) => Number(String(value)))
+          .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6),
+      ),
+    ).sort((a, b) => a - b);
+  }
+
   const { error: updateError } = await supabase
     .from("shops")
     .update({
+      open_time: nextOpenTime,
+      close_time: nextCloseTime,
+      closed_weekdays: nextClosedWeekdays,
       theme_color: normalizedPrimary,
       accent_color: normalizedSecondary,
       background_color: normalizedBackground,
@@ -501,6 +542,23 @@ export async function updateShopSettingsAction(
   revalidatePath("/admin");
   revalidatePath("/");
   revalidatePath("/", "layout");
+
+  if (onboardingFlow) {
+    console.info(
+      "[admin/settings] onboarding completed",
+      JSON.stringify({
+        event: "onboarding_settings_completed",
+        shopId: shop.id,
+        result: "ok",
+      }),
+    );
+    const completedQuery = new URLSearchParams({
+      completed: "1",
+      onboarding: "1",
+      t: String(Date.now()),
+    });
+    redirect(`/admin/settings?${completedQuery.toString()}`);
+  }
 
   const noticeText =
     autoRichMenuStatus === "applied"

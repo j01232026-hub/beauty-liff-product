@@ -111,6 +111,106 @@
   border: 1px solid #efd3cf;
 }
 
+.completionCard {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-radius: 20px;
+  padding: 36px 22px 30px;
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--brand) 8%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.completionBrand {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.28em;
+  color: var(--color-cocoa-soft);
+}
+
+.completionTitle {
+  margin: 4px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--color-cocoa);
+  line-height: 1.4;
+}
+
+.completionShopName {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-cocoa-soft);
+}
+
+.completionText {
+  margin: 8px auto 0;
+  max-width: 420px;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--color-cocoa-soft);
+}
+
+.completionActions {
+  margin-top: 16px;
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.returnLineButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.returnLineButton:hover {
+  background: var(--brand-hover);
+}
+
+.stayAdminLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  color: var(--color-cocoa);
+  background: transparent;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.stayAdminLink:hover {
+  background: var(--glass-bg-hover);
+}
+
+.completionMissing {
+  color: #8f4038;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .form {
   display: flex;
   flex-direction: column;

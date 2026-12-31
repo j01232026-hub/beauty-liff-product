@@ -327,12 +327,21 @@
   gap: 9px;
 }
 
-.verifyLabel {
+.verifyActionCallout {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
   color: var(--color-cocoa);
-  line-height: 1.5;
+  line-height: 1.55;
+}
+
+.verifySendIcon {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  vertical-align: -5px;
+  color: #2b7fff;
 }
 
 .verifyCode {
