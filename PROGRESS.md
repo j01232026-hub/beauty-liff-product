@@ -1598,6 +1598,38 @@
 - **檢查**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過。
 - **部署**：功能 commit `df7cfd2` 已推送 GitHub main，Vercel 部署完成；正式站以暫存測試店（測後清除、真實店家資料不變）驗證 `/onboard` 顯示單一大按鈕「加入好友並驗證」、備援驗證碼自動預填 href `https://line.me/R/oaMessage/@…/?<驗證碼>`、無複製與手動重新檢查入口。
 
+### M101 美業通 mini 速度優化（圖片 WebP、查詢平行精簡、首頁 JS 拆包）
+- **需求**：圖片自動壓縮（後台上傳 logo／banner／作品／商品圖自動轉 WebP 並依顯示尺寸縮圖；既有舊圖批次轉 WebP 更新引用、轉換前備份清單、失敗列出不靜默跳過；客人端圖片加寬高、首頁下方延遲載入、首屏優先載入）；查詢平行化（首頁 home-data 與客人端主要頁面平行查詢、只查畫面欄位、合併重複查詢、不加延遲快取）；JS 拆包（首頁只載首頁 JS、後台平台編輯器拆開、列出首頁最大五個模組與處理方式）。多店隔離；build／lint／tsc、commit push、PROGRESS。
+- **修正內容**：
+  - **圖片自動壓縮（後台上傳）**：
+    - 新增 `src/lib/image-optimization.ts`：`optimizeImageToWebp()` 使用 `sharp`（加入正式依賴）自動 rotate 去除 EXIF、依 `maxWidth/maxHeight` 縮圖（不放大）、輸出 WebP（品質 82～84、2MB 上限），不儲存原圖大檔。
+    - 拆出 server-only 上傳模組避免 sharp 進入 client bundle：`product-images-server.ts`、`header-background-server.ts`、`service-images-server.ts`、`shop-logo-server.ts`；`products.ts`／`header-background.ts`／`service-images.ts`／`shop-logo.ts` 保留 client-safe 常數與工具。
+    - 規格：Logo 最長邊 600px、Banner 1500×375（4:1 cover）、作品圖最寬 1200px（回傳實際寬高寫入 DB）、商品圖 1200×1200、分類／服務主圖 1200×1200；檔名一律 `.webp`、`Content-Type: image/webp`。
+    - 後台 5 個前端壓縮器（`portfolio/image-utils.ts`、`portfolio-edit-form.tsx`、`portfolio-manager.tsx`、`shop-logo-field.tsx`、`service-image-field.tsx`、`header-background-field.tsx`、`products/product-form.tsx`）改輸出 WebP，文案由 JPEG 改 WebP。
+  - **既有舊圖批次轉換**：新增 `scripts/convert-images-to-webp.mjs`，強制 `--shop-id` 只處理本店；掃描 `shops`（自訂 logo／banner）、`service_categories`、`services`、`products`、`portfolio_items`（images 陣列與封面），Storage 路徑必須以 `${shopId}/` 開頭才處理（跨店路徑列入 skipped 不動），`.webp` 略過。轉換前先寫 manifest 備份清單，逐張轉檔上傳新 WebP（原檔保留不刪）、更新 DB 引用；任何下載／轉檔／上傳／DB 更新失敗完整列在 `manifest.failures` 並以 exit 1 結束（不靜默跳過）；WebP 若比原檔大自動逐步降品質（最低 55）確保真的變小。正式店家經使用者同意已執行：備份清單 `.screenshots/m101/backup-manifest-real-shop.json`，14 張舊 JPG（5 分類＋9 作品）→ WebP、更新 12 列、0 失敗，合計 2763KB → 1463KB（-47%），原始 JPG 保留。內建 Logo（20 張 PNG→256px WebP）與 Banner（4 張 JPG→1500×375 WebP）亦批次轉換並更新 `shop-logo.ts`／`header-background.ts` 引用，合計 9.4MB → 341KB。
+  - **客人端圖片尺寸與載入**：`home-wall.tsx` 首屏前 6 張卡片 eager＋`fetchPriority="high"`、其餘 lazy＋async，作品圖保留 width/height 與 aspectRatio、商品圖補 1200×1200；`customer-frame.tsx` Logo 44×44 eager/high、Banner 1500×375；products 列表／詳情、services 目錄縮圖／分類圖、services item 主圖、me 背景／頭像、customer-avatar、services 分類頁縮圖皆補 width/height 與 eager/lazy 設定。
+  - **查詢平行化與欄位精簡（不加新快取，移除客人端資料 stale TTL）**：
+    - 新增 `loadPublishedPortfolioForWall()`（`portfolio.ts`）：首頁作品牆／篩選／收藏只查 `id, title, image_url, width, height, tags, service_id, category_id, feature, price_override`，不撈 description 與 images 全陣列；`home-data`、`home-portfolio`、`me-center` 收藏改用此查詢（收藏只查 `.in("id", favoriteIds)`）。
+    - `loadCatalogRows(..., { mode: "display" })`：首頁／服務目錄只查計價與顯示欄位，不撈描述／術後照護長文；`home-data`、`home-portfolio`、`services-catalog`、`me-center` 使用。
+    - `loadPublicProducts()` 改直接查 `PUBLIC_PRODUCT_SELECT` 公開欄位並在 DB 過濾 `is_active=true`，不撈成本／售出數／店家 id 等內部欄位；`/api/products/[id]` 同改公開欄位。
+    - 平行化：root layout 的 `getCurrentCustomer` 與 `getCurrentShopLineLoginConfig` 改 Promise.all；`/api/me`、`/api/me-center`、`/api/wallet`（含 wallet balances／ledger／entitlements）改 Promise.all；`/api/home-me` 管理入口查詢與 `customer_favorites` 查詢平行化。
+    - 即時性：home-data／services／products／me／my-bookings 的 `maxAgeMs` 由 15～30 秒改 0，每次進頁立即重抓最新資料；未新增任何伺服器延遲快取。
+  - **JS 拆包**：`customer-frame.tsx` 底部導覽所有 `Link` 改 `prefetch={false}`、標頭會員連結同改，移除自動背景 `prefetchAdjacentPages`（保留 pointerEnter 的 `prefetchPageData` 意圖預取）；首頁不再被 Next Link prefetch 帶入 6 個其他客人端頁面 chunk（好物推薦／服務價目／我的預約／會員中心等），後台、平台、編輯器仍為各自 route chunk，首頁不載入。首頁 JS 696KB（14 scripts）→ 517KB（8 scripts，-179KB／-25.7%）。
+- **修改檔案**：`package.json`、`package-lock.json`、`scripts/convert-images-to-webp.mjs`、`src/lib/image-optimization.ts`、`src/lib/product-images-server.ts`、`src/lib/products.ts`、`src/lib/header-background-server.ts`、`src/lib/header-background.ts`、`src/lib/service-images-server.ts`、`src/lib/service-images.ts`、`src/lib/shop-logo-server.ts`、`src/lib/shop-logo.ts`、`src/lib/portfolio.ts`、`src/lib/customer-catalog.ts`、`src/app/api/home-data/route.ts`、`home-portfolio/route.ts`、`services-catalog/route.ts`、`products/[id]/route.ts`、`me/route.ts`、`me-center/route.ts`、`wallet/route.ts`、`home-me/route.ts`、`src/app/layout.tsx`、`src/app/home-client.tsx`、`home-wall.tsx`、`home-client.tsx`、`src/app/products/page.tsx`、`products/[id]/page.tsx`、`services/services-catalog-client.tsx`、`services/item/[id]/page.tsx`、`services/[categoryId]/page.tsx`、`me/me-client.tsx`、`my-bookings/bookings-entry.tsx`、`my-bookings/my-bookings-client.tsx`、`components/customer-frame.tsx`、`app/customer-avatar.tsx`、後台上傳相關元件／actions、`public/logos/*/*.webp`、`public/banners/*.webp`、`PROGRESS.md`。**無新增 migration**。
+- **優化前後對照（本機 production build，店家 `1a3c62ea-7162-481c-b3e7-b8439467351f`；手機模擬 Playwright iPhone 390×844、Fast 3G 150ms RTT、冷快取；量測檔 `.screenshots/m101/`）**：
+  - `home-data` 耗時：同 DB 狀態新舊伺服器交替各 9 次中位數 **174ms → 163ms（-11ms／-6.3%）**；回應欄位精簡（不撈描述／內部欄位），未加延遲快取。
+  - 首頁圖片總大小：**2361KB → 991KB（-1370KB／-58.0%）**，9 張圖全部 WebP（Logo 572KB→16KB、Banner 56KB→19KB、作品圖合計 1733KB→956KB）。
+  - 首頁 JS 大小：**696KB／14 scripts → 517KB／8 scripts（-179KB／-25.7%）**；首頁最大五個模組與處理方式見 `.screenshots/m101/bundle-analysis.json`（React DOM 229KB、Next App Router bootstrap 132KB、Next client router 42KB 為框架核心不可再拆；首頁互動 chunk 36KB 只屬 `/`；root providers 33KB 只留必要登入／載入；管理後台、平台、編輯器不載入首頁）。
+  - 手機實測開頁時間：**load 13965ms → 7802ms（-44.1%）**、**LCP 9400ms → 4972ms（-47.1%）**、作品牆可見 **2318ms → 1800ms（-22.3%）**。
+  - 內建靜態圖片：Logo＋Banner 共 24 檔 **9.4MB → 341KB**。
+- **截圖**：
+  - 首頁正常顯示（手機 390×844，Logo／Banner／作品圖皆正常無破圖）：`.screenshots/m101/m101-homepage-after.png`。
+  - 後台上傳 Logo 自動壓縮結果（狀態顯示「目前使用：自己上傳的 Logo」、WebP 文案、預覽與儲存後 DB `logo_url` 為 `.webp`）：`.screenshots/m101/m101-admin-upload-logo-webp.png`。
+- **多店隔離與批次驗證**：
+  - 暫存店 A（Logo／Banner／分類／作品／商品舊 JPG＋1 張故意損壞檔）與 B（分類／作品舊 JPG）測試 `scripts/convert-images-to-webp.mjs --shop-id=A`：A 成功轉換 6 張、壞圖列於 `manifest.failures`（exit 1）、備份清單於轉換前寫入且全部屬於 A；A DB 引用更新為 `.webp`、封面與尺寸更新、原檔保留；B 店家資料、分類、作品、Storage 檔名與原圖位元組完全未變；測後暫存資料與檔案清除、真實店家前後一致 `REAL_SHOPS_UNCHANGED`。腳本強制 `--shop-id`，僅處理 `${shopId}/` 前綴路徑，跨店 URL 列 skipped 不動。
+  - 正式店轉換僅處理該店，14 張舊圖備份清單 `.screenshots/m101/backup-manifest-real-shop.json`，0 失敗。
+- **檢查／部署**：`npm run lint`、`npx tsc --noEmit`、`npm run build` 通過；功能 commit `c764014` 已推送 GitHub main，Vercel 部署完成；正式站實測首頁 8 scripts／JS 517KB、9 張圖全部 WebP／991KB、無管理後台 JS 文案載入。
+
 ## Migration 清單（最新）
 - `supabase/migrations/20261221_0014_waitlist.sql`：候補表、店家候補期限、通知類型與示範種子。
 - `supabase/migrations/20261221_0015_waitlist_fixed_slot.sql`：候補固定時段欄位、舊資料回填與原始釋出區間欄位（可重複執行）。
@@ -1619,6 +1651,7 @@
 - `supabase/migrations/20261229_0031_platform_onboarding.sql`：平台開通層——`shops` 新增 `line_channel_secret_enc`、`line_liff_id_enc`、`owner_email`、`owner_line_user_id`、`owner_line_name`、`setup_completed`（預設 true，舊店家回填 true）、`onboarding_status`（預設 active）、`onboarded_at`；新增 `shop_activation_keys`（只存 key_hash、status issued/used/revoked/expired、7 天到期、使用紀錄，`shop_id` cascade、RLS）與 `shop_admins`（店主 LINE 管理員，unique(shop_id,line_user_id)、`shop_id` cascade、RLS）；可重複執行；**待套用**。
 
 ## 目前狀態
+- M101 美業通 mini 速度優化：後台上傳 Logo／Banner／作品／商品圖自動轉 WebP（Logo 600px、Banner 1500×375、作品 1200px、商品 1200×1200，不存原圖）；既有舊圖批次轉 WebP（`scripts/convert-images-to-webp.mjs` 強制 `--shop-id`、轉換前備份清單、失敗列出、原檔保留；正式店 14 張舊圖 2763KB→1463KB、0 失敗，內建 Logo／Banner 24 檔 9.4MB→341KB）；客人端圖片補寬高、首頁首屏 eager/high＋下方 lazy；查詢平行化與欄位精簡（home-data／home-portfolio／services-catalog／products／me／me-center／wallet／home-me／layout），不加延遲快取並移除客人端資料 stale TTL；首頁關閉 Link prefetch 與背景 prefetch，只載首頁 JS（696KB／14→517KB／8，-25.7%）；本機手機 Fast3G load 13965→7802ms（-44%）、LCP 9400→4972ms（-47%）、首頁圖片 2361→991KB（-58%）、home-data 交替 9 次中位數 174→163ms；截圖 `.screenshots/m101/`、備份清單與 bundle 分析同目錄；build／lint／tsc 通過；無新增 migration；commit `c764014` 已推送 GitHub main，Vercel 部署完成並驗證正式站首頁 8 scripts／517KB、9 張圖 WebP／991KB。
 - M100 開通好友驗證簡化：LINE 登入後自動查連結該店的官帳好友狀態；已是好友直接自動完成開通並進 `/admin/setup` 填資料，不顯示驗證步驟；不是好友只顯示單一大按鈕「加入好友並驗證」與大字說明，開啟官帳加入後回頁以 focus／pageshow／visibilitychange＋每 4 秒自動重查，通過自動進填資料；查不到好友狀態才走備援，按鈕開官帳對話框並自動預填驗證碼，使用者只要按送出，webhook 驗證後回頁自動解鎖，不需手動重新檢查；移除分開的加入好友與驗證好友入口；多店隔離沿用每店 session／Channel Secret／`?shop=` webhook；本機 production build＋mock LINE＋Playwright 7/7 PASS，截圖 `.screenshots/m100/`，build／lint／tsc 通過；無新增 migration；功能 commit `df7cfd2` 已推送 GitHub main，Vercel 部署完成，正式站已驗證新版單一按鈕與預填驗證碼 UI。
 - M99 開通改專屬簽章連結（拿掉金鑰）：開通／店主重新綁定改寄含簽章 token 的專屬連結（payload 含 shopId、7 天到期、kind；HMAC-SHA256 簽章＋DB `shop_activation_keys.key_hash=sha256(token)`），郵件只放連結、不含金鑰；`/onboard` 不出現金鑰輸入欄，改用連結驗證（無效／過期／已使用／已重發作廢皆顯示清楚提示請聯絡平台重發、不跳別店後台），LINE 登入也驗證連結屬於該店；平台卡片「重新產生金鑰」改「重新發送開通信」，立即作廢舊連結；好友驗證流程未改；本機 production build＋mock LINE＋Playwright 11/11 PASS，截圖 `.screenshots/m99/`，build／lint／tsc 通過；無新增 migration；commit `2a390b0` 已推送 GitHub main 並由 Vercel 自動部署，正式站已顯示新連結失效提示與「重新發送開通信」按鈕。
 - M98 平台開通完成頁調整：建立店家後不再立即寄出開通信，完成頁先只顯示 Webhook 三態（「Webhook 已完成」／「差一步：請開 Use webhook 開關」大字＋重新檢查／失敗原因＋重新設定）；Webhook 完成後才顯示「發送開通信」區塊（收件人、主旨、金鑰、登入連結與「寄出開通信」按鈕），按下才由 `sendOnboardingActivationEmailAction()` 驗證平台登入與有效金鑰後寄信；金鑰產生、好友驗證、開通流程未改；本機 production build＋mock LINE＋Playwright 4/4 PASS，截圖 `.screenshots/m98/`，build／lint／tsc 通過；無新增 migration；commit `681bba4` 已推送 GitHub main 並由 Vercel 自動部署，正式站表單已顯示新版順序文案。
