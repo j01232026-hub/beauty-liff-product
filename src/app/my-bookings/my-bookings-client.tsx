@@ -165,7 +165,7 @@ export default function MyBookingsClient({
           ? await fetchJsonWithCache<LookupBookingsResult>(
               CLIENT_CACHE_KEYS.myBookings,
               "/api/my-bookings",
-              { maxAgeMs: 15_000, force: options?.force },
+              { maxAgeMs: 0, force: options?.force },
             )
           : await lookupMyBookingsAction(queryPhone);
       } catch {

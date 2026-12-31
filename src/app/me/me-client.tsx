@@ -199,6 +199,11 @@ function HeroBackground({
         className={styles.heroBg}
         src={imageUrl}
         alt=""
+        width={1500}
+        height={375}
+        loading="eager"
+        fetchPriority="high"
+        decoding="async"
         aria-hidden="true"
         onError={() => setFailedUrl(imageUrl)}
       />
@@ -378,7 +383,7 @@ export default function MeClient() {
         fetchJsonWithCache<MePayload>(
           CLIENT_CACHE_KEYS.meCenter,
           "/api/me-center",
-          { maxAgeMs: 15_000, force: reloadKey > 0 },
+          { maxAgeMs: 0, force: reloadKey > 0 },
         ),
       )
       .then((data) => {
@@ -436,7 +441,7 @@ export default function MeClient() {
       const data = await fetchJsonWithCache<MePayload>(
         CLIENT_CACHE_KEYS.meCenter,
         "/api/me-center",
-        { maxAgeMs: 15_000, force: true },
+        { maxAgeMs: 0, force: true },
       );
       if (data) setPayload(data);
     } catch {
@@ -628,6 +633,9 @@ export default function MeClient() {
                   <img
                     src={customer.linePictureUrl}
                     alt={`${customer.name} 的頭像`}
+                    width={80}
+                    height={80}
+                    decoding="async"
                     onError={() => setAvatarFailedUrl(customer.linePictureUrl)}
                   />
                 ) : (

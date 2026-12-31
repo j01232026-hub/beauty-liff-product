@@ -116,6 +116,11 @@ export default async function CustomerServiceItemPage({
             <img
               src={service.image_url}
               alt={service.name}
+              width={1200}
+              height={900}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
               className={styles.detailHeroImage}
             />
           ) : (

@@ -143,6 +143,10 @@ export default function ProductDetailPage() {
               <img
                 src={product.imageUrl}
                 alt={product.name}
+                width={1200}
+                height={1200}
+                loading="eager"
+                fetchPriority="high"
                 className={styles.image}
                 decoding="async"
               />

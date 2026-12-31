@@ -65,7 +65,7 @@ async function loadImage(file: File): Promise<LoadedImage> {
   }
 }
 
-// 沿用服務主圖前端壓縮：保持比例縮到最長邊 600px、重新編碼 JPEG（去除 EXIF／GPS）、2MB 以內
+// 前端先縮到最長邊 600px、重新編碼 WebP（去除 EXIF／GPS）、2MB 以內
 async function compressLogo(file: File): Promise<Blob> {
   const loaded = await loadImage(file);
   try {
@@ -78,7 +78,7 @@ async function compressLogo(file: File): Promise<Blob> {
     );
     let canvasWidth = Math.max(1, Math.round(loaded.width * scale));
     let canvasHeight = Math.max(1, Math.round(loaded.height * scale));
-    let quality = 0.9;
+    let quality = 0.84;
     let blob: Blob | null = null;
 
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -93,7 +93,7 @@ async function compressLogo(file: File): Promise<Blob> {
       context.drawImage(loaded.source, 0, 0, canvasWidth, canvasHeight);
 
       blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob(resolve, "image/jpeg", quality);
+        canvas.toBlob(resolve, "image/webp", quality);
       });
       if (!blob) throw new Error("圖片壓縮失敗，請重新選擇。");
       if (blob.size <= MAX_BYTES) break;
@@ -251,7 +251,7 @@ export default function ShopLogoField({
       const formData = new FormData();
       formData.append(
         "file",
-        new File([compressed], "shop-logo.jpg", { type: "image/jpeg" }),
+        new File([compressed], "shop-logo.webp", { type: "image/webp" }),
       );
       const result = await uploadShopLogoAction(formData);
       if (!result.ok) throw new Error(result.error);
@@ -433,7 +433,7 @@ export default function ShopLogoField({
         </div>
         <p className={styles.specHint}>
           建議正方形 1:1（至少 200×200）；上傳後自動壓縮為最長邊 600px
-          的 JPEG、2MB 以內並去除 EXIF／GPS。
+          的 WebP、2MB 以內並去除 EXIF／GPS。
         </p>
         <p className={styles.choiceNote}>
           上傳自己的 Logo 與選擇內建設計二選一，後選的會覆蓋先前設定；移除後回到店名首字色塊。

@@ -50,6 +50,9 @@ export type PublicService = {
 const CATEGORY_BASE_SELECT = "id, parent_id, name, sort_order";
 const SERVICE_BASE_SELECT =
   "id, category_id, name, description, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable, consult_first, aftercare_text, sort_order";
+// 首頁作品牆與服務價目只需要顯示／計價欄位，不撈長文描述與術後照護
+const SERVICE_DISPLAY_SELECT =
+  "id, category_id, name, price_type, price, price_male, price_max, trial_price, duration_minutes, is_bookable, consult_first";
 const MISSING_IMAGE_COLUMN_CODES = new Set(["42703", "PGRST204"]);
 
 function isMissingImageColumnError(
@@ -63,10 +66,15 @@ function isMissingImageColumnError(
 export async function loadCatalogRows(
   supabase: SupabaseClient,
   shopId: string,
+  options?: { mode?: "full" | "display" },
 ): Promise<
   | { ok: true; categories: PublicCategory[]; services: PublicService[] }
   | { ok: false }
 > {
+  const displayOnly = options?.mode === "display";
+  const serviceBaseSelect = displayOnly
+    ? SERVICE_DISPLAY_SELECT
+    : SERVICE_BASE_SELECT;
   const fetchRows = (withImage: boolean) =>
     Promise.all([
       supabase
@@ -82,7 +90,7 @@ export async function loadCatalogRows(
         .order("created_at", { ascending: true }),
       supabase
         .from("services")
-        .select(withImage ? `${SERVICE_BASE_SELECT}, image_url` : SERVICE_BASE_SELECT)
+        .select(withImage ? `${serviceBaseSelect}, image_url` : serviceBaseSelect)
         .eq("shop_id", shopId)
         .eq("is_active", true)
         .eq("is_displayed", true)
@@ -114,6 +122,11 @@ export async function loadCatalogRows(
     (servicesResult.data ?? []) as unknown as Record<string, unknown>[]
   ).map((row) => ({
     ...(row as unknown as Omit<PublicService, "image_url">),
+    description:
+      typeof row.description === "string" ? row.description : null,
+    aftercare_text:
+      typeof row.aftercare_text === "string" ? row.aftercare_text : null,
+    sort_order: Number(row.sort_order) || 0,
     image_url: row.image_url ? String(row.image_url) : null,
   }));
 

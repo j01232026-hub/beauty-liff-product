@@ -5,7 +5,7 @@ import { getCurrentCustomer } from "@/lib/customer-session";
 import { buildPublicTree, loadCatalogRows } from "@/lib/customer-catalog";
 import { buildWallPortfolio, type WallPortfolio } from "@/lib/home-wall-data";
 import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
-import { loadPublishedPortfolio } from "@/lib/portfolio";
+import { loadPublishedPortfolioForWall } from "@/lib/portfolio";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -50,8 +50,8 @@ async function loadFavoritePortfolio(
 
   const favoriteIds = (favoriteRows as { item_id: string }[]).map((row) => row.item_id);
   const [rows, portfolioItems] = await Promise.all([
-    loadCatalogRows(supabase, shopId),
-    loadPublishedPortfolio(supabase, shopId, 500),
+    loadCatalogRows(supabase, shopId, { mode: "display" }),
+    loadPublishedPortfolioForWall(supabase, shopId, { ids: favoriteIds }),
   ]);
   if (!rows.ok) return [];
   const tree = buildPublicTree(rows.categories);
@@ -63,11 +63,11 @@ async function loadFavoritePortfolio(
 }
 
 export async function GET() {
-  const [shopSettings, customer] = await Promise.all([
+  const [shopSettings, customer, lineLogin] = await Promise.all([
     getShopSettingsCached(),
     getCurrentCustomer(),
+    getCurrentShopLineLoginConfig(),
   ]);
-  const lineLogin = await getCurrentShopLineLoginConfig();
   const shop = shopSettings ? buildCustomerHeaderShop(shopSettings) : null;
   const headers = { "Cache-Control": "private, no-store" };
   const base = {

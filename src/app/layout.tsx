@@ -232,10 +232,10 @@ async function AppShell({ children }: { children: React.ReactNode }) {
   // 後台與平台不使用客人 LINE 登入，也不應解析公開預設店家的 LIFF／會員狀態
   const customerLineLogin = isPlatformRoute || isAdminRoute
     ? null
-    : {
-        customer: await getCurrentCustomer(),
-        lineLogin: await getCurrentShopLineLoginConfig(),
-      };
+    : await Promise.all([
+        getCurrentCustomer(),
+        getCurrentShopLineLoginConfig(),
+      ]).then(([customer, lineLogin]) => ({ customer, lineLogin }));
 
   return (
     <GlobalLoadingProvider>

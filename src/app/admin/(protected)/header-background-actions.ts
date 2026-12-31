@@ -2,7 +2,7 @@
 
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
-import { uploadHeaderBackground } from "@/lib/header-background";
+import { uploadHeaderBackground } from "@/lib/header-background-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 export type HeaderBackgroundUploadResult =

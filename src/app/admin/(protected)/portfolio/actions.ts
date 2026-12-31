@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { optimizeImageToWebp } from "@/lib/image-optimization";
 import {
   PORTFOLIO_ALLOWED_TYPES,
   PORTFOLIO_BUCKET,
@@ -187,10 +188,33 @@ function revalidatePortfolio(itemId?: string) {
   if (itemId) revalidatePath(`/portfolio/${itemId}`);
 }
 
-function contentTypeForPortfolioExtension(extension: "jpg" | "png" | "webp"): string {
-  if (extension === "png") return "image/png";
-  if (extension === "webp") return "image/webp";
-  return "image/jpeg";
+async function optimizePortfolioUpload(bytes: Uint8Array): Promise<
+  | { ok: true; bytes: Uint8Array; width: number; height: number }
+  | { ok: false; error: string }
+> {
+  try {
+    const optimized = await optimizeImageToWebp(bytes, {
+      maxWidth: 1200,
+      quality: 82,
+    });
+    if (optimized.bytes.byteLength > PORTFOLIO_MAX_BYTES) {
+      return {
+        ok: false,
+        error: "作品照片壓縮後仍超過 2MB 上限，請改用較小的照片。",
+      };
+    }
+    return {
+      ok: true,
+      bytes: optimized.bytes,
+      width: optimized.width,
+      height: optimized.height,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: "作品照片自動壓縮成 WebP 失敗，請重新選擇圖片。",
+    };
+  }
 }
 
 async function removePortfolioPaths(
@@ -301,15 +325,15 @@ export async function uploadPortfolioImageAction(
     return { ok: false, error: "壓縮後的圖片超過 2MB 上限，請改用較小的照片。" };
   }
 
-  const width = Number(formData.get("width"));
-  const height = Number(formData.get("height"));
+  const formWidth = Number(formData.get("width"));
+  const formHeight = Number(formData.get("height"));
   if (
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    width <= 0 ||
-    height <= 0 ||
-    width > 20000 ||
-    height > 20000
+    !Number.isInteger(formWidth) ||
+    !Number.isInteger(formHeight) ||
+    formWidth <= 0 ||
+    formHeight <= 0 ||
+    formWidth > 20000 ||
+    formHeight > 20000
   ) {
     return { ok: false, error: "圖片尺寸資訊不正確，請重新上傳。" };
   }
@@ -323,12 +347,14 @@ export async function uploadPortfolioImageAction(
   if (!extension) {
     return { ok: false, error: "圖片檔案內容格式不正確，請重新選擇。" };
   }
-  const path = `${shopId}/${crypto.randomUUID()}.${extension}`;
+  const optimized = await optimizePortfolioUpload(bytes);
+  if (!optimized.ok) return { ok: false, error: optimized.error };
+  const path = `${shopId}/${crypto.randomUUID()}.webp`;
 
   const { error: uploadError } = await supabase.storage
     .from(PORTFOLIO_BUCKET)
-    .upload(path, bytes, {
-      contentType: contentTypeForPortfolioExtension(extension),
+    .upload(path, optimized.bytes, {
+      contentType: "image/webp",
       upsert: false,
       cacheControl: "31536000",
     });
@@ -344,8 +370,8 @@ export async function uploadPortfolioImageAction(
     .getPublicUrl(path);
   const image: PortfolioImage = {
     url: urlData.publicUrl,
-    width,
-    height,
+    width: optimized.width,
+    height: optimized.height,
   };
 
   const { data: inserted, error: insertError } = await supabase
@@ -354,8 +380,8 @@ export async function uploadPortfolioImageAction(
       shop_id: shopId,
       title: title || null,
       image_url: image.url,
-      width,
-      height,
+      width: optimized.width,
+      height: optimized.height,
       images: [image],
       cover_index: 0,
       tags: [],
@@ -424,15 +450,15 @@ export async function uploadPortfolioItemImageAction(
     };
   }
 
-  const width = Number(formData.get("width"));
-  const height = Number(formData.get("height"));
+  const formWidth = Number(formData.get("width"));
+  const formHeight = Number(formData.get("height"));
   if (
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    width <= 0 ||
-    height <= 0 ||
-    width > 20000 ||
-    height > 20000
+    !Number.isInteger(formWidth) ||
+    !Number.isInteger(formHeight) ||
+    formWidth <= 0 ||
+    formHeight <= 0 ||
+    formWidth > 20000 ||
+    formHeight > 20000
   ) {
     return { ok: false, error: "圖片尺寸資訊不正確，請重新上傳。" };
   }
@@ -442,11 +468,13 @@ export async function uploadPortfolioItemImageAction(
   if (!extension) {
     return { ok: false, error: "圖片檔案內容格式不正確，請重新選擇。" };
   }
-  const path = `${shopId}/${crypto.randomUUID()}.${extension}`;
+  const optimized = await optimizePortfolioUpload(bytes);
+  if (!optimized.ok) return { ok: false, error: optimized.error };
+  const path = `${shopId}/${crypto.randomUUID()}.webp`;
   const { error: uploadError } = await supabase.storage
     .from(PORTFOLIO_BUCKET)
-    .upload(path, bytes, {
-      contentType: contentTypeForPortfolioExtension(extension),
+    .upload(path, optimized.bytes, {
+      contentType: "image/webp",
       upsert: false,
       cacheControl: "31536000",
     });
@@ -462,8 +490,8 @@ export async function uploadPortfolioItemImageAction(
     .getPublicUrl(path);
   const image: PortfolioImage = {
     url: urlData.publicUrl,
-    width,
-    height,
+    width: optimized.width,
+    height: optimized.height,
   };
   const images = [...state.images, image];
   const coverIndex = clampCoverIndex(state.coverIndex, images.length);

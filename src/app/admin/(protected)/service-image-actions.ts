@@ -2,10 +2,8 @@
 
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
-import {
-  uploadServiceImageFile,
-  type ServiceImageUploadResult,
-} from "@/lib/service-images";
+import { uploadServiceImageFile } from "@/lib/service-images-server";
+import type { ServiceImageUploadResult } from "@/lib/service-images";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 async function getShopId(): Promise<string | null> {

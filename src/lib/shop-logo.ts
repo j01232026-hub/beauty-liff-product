@@ -6,7 +6,6 @@ import {
 import {
   deleteServiceImageByUrl,
   isServiceImagePublicUrl,
-  uploadServiceImageFile,
 } from "./service-images";
 import type { ThemeColors } from "./theme";
 
@@ -49,11 +48,11 @@ export const LOGO_PALETTES: LogoPaletteDefinition[] = [
 ];
 
 export const LOGO_PATTERNS: LogoPatternDefinition[] = [
-  { id: "lotus", file: "logo1-lotus.png", label: "蓮花" },
-  { id: "profile", file: "logo2-profile.png", label: "側臉" },
-  { id: "lashes", file: "logo3-lashes.png", label: "眉眼" },
-  { id: "camellia", file: "logo4-camellia.png", label: "山茶花" },
-  { id: "butterfly", file: "logo5-butterfly.png", label: "蝴蝶" },
+  { id: "lotus", file: "logo1-lotus.webp", label: "蓮花" },
+  { id: "profile", file: "logo2-profile.webp", label: "側臉" },
+  { id: "lashes", file: "logo3-lashes.webp", label: "眉眼" },
+  { id: "camellia", file: "logo4-camellia.webp", label: "山茶花" },
+  { id: "butterfly", file: "logo5-butterfly.webp", label: "蝴蝶" },
 ];
 
 export const BUILTIN_LOGOS: BuiltinLogoDefinition[] = LOGO_PALETTES.flatMap(
@@ -179,20 +178,6 @@ export function resolveShopLogoUrl(input: {
 export type ShopLogoUploadResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
-
-// 沿用服務主圖上傳：同一 Storage bucket、2MB 上限、JPEG/PNG/WebP 魔術位元組驗證
-export async function uploadShopLogoFile(
-  supabase: SupabaseClient,
-  shopId: string,
-  file: File,
-): Promise<ShopLogoUploadResult> {
-  const result = await uploadServiceImageFile(supabase, shopId, file);
-  if (result.ok) return result;
-  const message = result.error.includes("上傳主圖失敗")
-    ? "上傳 Logo 失敗，請確認已執行服務主圖 migration 與 Storage bucket 設定。"
-    : result.error;
-  return { ok: false, error: message };
-}
 
 export function isShopLogoPublicUrl(value: string): boolean {
   return isServiceImagePublicUrl(value);

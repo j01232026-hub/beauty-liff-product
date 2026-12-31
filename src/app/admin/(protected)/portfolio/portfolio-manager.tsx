@@ -137,7 +137,7 @@ export default function PortfolioManager({
         const formData = new FormData();
         formData.append(
           "file",
-          new File([compressed.blob], "portfolio.jpg", { type: "image/jpeg" }),
+          new File([compressed.blob], "portfolio.webp", { type: "image/webp" }),
         );
         formData.append(
           "title",

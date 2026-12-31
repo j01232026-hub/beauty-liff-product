@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import {
   isMissingProductsError,
   mapProductRow,
+  PUBLIC_PRODUCT_SELECT,
   toPublicProduct,
 } from "@/lib/products";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
@@ -33,9 +34,7 @@ export async function GET(
 
   const { data, error } = await supabase
     .from("products")
-    .select(
-      "id, shop_id, name, price, cost, image_url, description, stock_quantity, low_stock_threshold, is_active, sort_order, sold_count, is_demo, created_at, updated_at",
-    )
+    .select(PUBLIC_PRODUCT_SELECT)
     .eq("id", id)
     .eq("shop_id", shop.id)
     .eq("is_active", true)

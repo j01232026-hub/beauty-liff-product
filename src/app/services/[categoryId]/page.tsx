@@ -46,7 +46,10 @@ function ServiceList({
                   <img
                     src={service.image_url}
                     alt=""
+                    width={160}
+                    height={160}
                     loading="lazy"
+                    decoding="async"
                     className={styles.serviceThumbImage}
                   />
                 ) : (

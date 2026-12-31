@@ -525,6 +525,12 @@ export default function HomeWall({
     return { left, right };
   }, [items]);
 
+  // 首屏卡片圖片優先載入（eager + high），下方卡片才延遲載入
+  const priorityKeys = useMemo(
+    () => new Set(items.slice(0, 6).map((item) => item.key)),
+    [items],
+  );
+
   const handleSelectCategory = (categoryId: string) => {
     setActiveCategory(categoryId);
     setActiveTag(null);
@@ -622,7 +628,12 @@ export default function HomeWall({
                         alt={work.title || "作品照片"}
                         width={work.width}
                         height={work.height}
-                        loading="lazy"
+                        loading={
+                          priorityKeys.has(item.key) ? "eager" : "lazy"
+                        }
+                        fetchPriority={
+                          priorityKeys.has(item.key) ? "high" : undefined
+                        }
                         decoding="async"
                         className={styles.portfolioImage}
                         style={{
@@ -732,7 +743,14 @@ export default function HomeWall({
                           <img
                             src={product.imageUrl}
                             alt={product.name}
-                            loading="lazy"
+                            width={1200}
+                            height={1200}
+                            loading={
+                              priorityKeys.has(item.key) ? "eager" : "lazy"
+                            }
+                            fetchPriority={
+                              priorityKeys.has(item.key) ? "high" : undefined
+                            }
                             decoding="async"
                             className={styles.productImage}
                           />

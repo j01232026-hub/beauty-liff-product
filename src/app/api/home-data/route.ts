@@ -14,7 +14,7 @@ import {
   type WallShop,
 } from "@/lib/home-wall-data";
 import { buildCustomerHeaderShop } from "@/lib/customer-header";
-import { loadPublishedPortfolio } from "@/lib/portfolio";
+import { loadPublishedPortfolioForWall } from "@/lib/portfolio";
 import { loadPublicProducts } from "@/lib/products";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -31,8 +31,8 @@ export async function GET() {
   }
 
   const [rows, allPortfolioItems, products] = await Promise.all([
-    loadCatalogRows(supabase, shopSettings.id),
-    loadPublishedPortfolio(supabase, shopSettings.id, 500),
+    loadCatalogRows(supabase, shopSettings.id, { mode: "display" }),
+    loadPublishedPortfolioForWall(supabase, shopSettings.id, { limit: 500 }),
     shopSettings.productWallEnabled
       ? loadPublicProducts(supabase, shopSettings.id, shopSettings.productMode)
       : Promise.resolve([]),

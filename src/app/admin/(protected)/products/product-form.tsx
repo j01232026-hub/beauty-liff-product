@@ -121,7 +121,7 @@ async function encodeCrop(
     OUTPUT_MIN,
     Math.min(OUTPUT_MAX, Math.round(cropWidth / 4) * 4),
   );
-  let quality = 0.88;
+  let quality = 0.82;
   let blob: Blob | null = null;
   for (let attempt = 0; attempt < 12; attempt += 1) {
     const canvas = document.createElement("canvas");
@@ -143,7 +143,7 @@ async function encodeCrop(
       outputWidth,
     );
     blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", quality),
+      canvas.toBlob(resolve, "image/webp", quality),
     );
     if (!blob) throw new Error("圖片壓縮失敗，請重新選擇。");
     if (blob.size <= MAX_BYTES) break;
@@ -325,7 +325,7 @@ export default function ProductForm({
       const formData = new FormData();
       formData.append(
         "file",
-        new File([blob], "product.jpg", { type: "image/jpeg" }),
+        new File([blob], "product.webp", { type: "image/webp" }),
       );
       const result = await uploadProductImageAction(formData);
       if (!result.ok) throw new Error(result.error);

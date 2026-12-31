@@ -196,6 +196,68 @@ export async function loadPublishedPortfolio(
   return (result.data as unknown as PortfolioRow[]).map(mapPortfolioRow);
 }
 
+const PORTFOLIO_WALL_SELECT =
+  "id, title, image_url, width, height, tags, service_id, category_id";
+const PORTFOLIO_WALL_SELECT_EXTENDED = `${PORTFOLIO_WALL_SELECT}, feature, price_override`;
+
+function mapWallPortfolioRow(
+  row: Omit<PortfolioRow, "description" | "images" | "cover_index" | "staff_id">,
+): PublicPortfolioItem {
+  const image: PortfolioImage | null =
+    row.image_url && row.width > 0 && row.height > 0
+      ? { url: row.image_url, width: row.width, height: row.height }
+      : null;
+  return {
+    id: row.id,
+    title: row.title,
+    description: null,
+    feature: typeof row.feature === "string" ? row.feature : "",
+    priceOverride:
+      typeof row.price_override === "string" ? row.price_override : "",
+    imageUrl: image?.url ?? row.image_url,
+    width: image?.width ?? row.width,
+    height: image?.height ?? row.height,
+    images: image ? [image] : [],
+    coverIndex: 0,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    serviceId: row.service_id,
+    categoryId: row.category_id,
+    staffId: null,
+  };
+}
+
+// 首頁作品牆 / 篩選 / 我的收藏只需要封面與標籤欄位，不撈描述與整包圖片陣列
+export async function loadPublishedPortfolioForWall(
+  supabase: SupabaseClient,
+  shopId: string,
+  options?: { limit?: number; ids?: string[] },
+): Promise<PublicPortfolioItem[]> {
+  if (options?.ids && options.ids.length === 0) return [];
+  const fetchItems = (select: string) => {
+    let query = supabase
+      .from("portfolio_items")
+      .select(select)
+      .eq("shop_id", shopId)
+      .eq("consent", true)
+      .eq("is_published", true);
+    if (options?.ids) query = query.in("id", options.ids);
+    return query
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .limit(options?.limit ?? 500);
+  };
+
+  let result = await fetchItems(PORTFOLIO_WALL_SELECT_EXTENDED);
+  if (result.error && isMissingColumnError(result.error)) {
+    result = await fetchItems(PORTFOLIO_WALL_SELECT);
+  }
+  if (result.error || !result.data) return [];
+  return (result.data as unknown as Parameters<typeof mapWallPortfolioRow>[0][]).map(
+    mapWallPortfolioRow,
+  );
+}
+
 export type PublishedPortfolioPageOptions = {
   offset?: number;
   limit?: number;

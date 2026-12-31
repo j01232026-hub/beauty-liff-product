@@ -17,7 +17,9 @@ export default function CustomerAvatar({
         <img
           src={avatarUrl}
           alt={alt}
-          loading="lazy"
+          width={44}
+          height={44}
+          loading="eager"
           decoding="async"
           className={styles.customerAvatarPhoto}
         />

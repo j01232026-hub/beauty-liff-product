@@ -51,7 +51,7 @@ async function loadImage(file: File): Promise<LoadedImage> {
   }
 }
 
-// 前端壓縮：寬度上限 1200px 並保留比例，輸出 JPEG；超過 2MB 時逐步降低品質與尺寸
+// 前端壓縮：寬度上限 1200px 並保留比例，輸出 WebP；超過 2MB 時逐步降低品質與尺寸
 export async function compressPortfolioImage(file: File): Promise<{
   blob: Blob;
   width: number;
@@ -65,7 +65,7 @@ export async function compressPortfolioImage(file: File): Promise<{
       1,
       Math.round((loaded.height * canvasWidth) / loaded.width),
     );
-    let quality = 0.85;
+    let quality = 0.82;
     let blob: Blob | null = null;
 
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -80,7 +80,7 @@ export async function compressPortfolioImage(file: File): Promise<{
       context.drawImage(loaded.source, 0, 0, canvasWidth, canvasHeight);
 
       blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob(resolve, "image/jpeg", quality);
+        canvas.toBlob(resolve, "image/webp", quality);
       });
       if (!blob) throw new Error("圖片壓縮失敗");
 

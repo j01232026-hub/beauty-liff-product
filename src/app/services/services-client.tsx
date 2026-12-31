@@ -52,7 +52,7 @@ export default function ServicesClient() {
     void fetchJsonWithCache<ServicesPayload>(
       CLIENT_CACHE_KEYS.servicesCatalog,
       "/api/services-catalog",
-      { maxAgeMs: 30_000, force: reloadKey > 0 },
+      { maxAgeMs: 0, force: reloadKey > 0 },
     )
       .then((data) => {
         if (cancelled) return;

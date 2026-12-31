@@ -18,28 +18,28 @@ export const HEADER_BANNERS: HeaderBannerDefinition[] = [
     presetId: "nuna",
     presetLabel: "奶茶可可",
     label: "奶茶可可",
-    src: "/banners/banner-milk-tea.jpg",
+    src: "/banners/banner-milk-tea.webp",
   },
   {
     id: "sage",
     presetId: "sage",
     presetLabel: "鼠尾草綠",
     label: "鼠尾草綠",
-    src: "/banners/banner-sage.jpg",
+    src: "/banners/banner-sage.webp",
   },
   {
     id: "rose",
     presetId: "rose",
     presetLabel: "乾燥玫瑰",
     label: "乾燥玫瑰",
-    src: "/banners/banner-rose.jpg",
+    src: "/banners/banner-rose.webp",
   },
   {
     id: "mist",
     presetId: "mist",
     presetLabel: "霧藍灰",
     label: "霧藍灰",
-    src: "/banners/banner-mist.jpg",
+    src: "/banners/banner-mist.webp",
   },
 ];
 
@@ -185,7 +185,7 @@ export function resolveHeaderBackground(input: {
   };
 }
 
-type DetectedImage = {
+export type DetectedImage = {
   mime: "image/jpeg" | "image/png" | "image/webp";
   ext: "jpg" | "png" | "webp";
   width: number;
@@ -258,7 +258,7 @@ function readWebpDimensions(bytes: Uint8Array): { width: number; height: number 
   return null;
 }
 
-function detectImage(bytes: Uint8Array): DetectedImage | null {
+export function detectHeaderBackgroundImage(bytes: Uint8Array): DetectedImage | null {
   if (bytes.length < 24) return null;
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     const dims = readJpegDimensions(bytes);
@@ -309,48 +309,6 @@ export function validateHeaderBackgroundDimensions(width: number, height: number
     return "表頭背景需為 4:1 橫圖，請裁切後再上傳。";
   }
   return null;
-}
-
-export async function uploadHeaderBackground(
-  supabase: SupabaseClient,
-  shopId: string,
-  file: File,
-): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  if (!file || file.size <= 0) {
-    return { ok: false, error: "請選擇要上傳的表頭背景圖片。" };
-  }
-  if (file.size > HEADER_BACKGROUND_MAX_BYTES) {
-    return { ok: false, error: "表頭背景檔案不可超過 2MB，請重新選擇。" };
-  }
-
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const detected = detectImage(bytes);
-  if (!detected) {
-    return { ok: false, error: "表頭背景僅支援 JPG、PNG 或 WebP 圖片。" };
-  }
-  const dimensionError = validateHeaderBackgroundDimensions(
-    detected.width,
-    detected.height,
-  );
-  if (dimensionError) return { ok: false, error: dimensionError };
-
-  const objectPath = `${shopId}/header-${crypto.randomUUID()}.${detected.ext}`;
-  const { error } = await supabase.storage
-    .from(HEADER_BACKGROUND_BUCKET)
-    .upload(objectPath, bytes, {
-      contentType: detected.mime,
-      upsert: false,
-      cacheControl: "31536000",
-    });
-
-  if (error) {
-    return { ok: false, error: "表頭背景上傳失敗，請稍後再試。" };
-  }
-
-  const { data } = supabase.storage
-    .from(HEADER_BACKGROUND_BUCKET)
-    .getPublicUrl(objectPath);
-  return { ok: true, url: data.publicUrl };
 }
 
 export function isHeaderBackgroundPublicUrl(value: string): boolean {

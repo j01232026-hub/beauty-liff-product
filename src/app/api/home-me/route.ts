@@ -16,10 +16,19 @@ export async function GET() {
     );
   }
 
-  const entry =
+  const supabase = getSupabaseAdmin();
+  const [entry, favoritesResult] = await Promise.all([
     shopSettings && customer.shopId === shopSettings.id
-      ? await resolveCustomerAdminEntry({ shopId: shopSettings.id, customer })
-      : null;
+      ? resolveCustomerAdminEntry({ shopId: shopSettings.id, customer })
+      : Promise.resolve(null),
+    supabase
+      ? supabase
+          .from("customer_favorites")
+          .select("item_type, item_id")
+          .eq("shop_id", customer.shopId)
+          .eq("customer_id", customer.id)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
   if (shopSettings) {
     console.info(
       "[customer/admin-entry]",
@@ -40,19 +49,11 @@ export async function GET() {
   }
 
   let favoriteKeys: string[] = [];
-  const supabase = getSupabaseAdmin();
-  if (supabase) {
-    const { data, error } = await supabase
-      .from("customer_favorites")
-      .select("item_type, item_id")
-      .eq("shop_id", customer.shopId)
-      .eq("customer_id", customer.id);
-    if (!error) {
-      favoriteKeys = ((data ?? []) as {
-        item_type: string;
-        item_id: string;
-      }[]).map((row) => `${row.item_type}-${row.item_id}`);
-    }
+  if (!favoritesResult.error) {
+    favoriteKeys = ((favoritesResult.data ?? []) as {
+      item_type: string;
+      item_id: string;
+    }[]).map((row) => `${row.item_type}-${row.item_id}`);
   }
 
   return NextResponse.json(

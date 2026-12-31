@@ -82,7 +82,10 @@ function PanelServiceList({
                   <img
                     src={service.imageUrl}
                     alt=""
+                    width={160}
+                    height={160}
                     loading="lazy"
+                    decoding="async"
                     className={styles.panelServiceThumbImage}
                   />
                 ) : (
@@ -441,7 +444,10 @@ export default function ServicesCatalog({
                         <img
                           src={category.imageUrl}
                           alt=""
+                          width={800}
+                          height={600}
                           loading="lazy"
+                          decoding="async"
                           className={styles.categoryImage}
                         />
                       ) : (

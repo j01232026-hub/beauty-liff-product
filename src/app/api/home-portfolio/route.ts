@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildPublicTree, loadCatalogRows } from "@/lib/customer-catalog";
 import { buildWallPortfolio } from "@/lib/home-wall-data";
-import { loadPublishedPortfolio } from "@/lib/portfolio";
+import { loadPublishedPortfolioForWall } from "@/lib/portfolio";
 import { getShopSettingsCached } from "@/lib/shop-settings-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -27,8 +27,8 @@ export async function GET(request: Request) {
   }
 
   const [rows, allPortfolioItems] = await Promise.all([
-    loadCatalogRows(supabase, shopSettings.id),
-    loadPublishedPortfolio(supabase, shopSettings.id, 500),
+    loadCatalogRows(supabase, shopSettings.id, { mode: "display" }),
+    loadPublishedPortfolioForWall(supabase, shopSettings.id, { limit: 500 }),
   ]);
 
   if (!rows.ok) {

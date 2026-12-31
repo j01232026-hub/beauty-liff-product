@@ -3,8 +3,10 @@ import { getCurrentCustomer } from "@/lib/customer-session";
 import { getCurrentShopLineLoginConfig } from "@/lib/shop-line-config";
 
 export async function GET() {
-  const customer = await getCurrentCustomer();
-  const lineLogin = await getCurrentShopLineLoginConfig();
+  const [customer, lineLogin] = await Promise.all([
+    getCurrentCustomer(),
+    getCurrentShopLineLoginConfig(),
+  ]);
   return NextResponse.json(
     {
       customer: customer

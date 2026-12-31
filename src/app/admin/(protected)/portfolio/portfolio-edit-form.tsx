@@ -222,8 +222,8 @@ export default function PortfolioEditForm({
           formData.append("id", currentItem.id);
           formData.append(
             "file",
-            new File([compressed.blob], "portfolio.jpg", {
-              type: "image/jpeg",
+            new File([compressed.blob], "portfolio.webp", {
+              type: "image/webp",
             }),
           );
           formData.append("width", String(compressed.width));
@@ -463,7 +463,7 @@ export default function PortfolioEditForm({
 
           <p className={styles.photoHint}>
             客人可在作品頁左右滑動查看全部照片；點選「設為代表」的照片會顯示在首頁並作為作品頁第一張。最多{" "}
-            {PORTFOLIO_MAX_IMAGES} 張，上傳時自動壓縮為寬 1200px、JPEG、
+            {PORTFOLIO_MAX_IMAGES} 張，上傳時自動壓縮為寬 1200px、WebP、
             2MB 以下。
           </p>
         </section>

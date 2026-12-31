@@ -10,10 +10,7 @@ import {
   fetchJsonWithCache,
   peekCachedData,
 } from "@/lib/client-data-cache";
-import {
-  prefetchAdjacentPages,
-  prefetchPageData,
-} from "@/lib/client-page-data";
+import { prefetchPageData } from "@/lib/client-page-data";
 import type { CustomerHeaderShop } from "@/lib/customer-header";
 import type { ProductMode } from "@/lib/products";
 import styles from "./customer-frame.module.css";
@@ -132,6 +129,8 @@ export function CustomerHeader({
             <img
               src={headerBgImageUrl}
               alt=""
+              width={1500}
+              height={375}
               decoding="async"
               fetchPriority="high"
               className={pageStyles.headerBgImage}
@@ -150,6 +149,8 @@ export function CustomerHeader({
                   alt={shop.name}
                   width={44}
                   height={44}
+                  loading="eager"
+                  fetchPriority="high"
                   decoding="async"
                   className={pageStyles.logoImage}
                 />
@@ -194,7 +195,7 @@ export function CustomerHeader({
                 )}
                 <Link
                   href="/me"
-                  prefetch
+                  prefetch={false}
                   onPointerEnter={() => prefetchPageData("/me")}
                   className={pageStyles.accountLink}
                   aria-label={`會員中心，${customer.name || "會員"}`}
@@ -270,13 +271,6 @@ export function CustomerBottomNav({
   const bookingsActive = active === "bookings";
   const walletActive = active === "wallet";
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      prefetchAdjacentPages(active, productMode);
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [active, productMode]);
-
   return (
     <nav className={pageStyles.bottomNav} aria-label="主要導覽">
       {toast && (
@@ -287,7 +281,7 @@ export function CustomerBottomNav({
       <div className={pageStyles.bottomNavInner}>
         <Link
           href="/"
-          prefetch
+          prefetch={false}
           onPointerEnter={() => prefetchPageData("/")}
           className={homeActive ? pageStyles.navItemActive : pageStyles.navItem}
           aria-current={homeActive ? "page" : undefined}
@@ -312,7 +306,7 @@ export function CustomerBottomNav({
         {productsOff ? (
           <Link
             href="/services"
-            prefetch
+            prefetch={false}
             onPointerEnter={() => prefetchPageData("/services")}
             className={
               secondActive ? pageStyles.navItemActive : pageStyles.navItem
@@ -337,7 +331,7 @@ export function CustomerBottomNav({
         ) : (
           <Link
             href="/products"
-            prefetch
+            prefetch={false}
             onPointerEnter={() => prefetchPageData("/products")}
             className={
               secondActive ? pageStyles.navItemActive : pageStyles.navItem
@@ -365,7 +359,7 @@ export function CustomerBottomNav({
 
         <Link
           href="/services"
-          prefetch
+          prefetch={false}
           onPointerEnter={() => prefetchPageData("/services")}
           className={`${pageStyles.navCenter} ${
             centerActive ? pageStyles.navCenterActive : ""
@@ -394,7 +388,7 @@ export function CustomerBottomNav({
 
         <Link
           href="/my-bookings"
-          prefetch
+          prefetch={false}
           onPointerEnter={() => prefetchPageData("/my-bookings")}
           className={
             bookingsActive ? pageStyles.navItemActive : pageStyles.navItem
@@ -420,7 +414,7 @@ export function CustomerBottomNav({
 
         <Link
           href="/me"
-          prefetch
+          prefetch={false}
           onPointerEnter={() => prefetchPageData("/me")}
           className={
             walletActive ? pageStyles.navItemActive : pageStyles.navItem

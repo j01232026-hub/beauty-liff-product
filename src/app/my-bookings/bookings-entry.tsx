@@ -37,7 +37,7 @@ export default function BookingsEntry() {
     void fetchJsonWithCache<MePayload>(
       CLIENT_CACHE_KEYS.me,
       "/api/me",
-      { maxAgeMs: 30_000 },
+      { maxAgeMs: 0 },
     )
       .then((data) => {
         if (!cancelled) setMe(data);

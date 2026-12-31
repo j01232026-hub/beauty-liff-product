@@ -113,7 +113,7 @@ function roundToFourWidth(value: number): number {
   return clamped - (clamped % 4);
 }
 
-// 將選定範圍重新畫到 canvas 並編碼為 JPEG：
+// 將選定範圍重新畫到 canvas 並編碼為 WebP：
 // 固定輸出 4:1、最寬 1500px，重新編碼可去除 EXIF／GPS，並壓到 2MB 以內。
 async function encodeCrop(
   source: CanvasImageSource,
@@ -124,7 +124,7 @@ async function encodeCrop(
 ): Promise<Blob> {
   const initialWidth = roundToFourWidth(Math.min(OUTPUT_MAX_WIDTH, cropWidth));
   let outputWidth = initialWidth;
-  let quality = 0.88;
+  let quality = 0.82;
   let blob: Blob | null = null;
 
   for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -150,7 +150,7 @@ async function encodeCrop(
     );
 
     blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/jpeg", quality);
+      canvas.toBlob(resolve, "image/webp", quality);
     });
     if (!blob) throw new Error("圖片壓縮失敗，請重新選擇。");
     if (blob.size <= HEADER_BACKGROUND_MAX_BYTES) break;
@@ -310,7 +310,7 @@ export default function HeaderBackgroundField({
       const formData = new FormData();
       formData.append(
         "file",
-        new File([blob], "header-background.jpg", { type: "image/jpeg" }),
+        new File([blob], "header-background.webp", { type: "image/webp" }),
       );
       const result = await uploadHeaderBackgroundAction(formData);
       if (!result.ok) throw new Error(result.error);
@@ -575,7 +575,7 @@ export default function HeaderBackgroundField({
               <h3 className={styles.modalTitle}>調整表頭背景位置</h3>
               <p className={styles.modalHint}>
                 拖動圖片選擇 4:1 裁切範圍，完成後會壓縮為寬 1500px 的
-                JPEG 並上傳。
+                WebP 並上傳。
               </p>
             </div>
 

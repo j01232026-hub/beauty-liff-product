@@ -12,11 +12,11 @@ import {
 } from "@/lib/wallet";
 
 export async function GET() {
-  const [shop, customer] = await Promise.all([
+  const [shop, customer, lineLogin] = await Promise.all([
     getShopSettingsCached(),
     getCurrentCustomer(),
+    getCurrentShopLineLoginConfig(),
   ]);
-  const lineLogin = await getCurrentShopLineLoginConfig();
   const base = {
     shopName: shop?.name ?? "",
     lineLoginEnabled: lineLogin.enabled,
@@ -29,10 +29,7 @@ export async function GET() {
 
   const supabase = getSupabaseAdmin();
   const shopId = shop?.id ?? customer.shopId;
-  const walletResult = supabase
-    ? await getWalletBalances(supabase, shopId, customer.id)
-    : null;
-
+  let walletResult: Awaited<ReturnType<typeof getWalletBalances>> | null = null;
   let ledger: {
     id: string;
     account: WalletAccount;
@@ -52,7 +49,8 @@ export async function GET() {
   }[] = [];
 
   if (supabase) {
-    const [ledgerResult, entitlementsResult] = await Promise.all([
+    const [wallet, ledgerResult, entitlementsResult] = await Promise.all([
+      getWalletBalances(supabase, shopId, customer.id),
       supabase
         .from("wallet_ledger")
         .select("id, account, change_amount, balance_after, kind, note, created_at")
@@ -69,6 +67,7 @@ export async function GET() {
         .order("created_at", { ascending: false })
         .limit(30),
     ]);
+    walletResult = wallet;
     if (ledgerResult.error) {
       ledgerError = "目前無法讀取錢包紀錄。";
     } else {

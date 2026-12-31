@@ -99,7 +99,7 @@ export default function HomeClient() {
       fetchJsonWithCache<HomeData>(
         CLIENT_CACHE_KEYS.homeData,
         "/api/home-data",
-        { maxAgeMs: 20_000, force: reloadKey > 0 },
+        { maxAgeMs: 0, force: reloadKey > 0 },
       ),
       fetchJsonWithCache<HomeMe>(
         CLIENT_CACHE_KEYS.homeMe,

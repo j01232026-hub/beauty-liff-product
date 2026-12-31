@@ -2,13 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { uploadProductImage } from "@/lib/product-images-server";
 import {
   deleteProductImageByUrl,
   isMissingProductsError,
   isProductImagePublicUrl,
   mapProductRow,
   PRODUCT_MIGRATION_HINT,
-  uploadProductImage,
   type ProductRecord,
 } from "@/lib/products";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";

@@ -57,7 +57,7 @@ async function loadImage(file: File): Promise<LoadedImage> {
   }
 }
 
-// 前端壓縮：最寬 1200px、保持比例、重新編碼為 JPEG（去除 EXIF／GPS），壓到 2MB 以下
+// 前端壓縮：最寬 1200px、保持比例、重新編碼為 WebP（去除 EXIF／GPS），壓到 2MB 以下
 async function compressImage(file: File): Promise<Blob> {
   const loaded = await loadImage(file);
   try {
@@ -88,7 +88,7 @@ async function compressImage(file: File): Promise<Blob> {
       context.drawImage(loaded.source, 0, 0, canvasWidth, canvasHeight);
 
       blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob(resolve, "image/jpeg", quality);
+        canvas.toBlob(resolve, "image/webp", quality);
       });
       if (!blob) throw new Error("圖片壓縮失敗，請重新選擇。");
       if (blob.size <= MAX_BYTES) break;
@@ -179,7 +179,7 @@ export default function ServiceImageField({
       const formData = new FormData();
       formData.append(
         "file",
-        new File([compressed], "service-image.jpg", { type: "image/jpeg" }),
+        new File([compressed], "service-image.webp", { type: "image/webp" }),
       );
       const result = await uploadServiceImageAction(formData);
       if (!result.ok) {

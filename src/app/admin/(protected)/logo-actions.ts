@@ -2,7 +2,7 @@
 
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getAdminShopSettings } from "@/lib/shop-settings-server";
-import { uploadShopLogoFile } from "@/lib/shop-logo";
+import { uploadShopLogoFile } from "@/lib/shop-logo-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 export type ShopLogoUploadActionResult =

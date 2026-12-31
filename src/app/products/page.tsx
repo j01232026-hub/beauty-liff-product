@@ -53,7 +53,7 @@ export default function ProductsPage() {
     void fetchJsonWithCache<ProductsPayload>(
       CLIENT_CACHE_KEYS.products,
       "/api/products",
-      { maxAgeMs: 30_000, force: reloadKey > 0 },
+      { maxAgeMs: 0, force: reloadKey > 0 },
     )
       .then((data) => {
         if (cancelled) return;
@@ -143,6 +143,8 @@ export default function ProductsPage() {
                     <img
                       src={product.imageUrl}
                       alt={product.name}
+                      width={1200}
+                      height={1200}
                       loading="lazy"
                       decoding="async"
                       className={styles.image}

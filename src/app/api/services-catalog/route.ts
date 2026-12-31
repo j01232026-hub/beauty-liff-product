@@ -35,7 +35,9 @@ export async function GET() {
     );
   }
 
-  const rows = await loadCatalogRows(supabase, shopSettings.id);
+  const rows = await loadCatalogRows(supabase, shopSettings.id, {
+    mode: "display",
+  });
   if (!rows.ok) {
     return NextResponse.json(
       { ok: false, error: "目前無法載入服務資料，請稍後再試。" },
