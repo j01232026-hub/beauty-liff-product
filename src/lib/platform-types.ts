@@ -50,6 +50,7 @@ export type OnboardingSendEmailResult = {
 
 export type ActivateKeyState = {
   error: string | null;
+  ok?: boolean;
 };
 
 export type ShopSetupState = {

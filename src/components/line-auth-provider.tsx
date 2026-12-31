@@ -431,14 +431,17 @@ export default function LineAuthProvider({
     );
     if (onboardTargetUrl && parsedStatePath) {
       const parsedTarget = new URL(onboardTargetUrl, window.location.origin);
-      if (
+      const isOnboardTarget =
         parsedTarget.pathname === "/onboard" ||
-        parsedTarget.pathname.startsWith("/onboard/")
-      ) {
-        // /onboard 有自己店家的 LIFF 設定與登入流程；根目錄 Provider 不可用
-        // 公開店家（或空設定）的 LIFF 去初始化，否則會吃掉授權碼或直接丟掉
-        // code/state。這裡只負責把授權碼、state 與開通 token 原樣帶回 /onboard，
-        // 由開通頁以「連結所屬店家」的 LIFF 完成 token 交換。
+        parsedTarget.pathname.startsWith("/onboard/");
+      const isLiffOwnerTarget =
+        parsedTarget.pathname === "/liff/owner" ||
+        parsedTarget.pathname.startsWith("/liff/owner/");
+      if (isOnboardTarget || isLiffOwnerTarget) {
+        // /onboard 與 /liff/owner 各自有店家 LIFF 設定與登入流程；根目錄 Provider
+        // 不可用公開店家（或空設定）的 LIFF 去初始化，否則會吃掉授權碼或直接丟掉
+        // code/state。這裡只負責把授權碼、state 與開通 token 原樣帶回目標頁，
+        // 由目標頁以「連結所屬店家」的 LIFF 完成 token 交換。
         const currentParams = new URLSearchParams(window.location.search);
         for (const key of [
           "code",
@@ -454,7 +457,11 @@ export default function LineAuthProvider({
           }
         }
         const targetShopId = parsedTarget.searchParams.get("shop") ?? "";
-        if (targetShopId && !parsedTarget.searchParams.get("token")) {
+        if (
+          isOnboardTarget &&
+          targetShopId &&
+          !parsedTarget.searchParams.get("token")
+        ) {
           const savedToken = recallOnboardLink(targetShopId);
           if (savedToken) parsedTarget.searchParams.set("token", savedToken);
         }
@@ -506,9 +513,14 @@ export default function LineAuthProvider({
     if (
       window.location.pathname === "/onboard" ||
       window.location.pathname.startsWith("/onboard/") ||
+      window.location.pathname === "/liff/owner" ||
+      window.location.pathname.startsWith("/liff/owner/") ||
       parseLiffStatePath(
         new URLSearchParams(window.location.search).get("liff.state"),
-      )?.startsWith("/onboard")
+      )?.startsWith("/onboard") ||
+      parseLiffStatePath(
+        new URLSearchParams(window.location.search).get("liff.state"),
+      )?.startsWith("/liff/owner")
     ) {
       return;
     }

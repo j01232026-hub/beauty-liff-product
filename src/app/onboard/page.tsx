@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { cookies, headers } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
+import { buildShopLiffAppUrl } from "@/lib/liff-path";
 import {
   ONBOARD_SESSION_COOKIE,
   getOnboardSessionSecret,
@@ -197,6 +198,13 @@ export default async function OnboardPage({
     : null;
 
   const lineConfig = await getShopLineLoginConfigById(shop.id);
+  const liffAdminUrl =
+    lineConfig.enabled && lineConfig.liffId
+      ? buildShopLiffAppUrl(
+          lineConfig.liffId,
+          `/liff/owner?shop=${encodeURIComponent(shop.id)}`,
+        )
+      : "";
   const oaAddFriendUrl = shop.line_oa_url?.trim()
     ? shop.line_oa_url.trim()
     : buildOaAddFriendUrl(shop.line_oa_id ?? "");
@@ -243,6 +251,7 @@ export default async function OnboardPage({
           isOwner={isOwner}
           linkToken={rawToken}
           initialInLineClient={initialInLineClient}
+          liffAdminUrl={liffAdminUrl}
         />
       </div>
     </main>

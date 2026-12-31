@@ -45,3 +45,15 @@ export function buildLiffStateTargetUrl(
     return null;
   }
 }
+
+// 產生店家 LIFF App 的入口網址（https://liff.line.me/{liffId}/...）。
+export function buildShopLiffAppUrl(
+  liffId: string,
+  pathAndQuery: string,
+): string {
+  const id = String(liffId ?? "").trim();
+  if (!id) return "";
+  const rawPath = String(pathAndQuery ?? "").trim();
+  const path = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  return `https://liff.line.me/${encodeURIComponent(id)}${path}`;
+}

@@ -1,8 +1,10 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
+import { buildShopLiffAppUrl } from "@/lib/liff-path";
 import {
   ONBOARD_SESSION_COOKIE,
   verifyOnboardSessionToken,
@@ -282,13 +284,58 @@ export async function activateOnboardingLinkAction(
     }),
   );
 
-  try {
-    await grantOwnerAdmin(shopId);
-  } catch {
-    return { error: "系統尚未完成管理員設定，請聯絡平台管理員。" };
+  const lineConfig = await getShopLineLoginConfigById(shopId);
+  const liffAdminUrl =
+    lineConfig.enabled && lineConfig.liffId
+      ? buildShopLiffAppUrl(
+          lineConfig.liffId,
+          `/liff/owner?shop=${encodeURIComponent(shopId)}`,
+        )
+      : "";
+  if (!liffAdminUrl) {
+    // LIFF 尚未設定時沿用舊流程；設定完成後一律由該店 LIFF 後台建立店主 session。
+    try {
+      await grantOwnerAdmin(shopId);
+    } catch {
+      return { error: "系統尚未完成管理員設定，請聯絡平台管理員。" };
+    }
+    redirect("/admin/setup");
   }
 
-  redirect(shop.setup_completed === false ? "/admin/setup" : "/admin");
+  // server action 執行後 Next 會重新渲染目前頁面；已使用的連結會被判為失效，
+  // 因此必須在 action 內直接導向，不能依賴開通頁 client state 接手。
+  const cookieStore = await cookies();
+  cookieStore.delete(ONBOARD_SESSION_COOKIE);
+  const requestHeaders = await headers();
+  const inLineClient = /\bLine\//i.test(
+    requestHeaders.get("user-agent") ?? "",
+  );
+  if (inLineClient) {
+    console.info(
+      "[onboard] redirect to LIFF admin",
+      JSON.stringify({
+        event: "redirect_liff_admin",
+        shopId,
+        liffId: lineConfig.liffId,
+        targetPath: "/liff/owner",
+        result: "ok",
+      }),
+    );
+    redirect(liffAdminUrl);
+  }
+
+  // 外部瀏覽器只顯示「在 LINE 開啟後台」大按鈕，不留在瀏覽器填資料。
+  console.info(
+    "[onboard] redirect to LINE open button",
+    JSON.stringify({
+      event: "redirect_line_open_button",
+      shopId,
+      liffId: lineConfig.liffId,
+      targetPath: "/onboard/open-line",
+      result: "ok",
+    }),
+  );
+  redirect(`/onboard/open-line?shop=${encodeURIComponent(shopId)}`);
 }
 
 export async function resumeOwnerAdminAction(formData: FormData): Promise<void> {

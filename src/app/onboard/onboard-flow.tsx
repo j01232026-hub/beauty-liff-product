@@ -155,6 +155,7 @@ type Props = {
   isOwner: boolean;
   linkToken: string;
   initialInLineClient: boolean;
+  liffAdminUrl: string;
 };
 
 const INITIAL_KEY_STATE: ActivateKeyState = { error: null };
@@ -191,6 +192,7 @@ export default function OnboardFlow({
   isOwner,
   linkToken,
   initialInLineClient,
+  liffAdminUrl,
 }: Props) {
   const router = useRouter();
   const [loginBusy, setLoginBusy] = useState(false);
@@ -206,6 +208,7 @@ export default function OnboardFlow({
   const autoResumeRef = useRef(false);
   const autoSubmittedRef = useRef(false);
   const initialAutoRef = useRef(false);
+  const liffHandoffRef = useRef(false);
   const reloginGuardKey = `nuna:onboard:relogin:${shopId}`;
   const [linkState, linkAction] = useActionState(
     activateOnboardingLinkAction,
@@ -227,6 +230,38 @@ export default function OnboardFlow({
     friendStatus?.ok === true && friendStatus.method === "verification_code";
   const friendActionUrl =
     verificationPending && oaMessageUrl ? oaMessageUrl : oaAddFriendUrl;
+  const liffHandoffReady = Boolean(
+    liffAdminUrl &&
+      onboardUser &&
+      following &&
+      (linkState.ok || (setupCompleted && isOwner)),
+  );
+
+  // LINE 內完成登入與好友確認後，直接以該店 LIFF 入口前往 LINE 後台；
+  // 外部瀏覽器不自動跳走，改顯示「在 LINE 開啟後台」大按鈕。
+  useEffect(() => {
+    if (!liffHandoffReady || !liffAdminUrl) return;
+    if (!initialInLineClient && !isLineInAppBrowser()) return;
+    if (liffHandoffRef.current) return;
+    liffHandoffRef.current = true;
+    console.info(
+      "[onboard] redirect to LIFF admin",
+      JSON.stringify({
+        event: "redirect_liff_admin",
+        shopId,
+        liffId,
+        targetPath: "/liff/owner",
+        result: "ok",
+      }),
+    );
+    window.location.replace(liffAdminUrl);
+  }, [
+    initialInLineClient,
+    liffAdminUrl,
+    liffHandoffReady,
+    liffId,
+    shopId,
+  ]);
 
   // 好友狀態尚未通過時，回到頁面（focus／visibilitychange／pageshow）或每 4 秒
   // 自動重新查詢；已是好友或備援驗證碼經 webhook 通過後都自動進入下一步，不需手動檢查。
@@ -713,7 +748,30 @@ export default function OnboardFlow({
               </div>
             </div>
 
-            {setupCompleted && isOwner ? (
+            {liffHandoffReady ? (
+              <>
+                <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
+                  開通完成，請在 LINE 開啟後台
+                </h2>
+                <p className={styles.hint}>
+                  店鋪資料與後台功能需在 LINE 內操作，請按下方按鈕開啟 LINE 後台。
+                </p>
+                {initialInLineClient ? (
+                  <p className={styles.friendAutoHint}>
+                    正在前往 LINE 後台…
+                  </p>
+                ) : (
+                  <div className={styles.actions}>
+                    <a
+                      href={liffAdminUrl}
+                      className={`${styles.primaryButton} ${styles.friendButton}`}
+                    >
+                      在 LINE 開啟後台
+                    </a>
+                  </div>
+                )}
+              </>
+            ) : setupCompleted && isOwner ? (
               <>
                 <h2 className={styles.sectionTitle} style={{ marginTop: 16 }}>
                   此店家已完成開通
@@ -753,6 +811,10 @@ export default function OnboardFlow({
                       </BusyButton>
                     </form>
                   </>
+                ) : linkState.ok && !liffAdminUrl ? (
+                  <p className={styles.error} role="alert">
+                    後台 LIFF 尚未設定完成，請聯絡平台管理員。
+                  </p>
                 ) : (
                   <p className={styles.friendAutoHint}>
                     {autoPending
