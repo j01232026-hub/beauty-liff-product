@@ -15,6 +15,16 @@ import {
   resumeOwnerAdminAction,
 } from "./actions";
 import type { ActivateKeyState } from "@/lib/platform-types";
+import {
+  clearOnboardLoginAttempt,
+  clearOnboardLoginPending,
+  forgetOnboardLink,
+  hasOnboardLoginAttempt,
+  hasOnboardLoginPending,
+  markOnboardLoginAttempt,
+  markOnboardLoginPending,
+  rememberOnboardLink,
+} from "@/lib/onboard-browser-context";
 import styles from "./onboard.module.css";
 
 type LiffSdk = {
@@ -106,41 +116,12 @@ function hasLineCallbackParams(): boolean {
   );
 }
 
-const LINE_LOGIN_PENDING_KEY = "nuna:onboard:line-login-pending";
-const LINE_LOGIN_PENDING_TTL_MS = 10 * 60 * 1000;
-
-// 正式 LIFF 授權完成後會先回到站點根目錄（帶 liff.state），由全站 Provider
-// 還原路徑導回 /onboard；用 sessionStorage 記住「剛從 LINE 登入回來」以便自動續登。
-function setLineLoginPending(): void {
-  try {
-    window.sessionStorage.setItem(LINE_LOGIN_PENDING_KEY, String(Date.now()));
-  } catch {
-    // ignore
-  }
+function isLineInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /\bLine\//i.test(navigator.userAgent);
 }
 
-function clearLineLoginPending(): void {
-  try {
-    window.sessionStorage.removeItem(LINE_LOGIN_PENDING_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-function hasPendingLineLogin(): boolean {
-  try {
-    const raw = window.sessionStorage.getItem(LINE_LOGIN_PENDING_KEY);
-    if (!raw) return false;
-    const at = Number(raw);
-    if (!Number.isFinite(at) || Date.now() - at > LINE_LOGIN_PENDING_TTL_MS) {
-      window.sessionStorage.removeItem(LINE_LOGIN_PENDING_KEY);
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
+type LineLoginMode = "manual" | "resume" | "line-auto";
 
 type OnboardUser = {
   lineUserId: string;
@@ -173,6 +154,7 @@ type Props = {
   setupCompleted: boolean;
   isOwner: boolean;
   linkToken: string;
+  initialInLineClient: boolean;
 };
 
 const INITIAL_KEY_STATE: ActivateKeyState = { error: null };
@@ -208,13 +190,22 @@ export default function OnboardFlow({
   setupCompleted,
   isOwner,
   linkToken,
+  initialInLineClient,
 }: Props) {
   const router = useRouter();
   const [loginBusy, setLoginBusy] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [autoLoginStatus, setAutoLoginStatus] = useState<
+    "idle" | "running" | "failed"
+  >(
+    initialInLineClient && lineLoginEnabled && !onboardUser
+      ? "running"
+      : "idle",
+  );
   const [autoPending, startAutoTransition] = useTransition();
   const autoResumeRef = useRef(false);
   const autoSubmittedRef = useRef(false);
+  const initialAutoRef = useRef(false);
   const reloginGuardKey = `nuna:onboard:relogin:${shopId}`;
   const [linkState, linkAction] = useActionState(
     activateOnboardingLinkAction,
@@ -280,10 +271,15 @@ export default function OnboardFlow({
   ]);
 
   const startLineLogin = useCallback(
-    async (auto: boolean) => {
-      if (!auto) setClientError(null);
+    async (mode: LineLoginMode) => {
+      if (mode === "manual") {
+        setClientError(null);
+        setAutoLoginStatus("running");
+      }
       if (!lineLoginEnabled || !liffId) {
-        if (!auto) setClientError("LINE 登入尚未設定，請聯絡平台管理員。");
+        clearOnboardLoginPending();
+        setAutoLoginStatus("failed");
+        setClientError("LINE 登入尚未設定，請聯絡平台管理員。");
         return;
       }
       setLoginBusy(true);
@@ -292,7 +288,8 @@ export default function OnboardFlow({
         const params = new URLSearchParams(window.location.search);
         if (params.get("error")) {
           clearLineCallbackParams();
-          clearLineLoginPending();
+          clearOnboardLoginPending();
+          setAutoLoginStatus("failed");
           setClientError("LINE 登入已取消或未完成，請重新登入。");
           return;
         }
@@ -306,25 +303,43 @@ export default function OnboardFlow({
             // ignore
           }
           clearLineCallbackParams();
-          clearLineLoginPending();
-          throw new Error("LINE 登入驗證已失效，請重新按「使用 LINE 登入」。");
+          clearOnboardLoginPending();
+          throw new Error("LINE 登入驗證已失效，請重新按「重試 LINE 登入」。");
         }
 
         const wasLoggedIn = liff.isLoggedIn();
         const idToken = wasLoggedIn ? liff.getIDToken() : null;
+        const accessToken = liff.getAccessToken();
         if (!wasLoggedIn || !isLineIdTokenFresh(idToken)) {
           const hasCallback = hasLineCallbackParams();
-          // 自動續登時若尚未登入（例如已清掉舊 token、但授權未完成），
-          // 不要自動再跳 LINE 一次，避免使用者按返回鍵被困在重複跳轉。
-          if (auto && !wasLoggedIn) {
+          // 自動續登時若尚未登入（授權碼已失效／遺失），不要自動再跳 LINE 一次，
+          // 直接顯示明確原因與重試按鈕。
+          if (mode === "resume" && !wasLoggedIn) {
             clearLineCallbackParams();
-            clearLineLoginPending();
+            clearOnboardLoginPending();
+            setAutoLoginStatus("failed");
             setClientError(
               hasCallback
-                ? "LINE 登入未完成，請重新按「使用 LINE 登入」。"
+                ? "LINE 登入未完成，請按「重試 LINE 登入」再試一次。"
                 : "LINE 登入已取消或未完成，請重新登入。",
             );
             return;
+          }
+          // 自動啟動（LINE 內首次自動登入、或授權回來後 token 失效）只允許
+          // 自動重新導向一次；再次失敗就停下來顯示原因與重試按鈕。
+          if (mode !== "manual") {
+            if (hasOnboardLoginAttempt(shopId)) {
+              clearLineCallbackParams();
+              clearOnboardLoginPending();
+              setAutoLoginStatus("failed");
+              setClientError(
+                wasLoggedIn
+                  ? "LINE 登入狀態已過期，請按「重試 LINE 登入」重新登入。"
+                  : "LINE 自動登入未完成，請按「重試 LINE 登入」再試一次。",
+              );
+              return;
+            }
+            markOnboardLoginAttempt(shopId);
           }
           const payload = readJwtPayload(idToken);
           const nowSec = Math.floor(Date.now() / 1000);
@@ -348,17 +363,28 @@ export default function OnboardFlow({
                   : null,
             }),
           );
-          setLineLoginPending();
-          liff.login({ redirectUri: buildLineLoginRedirectUri() });
+          const redirectUri = buildLineLoginRedirectUri();
+          markOnboardLoginPending(shopId);
+          liff.login({ redirectUri });
           return;
         }
 
-        const accessToken = liff.getAccessToken();
-        const response = await fetch("/api/onboard/line", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken, accessToken, shopId, token: linkToken }),
-        });
+        const requestBody = {
+          idToken,
+          accessToken,
+          shopId,
+          token: linkToken,
+        };
+        let response: Response;
+        try {
+          response = await fetch("/api/onboard/line", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(requestBody),
+          });
+        } catch {
+          throw new Error("無法連線至 LINE 登入服務，請檢查網路後再試。");
+        }
         const data = (await response.json().catch(() => null)) as {
           ok?: boolean;
           error?: string;
@@ -403,7 +429,7 @@ export default function OnboardFlow({
                   error: errorMessage,
                 }),
               );
-              setLineLoginPending();
+              markOnboardLoginPending(shopId);
               liff.login({ redirectUri: buildLineLoginRedirectUri() });
               return;
             }
@@ -417,7 +443,9 @@ export default function OnboardFlow({
         }
 
         clearLineCallbackParams();
-        clearLineLoginPending();
+        clearOnboardLoginPending();
+        clearOnboardLoginAttempt(shopId);
+        forgetOnboardLink(shopId);
         try {
           window.sessionStorage.removeItem(reloginGuardKey);
         } catch {
@@ -428,7 +456,8 @@ export default function OnboardFlow({
       } catch (error) {
         console.error("[onboard] LINE login failed", error);
         clearLineCallbackParams();
-        clearLineLoginPending();
+        clearOnboardLoginPending();
+        setAutoLoginStatus("failed");
         setClientError(
           error instanceof Error
             ? error.message
@@ -449,20 +478,63 @@ export default function OnboardFlow({
     ],
   );
 
+  // 在有效開通頁面保存連結 token，登入中途經站點根目錄時可還原。
+  useEffect(() => {
+    if (linkToken) rememberOnboardLink(shopId, linkToken);
+  }, [linkToken, shopId]);
+
   // 從 LINE 授權頁導回時自動完成登入：可能是直接帶 code/state 回 /onboard，
   // 或正式 LIFF 先回根目錄再由全站 Provider 以 liff.state 導回（靠 pending 旗標）。
   useEffect(() => {
-    if (!hasLineCallbackParams() && !hasPendingLineLogin()) return;
+    if (onboardUser) return;
+    const callback = hasLineCallbackParams();
+    const pending = hasOnboardLoginPending(shopId);
+    if (!callback && !pending) return;
+    if (autoResumeRef.current) return;
     const timer = window.setTimeout(() => {
-      if (autoResumeRef.current) return;
       autoResumeRef.current = true;
-      void startLineLogin(true);
+      setAutoLoginStatus("running");
+      void startLineLogin("resume");
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [startLineLogin]);
+  }, [onboardUser, shopId, startLineLogin]);
+
+  // 在 LINE 內開啟專屬開通連結時自動走 LIFF 登入一次，不顯示登入按鈕。
+  useEffect(() => {
+    if (onboardUser || autoResumeRef.current) return;
+    const inLine = initialInLineClient || isLineInAppBrowser();
+    if (!inLine) return;
+    if (hasLineCallbackParams() || hasOnboardLoginPending(shopId)) return;
+    const timer = window.setTimeout(() => {
+      if (autoResumeRef.current || initialAutoRef.current) return;
+      if (!lineLoginEnabled) {
+        setAutoLoginStatus("failed");
+        setClientError("LINE 登入尚未設定，請聯絡平台管理員。");
+        return;
+      }
+      initialAutoRef.current = true;
+      if (hasOnboardLoginAttempt(shopId)) {
+        setAutoLoginStatus("failed");
+        setClientError("LINE 自動登入未完成，請按「重試 LINE 登入」再試一次。");
+        return;
+      }
+      setAutoLoginStatus("running");
+      void startLineLogin("line-auto");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialInLineClient, lineLoginEnabled, onboardUser, shopId, startLineLogin]);
 
   function handleLineLogin() {
-    void startLineLogin(false);
+    setClientError(null);
+    clearOnboardLoginAttempt(shopId);
+    clearOnboardLoginPending();
+    try {
+      window.sessionStorage.removeItem(reloginGuardKey);
+    } catch {
+      // ignore
+    }
+    setAutoLoginStatus("running");
+    void startLineLogin("manual");
   }
 
   return (
@@ -517,16 +589,26 @@ export default function OnboardFlow({
                 {clientError}
               </p>
             )}
-            <div className={styles.actions}>
-              <BusyButton
-                type="button"
-                className={styles.primaryButton}
-                disabled={loginBusy}
-                onClick={handleLineLogin}
-              >
-                {loginBusy ? "登入中…" : "使用 LINE 登入"}
-              </BusyButton>
-            </div>
+            {autoLoginStatus === "running" ? (
+              <p className={styles.friendAutoHint}>
+                正在使用 LINE 登入，請稍候…
+              </p>
+            ) : (
+              <div className={styles.actions}>
+                <BusyButton
+                  type="button"
+                  className={styles.primaryButton}
+                  disabled={loginBusy}
+                  onClick={handleLineLogin}
+                >
+                  {loginBusy
+                    ? "登入中…"
+                    : clientError
+                      ? "重試 LINE 登入"
+                      : "使用 LINE 登入"}
+                </BusyButton>
+              </div>
+            )}
             <p className={styles.footerNote}>
               專屬開通連結已寄到 {ownerEmail || "平台登記的收件信箱"}，點擊 Email
               中的連結即可開啟本頁，不需輸入金鑰。

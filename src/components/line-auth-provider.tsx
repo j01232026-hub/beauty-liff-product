@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import BusyButton from "@/components/busy-button";
 import { useGlobalLoading } from "@/components/global-loading";
 import { buildLiffStateTargetUrl, parseLiffStatePath } from "@/lib/liff-path";
+import { recallOnboardLink } from "@/lib/onboard-browser-context";
 import { clearClientDataCache } from "@/lib/client-data-cache";
 import styles from "./line-auth.module.css";
 
@@ -423,6 +424,46 @@ export default function LineAuthProvider({
       "liff.state",
     );
     if (!stateValue) return;
+    const parsedStatePath = parseLiffStatePath(stateValue);
+    const onboardTargetUrl = buildLiffStateTargetUrl(
+      stateValue,
+      window.location.origin,
+    );
+    if (onboardTargetUrl && parsedStatePath) {
+      const parsedTarget = new URL(onboardTargetUrl, window.location.origin);
+      if (
+        parsedTarget.pathname === "/onboard" ||
+        parsedTarget.pathname.startsWith("/onboard/")
+      ) {
+        // /onboard 有自己店家的 LIFF 設定與登入流程；根目錄 Provider 不可用
+        // 公開店家（或空設定）的 LIFF 去初始化，否則會吃掉授權碼或直接丟掉
+        // code/state。這裡只負責把授權碼、state 與開通 token 原樣帶回 /onboard，
+        // 由開通頁以「連結所屬店家」的 LIFF 完成 token 交換。
+        const currentParams = new URLSearchParams(window.location.search);
+        for (const key of [
+          "code",
+          "state",
+          "error",
+          "error_description",
+          "liffClientId",
+          "liffRedirectUri",
+        ]) {
+          const value = currentParams.get(key);
+          if (value && !parsedTarget.searchParams.has(key)) {
+            parsedTarget.searchParams.set(key, value);
+          }
+        }
+        const targetShopId = parsedTarget.searchParams.get("shop") ?? "";
+        if (targetShopId && !parsedTarget.searchParams.get("token")) {
+          const savedToken = recallOnboardLink(targetShopId);
+          if (savedToken) parsedTarget.searchParams.set("token", savedToken);
+        }
+        if (parsedTarget.href !== window.location.href) {
+          window.location.replace(parsedTarget.href);
+        }
+        return;
+      }
+    }
     if (!liffId) {
       const target = buildLiffStateTargetUrl(
         stateValue,

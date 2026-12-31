@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getShopLineLoginConfigById } from "@/lib/shop-line-config";
 import {
@@ -215,6 +215,10 @@ export default async function OnboardPage({
       shop.owner_line_user_id &&
       shop.owner_line_user_id === onboardUser.lineUserId,
   );
+  const requestHeaders = await headers();
+  const initialInLineClient = /\bLine\//i.test(
+    requestHeaders.get("user-agent") ?? "",
+  );
 
   return (
     <main className={styles.page}>
@@ -238,6 +242,7 @@ export default async function OnboardPage({
           setupCompleted={setupCompleted}
           isOwner={isOwner}
           linkToken={rawToken}
+          initialInLineClient={initialInLineClient}
         />
       </div>
     </main>
